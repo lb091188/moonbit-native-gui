@@ -16412,7 +16412,9 @@ void *wm_l1_gpu_status(void) {
 // 每窗呈现档实时读数：挂上 GPU 给 "gpu"；本窗回退给 "cpu：<本窗原因>"，本窗
 // 没记原因再退进程级探测结论；窗口已拆给 "无窗"。PROF 与 GPU 画布页消费。
 void *wm_window_present_status(int64_t id) {
-  WmL1 *st = (id > 0 && id < WM_MAX_WINDOWS) ? wm_l1_slot(id) : NULL;
+  // 槽号越界与空窗判定住各臂 wm_l1_slot 内（占位臂恒 NULL）——本节全臂共享，
+  // 不能引臂内常量 WM_MAX_WINDOWS（占位档未定义，bare 容器编归档时露馅）。
+  WmL1 *st = wm_l1_slot(id);
   char buf[128];
   const char *s = "无窗";
   if (st != NULL) {

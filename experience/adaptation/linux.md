@@ -993,6 +993,7 @@ showcase 在 Linux 上「有 GPU 就白屏 / 黑屏 / 点击不更新」的现�
 - **容器跑门禁的两条环境差异**：①dbus 测试要 `dbus-run-session` 包真会话（容器无系统总线）；②与 CI 完整 VM 的两处读数差——`appfind_installed` 扫 `/usr/share/applications` 只见 `NoDisplay=true` 条目会得空清单（CI 机器有桌面应用，容器补一个可见的 .desktop 桩即可，库的过滤行为本身正确）；at-spi 真总线集成用例同理对环境敏感。
 - **门禁脚本里 SSH 转发 `docker exec bash -c` 的引号陷阱**：`local R="ssh ... docker exec ... bash -c"` 再 `$R "cmd"` 的封装法，SSH 在远端 shell 重拼参数时会把 `bash -c` 后的命令碎成「$0 + `&&` 段」，后半段跑到宿主机执行、容器内的 `cd` 没生效——症状是 `moon: 未找到命令` 且各步莫名失败。定案：整条远程命令用 `ssh host "docker exec ctr bash -c '<整条命令>'"` 单引号包成单个参数，`&&` / 重定向 / 环境变量赋值全在单引号内，不拆变量。
 - **bare 腿容器 natigui-bare**：CI linux-bare 的本地等价——`ubuntu:24.04` 最小依赖镜像（不含 GTK/Pango/X11/字体开发包，只装编译器/pkg-config/dbus/ffmpeg dev），挂同一份 repo 与 moon，容器名 natigui-bare，重建脚本 company:~/natigui/setup-container.sh 一并固化。判定三件：测试全绿 + stderr 有「已降级占位桩」+ 绘制类 skip [需真后端]，缺一即失败。本地 `.mng` 那是运行产物目录，脚本 find 要加 `-type f` 才不会误把名为 `.mng` 的目录当模板。
+- **stub.c 占位档只在「占位宏 + wgpu vendor 头在场」同现时露馅**：占位臂带 `-DWM_STUB_LINUX_PLACEHOLDER` 编译，无 GTK 头但有仓内 wgpu vendor 头，所以文件尾的全臂共享节（GPU L1、呈现档读数）照编。共享节里一旦引用臂内常量（如 Win32/GTK/mac 三臂各自 `#define` 的 `WM_MAX_WINDOWS`），真臂与 CI bare（归档没下载走 `#else` 桩）都编不到这段，全绿；本地 bare 容器挂的开发机同步树带着归档才炸。判据：①stub.c 全臂共享节不得引用任何臂内常量与臂内类型，窗口合法性判定交给各臂自己的 `wm_l1_slot`（各臂都自带越界保护，占位臂恒 NULL）；②改共享节后本地 bare 腿（带归档态）必跑一次，CI bare 编不到这段、替代不了。
 
 ## Pango 排版上下文逐次新建导致常驻内存线性上涨
 
