@@ -535,10 +535,10 @@ async fn find_win_stub_archive(
       return c
     }
   }
-  // _build 兜底：cwd 或 module_root 上溯两级的 _build/native/<档>/build|test
-  // /prebuild/<hash>/ 里逐层 readdir（hash 目录名不猜）
+  // _build 兜底：module_root 上溯两级的 _build/native/<档>/build|test
+  // /prebuild/<hash>/ 里逐层 readdir（hash 目录名不猜）；工作区形态下
+  // module_root/../.. 即工作区根
   let roots = [
-    env_or("MOON_CWD", "."),
     module_root + "/..",
     module_root + "/../..",
   ]

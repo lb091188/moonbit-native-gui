@@ -15,6 +15,8 @@
 - prebuild 脚本约束:stdout 只能输出最终 JSON(进度信息走 stderr);全部参数放 link_flags 单一字符串自控顺序(GNU ld 单遍扫描);脚本 cwd 是使用方项目根,库路径必须绝对。
   - GNU ld 单遍扫描：链接器按从左到右的顺序一遍读完所有参数,先出现的库若被后出现的库依赖就解析不到,所以参数顺序必须自己排好。
 - moon 新版弃用 `moon.mod.json` / `moon.pkg.json`(`moon fmt` 一键迁移);`moon doc` 只认新格式,旧版 moon 不认新格式。
+- **moon 对模块级 prebuild 的 stdin JSON 迁移警告可忽略(2026-11-29 核定)**:较新 moon 对 workspace 内每个声明 prebuild 的成员打印「Legacy stdin JSON for prebuild script ... is deprecated」。按上游 docs/dev/reference/prebuild.md 定案:警告按 manifest 声明触发,不检测脚本是否真读 stdin;仅 `--quiet` 可抑制;依赖模块不发;上游移除 stdin 兼容通道后自然消失。本仓六个 prebuild.mbtx(gui / experiment / ffmpeg-mbt / gui-gpu / gui-media / gui-webview)逐一核过:stdio 只用于 stderr 诊断、零 stdin 读取,输入全走 MOON_MOD / MOON_BUILD_DIR / MOON_HOST_OS / MOON_HOST_ARCH 等环境变量,新协议无需声明开关,没有迁移工作。连带清理:gui-webview 脚本 `_build` 兜底候选里的 `MOON_CWD` 死项——moon 从不设置该变量,新协议下脚本工作目录就是模块根,该候选扫的目录不存在,实际兜底走 `module_root/../..`。判据:见到该警告不等于脚本欠迁移;核对法 = 逐脚本查 stdin 读入与 `MOON_*` 环境变量使用。对外口径见 docs/guide/build.md §2。
+  - stdin JSON 兼容通道：moon 旧协议往 prebuild 脚本的标准输入灌一段 JSON,里面有 env 与 paths 两组信息;新协议改成环境变量加工作目录,脚本不再需要读标准输入。
 - MSVC 按 cp936 误读无 BOM UTF-8 源码,中文注释会造出假预处理错误(报错行没有那个指令):CMake 对 MSVC 加 `/utf-8`。
   - cp936：Windows 简体中文的 ANSI 代码页,即 GBK 编码;MSVC 在源码没有 BOM 时默认按系统代码页猜编码。
 - 新版 moon 弃用 trait 方法隐式提升:调用写显式静态形式 `ViewLike::method(obj)`;`impl Trait for X` 声明点须补 `pub extend X with Trait::{...}`(方法清单从 `moon check --no-render` 输出生成,勿手抄);黑盒测试内引用包内符号须限定 `@<包>.xxx`。此类警告增量编译漏报,clean 全量才见全量。
