@@ -402,7 +402,7 @@ fn socket_drain() -> Bool {
   if yi_inst_poll() != 1 {
     return false
   }
-  let buf = Bytes::make(INSTANCE_PAYLOAD_CAP, b' ')
+  let buf = Bytes::make(INSTANCE_PAYLOAD_CAP, b'\x00')
   let n = yi_inst_take(buf, INSTANCE_PAYLOAD_CAP)
   if n <= 0 {
     return false
