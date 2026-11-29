@@ -48,15 +48,17 @@ do_sync() {
     "$ROOT/" "$COMPANY_HOST:natigui/repo/" >/dev/null \
     && ok "sync:company Linux 挂载点" || bad "sync:company Linux 挂载点"
 
-  # win10 无 rsync:tar 增量覆盖 + 删除项清单兜底 + 屏蔽 mac AppleDouble 伴生文件
+  # win10 无 rsync:tar 增量覆盖 + 删除项清单兜底 + 屏蔽 mac AppleDouble 伴生文件。
+  # pax 格式带 UTF-8 文件名扩展头——GNU tar 缺省 gnu 格式的裸字节中文名在 win10
+  # 解包直接报 Invalid empty pathname 整文件丢弃;解包退出码要回传,不被收尾清理掩盖。
   local tgz=/tmp/natigui-sync.tgz
-  COPYFILE_DISABLE=1 tar czf "$tgz" "${excludes[@]}" . 2>/dev/null
+  COPYFILE_DISABLE=1 tar --format=pax -czf "$tgz" "${excludes[@]}" . 2>/dev/null
   rsync -ain --delete "${excludes[@]}" \
     "$ROOT/" "$COMPANY_HOST:natigui/repo/" 2>/dev/null \
     | grep '^deleting ' | sed 's/^deleting //' > /tmp/natigui-deleted.txt || true
   scp -q "$tgz" "$WIN_HOST:C:/natigui/sync.tgz" \
     && ssh -o BatchMode=yes "$WIN_HOST" \
-      "tar -xzf C:/natigui/sync.tgz -C C:/natigui/repo; Remove-Item C:/natigui/sync.tgz -ErrorAction SilentlyContinue" \
+      "tar -xzf C:/natigui/sync.tgz -C C:/natigui/repo; \$lc=\$LASTEXITCODE; Remove-Item C:/natigui/sync.tgz -ErrorAction SilentlyContinue; exit \$lc" \
     && ok "sync:win10 仓库" || bad "sync:win10 仓库"
   if [ -s /tmp/natigui-deleted.txt ]; then
     while IFS= read -r f; do
