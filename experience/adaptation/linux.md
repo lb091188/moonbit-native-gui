@@ -2,6 +2,16 @@
 
 收 Linux 专有的实测坑与口径：G 系列批次、GTK / Pango / Cairo、D-Bus / SNI / 桌面集成、webview GTK 桩、Wayland / X11 / AT-SPI 与 Linux 真机反馈修复集。
 
+### 混合 DPI：GTK 缩放档下 CPU 上屏重复缩放、GPU 档与 X shape 用逻辑尺寸 · 2026-11-29 · 待真机
+
+- **现象**：缩放因子大于 1 的 GTK 会话上三处尺寸口径错位——CPU 上屏把帧再乘一次因子，因子为 2 时每个帧像素占 4×4 设备像素、内容被放大四倍；GPU 上屏档的 surface、X 承载子窗与 map 重放全按逻辑宽高直传，画面只铺出窗口左上角；X shape 的整窗矩形同样按逻辑直传，逐像素穿透关回后只有左上角可点。
+  - 缩放因子：系统把界面整体放大的倍率，2 表示每个逻辑像素占 2×2 物理像素。
+  - X 承载子窗：给 GPU 画面独开的一扇 X11 子窗口，GTK 不管它的绘制，见下文 L1 子窗口两条。
+- **根因**：批 1 定案「位图画进逻辑画布前 `cairo_scale`」的前提不成立——GTK3 传给 draw 回调的画布已被 GDK 按设备因子预缩放，设备因子已经在 CTM 里，再乘一次等于缩放两次。GDK 3.24 实验实证：真实顶层窗 draw 上下文的 device_scale 读数为 2.0；按预缩放口径贴帧后逐设备像素 1:1。
+  - CTM：cairo 的坐标变换矩阵，绘制坐标先过它再落到设备像素。
+- **修法**：对帧表面设 `cairo_surface_set_device_scale` 与预缩放对齐、不再动 CTM；X 承载子窗与 GPU 档的 bind、present 脏区、map 重放照 win 臂公式经 `wm_gtk_phys` 折算物理；三处 X shape 整窗矩形折算物理；drawing area 挂 `notify::scale-factor` 只请一帧重画——逻辑账本不变，帧位图与 CTM 由每帧现读因子自动跟上。
+- **判据**：`GDK_SCALE=2` 起 hello 内容尺寸与 100% 档一致、文字清晰；GPU 档日志可用时画面铺满整窗；透明测试窗穿透关回后整窗可点；不设缩放档与改前逐像素一致。用例 HL-4.7。
+
 ### 无头化收尾：缺开发包占位降级与无字体回退 · 2026-11-14
 
 - **占位归档的三方互斥**：缺 GTK 开发包时 prebuild 用新宏 `WM_STUB_LINUX_PLACEHOLDER` 把三个 stub.c 编成 `_ph.a` 占位归档（只保链接符号、`cr_*`/`pt_*`/`wm_*` 返 0），与「真实现 `.a`（`WM_STUB_GTK` 等宏）」「native-stub 无宏空 TU」三方永不同场。占位臂条件是「平台闸**追加**宏」——`(!defined(__linux__) && !defined(__APPLE__)) || defined(WM_STUB_LINUX_PLACEHOLDER)`；**不能放宽成 `!defined(__linux__) || …`**：那会把 mac 无宏的 native-stub 编译也带进占位臂，与 prebuild 的 mac 归档 126 个符号双定义（本批实测踩到后改回）。

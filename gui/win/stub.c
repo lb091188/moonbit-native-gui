@@ -6036,14 +6036,23 @@ static void wm_mark_draw(WmWindow *w) {
   w->need_draw = 1;
 }
 
-// 窗级设备缩放因子：GDK 单位即逻辑单位，因子只在贴帧（wm_on_draw 的
-// cairo_scale）与 wm_scale 出口处消费；X11 无缩放档恒 1。
+// 窗级设备缩放因子：GDK 单位即逻辑单位，因子在贴帧对齐、X 承载子窗与 L1
+// 入参折算、wm_scale 出口处消费；X11 无缩放档恒 1。
 static double wm_gtk_scale(WmWindow *w) {
   if (w->area != NULL) {
     int k = gtk_widget_get_scale_factor(w->area);
     return k > 0 ? (double)k : 1.0;
   }
   return 1.0;
+}
+
+// 逻辑折物理：X 原语与 wgpu surface 收物理像素，与帧位图同口径；四舍五入
+// 与 paint_frame 的位图开径一致。负值是整帧哨兵，原样透传。
+static int wm_gtk_phys(WmWindow *w, int v) {
+  if (v < 0) {
+    return -1;
+  }
+  return (int)((double)v * wm_gtk_scale(w) + 0.5);
 }
 
 // 窗级设备缩放因子（MoonBit 出口）：1 逻辑单位折合的物理像素数。账本统一
@@ -6074,14 +6083,17 @@ static gboolean wm_on_draw(GtkWidget *area, cairo_t *cr, gpointer data) {
         (unsigned char *)w->pending, CAIRO_FORMAT_ARGB32, w->pending_w,
         w->pending_h, w->pending_w * 4);
     if (cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS) {
-      // 位图是物理口径（逻辑 × 设备因子），GDK 画布是逻辑单位：先放大 CTM
-      // 再贴，位图像素与画布像素 1:1 对齐；因子 1 时与旧路径逐位一致
+      // 位图是物理口径（逻辑 × 设备因子），draw 上下文已被 GDK 预缩放——
+      // 设备因子已在 CTM 里。对源面设同一 device scale 后位图与设备像素
+      // 1:1；此前再 cairo_scale(k,k) 是缩放两次，k=2 时每帧像素占 4×4 设备
+      // 像素（GDK 3.24 实验实证）。cairo_surface_set_device_scale 需 cairo
+      // 1.14+，deepin 20.9 基线的 1.16 满足。因子 1 时零变化。
       double k = wm_gtk_scale(w);
-      cairo_save(cr);
-      cairo_scale(cr, k, k);
+      if (k != 1.0) {
+        cairo_surface_set_device_scale(surf, k, k);
+      }
       cairo_set_source_surface(cr, surf, 0, 0);
       cairo_paint(cr);
-      cairo_restore(cr);
     }
     cairo_surface_destroy(surf);
   } else {
@@ -6097,6 +6109,17 @@ static void wm_on_size_allocate(GtkWidget *area, GdkRectangle *alloc,
   w->width = alloc->width;
   w->height = alloc->height;
   w->resized = 1;
+  w->need_draw = 1;
+}
+
+// 缩放档变化（Wayland 跨屏拖动 / 系统改档）：逻辑账本不变、不发新事件——
+// 帧位图与 CTM 由 paint_frame 每帧现读因子自动跟上，这里只请一帧重画。
+// X11 会话因子启动即定死，基本不触发；win/mac 的同类钩子见各自平台臂。
+static void wm_on_scale_notify(GObject *obj, GParamSpec *pspec,
+                               gpointer data) {
+  (void)obj;
+  (void)pspec;
+  WmWindow *w = (WmWindow *)data;
   w->need_draw = 1;
 }
 
@@ -6309,6 +6332,8 @@ int64_t wm_window_new(int width, int height, const char *title) {
                    G_CALLBACK(wm_on_area_focus_out), w);
   g_signal_connect(w->area, "draw", G_CALLBACK(wm_on_draw), w);
   g_signal_connect(w->area, "size-allocate", G_CALLBACK(wm_on_size_allocate), w);
+  g_signal_connect(w->area, "notify::scale-factor",
+                   G_CALLBACK(wm_on_scale_notify), w);
   // map / 从最小化恢复：重配交换链并重放最近一帧（见 wm_on_map）
   g_signal_connect(w->window, "map-event", G_CALLBACK(wm_on_map), w);
   w->im = gtk_im_multicontext_new();
@@ -6640,19 +6665,20 @@ int wm_set_click_through(int64_t id, int on) {
   } else {
     // 关掉整窗穿透：若这窗开着透明档，逐像素命中即刻接管（restore 形态
     // 交给下一拍 sync；无帧时先回整窗，帧到了 present 再细打）
-    w->ct2_mode = 0;
-    if (w->trans_want && w->pending != NULL) {
-      wm_ct2_sync(w);
-    } else {
-      XRectangle r;
-      r.x = 0;
-      r.y = 0;
-      r.width = (unsigned short)w->width;
-      r.height = (unsigned short)w->height;
-      XShapeCombineRectangles(d, xid, ShapeInput, 0, 0, &r, 1, ShapeSet,
-                              Unsorted);
+      w->ct2_mode = 0;
+      if (w->trans_want && w->pending != NULL) {
+        wm_ct2_sync(w);
+      } else {
+        // X shape 收物理像素：逻辑值直传在缩放档下只有左上角可点
+        XRectangle r;
+        r.x = 0;
+        r.y = 0;
+        r.width = (unsigned short)wm_gtk_phys(w, w->width);
+        r.height = (unsigned short)wm_gtk_phys(w, w->height);
+        XShapeCombineRectangles(d, xid, ShapeInput, 0, 0, &r, 1, ShapeSet,
+                                Unsorted);
+      }
     }
-  }
   XFlush(d);
   return 0;
 #endif
@@ -6732,11 +6758,12 @@ static void wm_ct2_sync(WmWindow *w) {
     XRectangle rects[WM_CT2_MAX_RECTS];
     int n = wm_ct2_build(w, rects, WM_CT2_MAX_RECTS);
     if (n < 0) {
+      // 超上限回退整窗：矩形与逐像素档同走物理口径
       XRectangle r;
       r.x = 0;
       r.y = 0;
-      r.width = (unsigned short)w->width;
-      r.height = (unsigned short)w->height;
+      r.width = (unsigned short)wm_gtk_phys(w, w->width);
+      r.height = (unsigned short)wm_gtk_phys(w, w->height);
       XShapeCombineRectangles(d, xid, ShapeInput, 0, 0, &r, 1, ShapeSet,
                               Unsorted);
       w->ct2_mode = 0;
@@ -6756,8 +6783,8 @@ static void wm_ct2_sync(WmWindow *w) {
     XRectangle r;
     r.x = 0;
     r.y = 0;
-    r.width = (unsigned short)w->width;
-    r.height = (unsigned short)w->height;
+    r.width = (unsigned short)wm_gtk_phys(w, w->width);
+    r.height = (unsigned short)wm_gtk_phys(w, w->height);
     XShapeCombineRectangles(d, xid, ShapeInput, 0, 0, &r, 1, ShapeSet,
                             Unsorted);
     w->ct2_mode = 0;
@@ -6868,8 +6895,15 @@ static int wm_l1_child_ensure(WmWindow *w) {
   memset(&swa, 0, sizeof swa);
   swa.override_redirect = True; // 不参与 WM
   swa.event_mask = 0;           // 不收事件（输入穿透由空 shape 保证）
+  // 子窗是 X 原语，收物理像素：逻辑账本 × 因子，与 L1 surface 同口径——
+  // 逻辑值直传在缩放档下只铺出窗口左上角
+  int cw = wm_gtk_phys(w, w->width);
+  int ch = wm_gtk_phys(w, w->height);
+  if (cw < 1 || ch < 1) {
+    return 0; // 未 realize / 0×0：不标记死，下帧再试
+  }
   Window child =
-      XCreateWindow(dpy, pxid, 0, 0, (unsigned)w->width, (unsigned)w->height,
+      XCreateWindow(dpy, pxid, 0, 0, (unsigned)cw, (unsigned)ch,
                     0, pa.depth, InputOutput, pa.visual,
                     CWOverrideRedirect | CWEventMask, &swa);
   if (child == 0) {
@@ -6890,23 +6924,26 @@ static int wm_l1_child_ensure(WmWindow *w) {
   XLowerWindow(dpy, child); // 原生子件（webview 等）保持在其上
   XFlush(dpy);
   w->l1_child = child;
-  w->l1_child_w = w->width;
-  w->l1_child_h = w->height;
+  w->l1_child_w = cw;
+  w->l1_child_h = ch;
   return 1;
 }
 
-// 子窗口几何跟住客户区（surface 的释放/重配由共享核心按尺寸自查）
+// 子窗口几何跟住客户区，物理像素口径（surface 的释放/重配由共享核心按尺寸
+// 自查）
 static void wm_l1_child_sync(WmWindow *w) {
   if (w->l1_child == 0) {
     return;
   }
-  if (w->l1_child_w == w->width && w->l1_child_h == w->height) {
+  int cw = wm_gtk_phys(w, w->width);
+  int ch = wm_gtk_phys(w, w->height);
+  if (w->l1_child_w == cw && w->l1_child_h == ch) {
     return;
   }
   XMoveResizeWindow((Display *)gdk_x11_get_default_xdisplay(), w->l1_child, 0,
-                    0, (unsigned)w->width, (unsigned)w->height);
-  w->l1_child_w = w->width;
-  w->l1_child_h = w->height;
+                    0, (unsigned)cw, (unsigned)ch);
+  w->l1_child_w = cw;
+  w->l1_child_h = ch;
   XFlush((Display *)gdk_x11_get_default_xdisplay());
 }
 
@@ -6940,7 +6977,14 @@ static int wm_l1_try(WmWindow *w, const unsigned char *rgba, int bw, int bh,
       w->l1.dead = 1;
       return 0;
     }
-    int r = wm_l1_window_bind(&w->l1, surf, w->width, w->height, bw, bh);
+    // L1 的 sw/sh 是 surface（客户区）物理尺寸：账本是逻辑单位，按窗级
+    // 因子折算（位图 bw/bh 恒物理，两口径分离）——win 臂同口径
+    int sw = wm_gtk_phys(w, w->width);
+    int sh = wm_gtk_phys(w, w->height);
+    if (sw < 1 || sh < 1) {
+      return 0; // 0×0（最小化）：不标记死，下帧再试
+    }
+    int r = wm_l1_window_bind(&w->l1, surf, sw, sh, bw, bh);
     if (r != 1) {
       wm_l1_window_drop(&w->l1);
       wm_l1_child_destroy(w);
@@ -6949,8 +6993,13 @@ static int wm_l1_try(WmWindow *w, const unsigned char *rgba, int bw, int bh,
     }
     w->l1.on = 1;
   }
-  return wm_l1_window_present(&w->l1, rgba, bw, bh, w->width, w->height, dx,
-                              dy, dw, dh);
+  // 脏区逻辑折物理照 win 臂公式：终点与起点各自折算后取差，分母非整除时
+  // 不丢行
+  return wm_l1_window_present(
+      &w->l1, rgba, bw, bh, wm_gtk_phys(w, w->width), wm_gtk_phys(w, w->height),
+      wm_gtk_phys(w, dx), wm_gtk_phys(w, dy),
+      wm_gtk_phys(w, dx + dw) - wm_gtk_phys(w, dx),
+      wm_gtk_phys(w, dy + dh) - wm_gtk_phys(w, dy));
 }
 
 #else /* !WM_L1_XSHAPE：没编进 shape 头，本档不可用 */
@@ -6989,7 +7038,8 @@ static gboolean wm_on_map(GtkWidget *widget, GdkEvent *ev, gpointer data) {
       w->width > 0 && w->height > 0) {
     wm_l1_child_sync(w);
     if (!wm_l1_window_repaint(&w->l1, w->pending, w->pending_w, w->pending_h,
-                              w->width, w->height)) {
+                              wm_gtk_phys(w, w->width),
+                              wm_gtk_phys(w, w->height))) {
       // 重配失败由共享核心标 dead：交 cairo 贴最近一帧
       gtk_widget_queue_draw(w->area);
     }

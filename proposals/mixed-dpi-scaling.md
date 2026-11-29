@@ -53,6 +53,7 @@
 - 平台侧补钩子：
   - mac：窗口代理补 `windowDidChangeBackingProperties` 与 `windowDidChangeScreen`，触发既有 `syncSize` 重报账本并唤醒泵。
   - win：`WM_DPICHANGED` 在按建议矩形重摆之外，主动重算逻辑账本并唤醒泵。
+  - GTK：drawing area 挂 `notify::scale-factor`，只请一帧重画——逻辑账本不变，帧位图与 CTM 由每帧现读因子自动跟上。
 
 ## 4. 改动清单
 
@@ -69,8 +70,10 @@
 
 - win 桩乘因子 7 处：IM 光标、拖放命中矩形、原生子件、`wm_window_move`、`wm_window_origin` 反向除、最小尺寸、`WM_NCHITTEST`；`uia_provider.c` 快照矩形乘因子；事件与 `WM_SIZE` 账本除因子。
 - mac 桩去换算 6 处：IM 光标、子件、`wm_window_move`、`wm_window_origin`、最小尺寸、AX 快照矩形；建窗去掉除因子、`pushPointer` 去掉乘因子、`syncSize` 去掉乘因子——点即逻辑直通。
-- GTK 桩：加因子出口；CPU 上屏路径位图（物理）画进逻辑画布前 `cairo_scale`。
+- GTK 桩：加因子出口；CPU 上屏路径对帧表面设 `cairo_surface_set_device_scale`，与 GDK 已预缩放的 draw 上下文对齐。
+  - 2026-11-29 实施更正：原定「画进逻辑画布前 `cairo_scale`」不成立——draw 回调的画布已被 GDK 按设备因子预缩放，再乘一次等于缩放两次，因子为 2 时内容被放大四倍。GDK 3.24 实验实证，见 experience/adaptation/linux.md 当日节。
 - GPU 档 L1：surface 与纹理恒物理口径不变；bind 入参从逻辑账本折算物理。
+  - 2026-11-29 补齐：win 与 mac 已随批 1 落地；GTK 臂的 bind、present 脏区、X 承载子窗与 map 重放同批折算。
 
 ### 4.3 行为变化预告
 
