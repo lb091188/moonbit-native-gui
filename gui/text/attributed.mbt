@@ -298,13 +298,21 @@ pub fn AttributedText::line_height(self : AttributedText) -> Int32? {
 ///|
 /// 把本对象物化成 C 端会话句柄（0 = 建不了，调用方须回落到无区间的路径）。
 fn AttributedText::rt(self : AttributedText) -> Int64 {
+  self.rt_scaled(1.0)
+}
+
+///|
+/// 同 `rt`，全部字号乘 scale：高 DPI 纯光栅臂的离屏按设备倍率开、字号同步
+/// 放大，字形按物理像素光栅真高清——与普通文本 `draw_box_raster` 同口径。
+/// 字节区间不受倍率影响。
+fn AttributedText::rt_scaled(self : AttributedText, scale : Double) -> Int64 {
   let f = self.effective_font()
   let tb = @utf8.encode(self.text)
   let fb = @utf8.encode(f.name)
   let h = rt_new(
     tb,
     tb.length(),
-    f.size,
+    f.size * scale,
     fb,
     fb.length(),
     weight_value(f.weight),
@@ -342,7 +350,7 @@ fn AttributedText::rt(self : AttributedText) -> Int64 {
           sp.end,
           sfb,
           sfb.length(),
-          sf.size,
+          sf.size * scale,
           weight_value(sf.weight),
           style_id(sf.style),
         )
@@ -490,6 +498,21 @@ pub fn AttributedText::draw_at(
           return false
         }
       }
+      // 设备缩放（高 DPI 画布）与旋转渲染倍率：离屏与全部字号同乘，字形按
+      // 物理像素光栅真高清，落位 blit 经 CTM 折回逻辑盒后源目标 1:1——
+      // 与 draw_box_raster 同口径；倍率 1 时复用原会话，离屏与入参零变化。
+      // 修正前富文本固定按 1x 光栅再最近邻放大，高分屏上字形呈块状。
+      let ss = raster.text_render_scale().to_double()
+      let (dsx, dsy) = raster.device_scale()
+      let fsx = ss * dsx
+      let fsy = ss * dsy
+      let scaled = fsx != 1.0 || fsy != 1.0
+      let sess = if scaled {
+        rt_free(session)
+        self.rt_scaled((fsx + fsy) * 0.5)
+      } else {
+        session
+      }
       let bm = self.get_bounds_for(w, h)
       let ow = if w > 0.0 {
         w.ceil().to_int()
@@ -502,31 +525,48 @@ pub fn AttributedText::draw_at(
         bm.height.ceil().to_int()
       }
       if ow < 1 || oh < 1 {
-        rt_free(session)
+        rt_free(sess)
         return false
       }
-      let off = @render.Bitmap::new(ow, oh)
+      let off = @render.Bitmap::new(
+        (ow.to_double() * fsx + 0.5).to_int(),
+        (oh.to_double() * fsy + 0.5).to_int(),
+      )
       let ok = rt_draw(
-        session,
+        sess,
         off.data,
-        ow,
-        oh,
+        off.width,
+        off.height,
         0.0,
         0.0,
-        w,
-        h,
+        if w > 0.0 { w * fsx } else { 0.0 },
+        if h > 0.0 { h * fsy } else { 0.0 },
         base.r,
         base.g,
         base.b,
         base.a,
       )
-      rt_free(session)
+      rt_free(sess)
       if ok != 1 {
         return false
       }
-      let dw = ow.to_double()
-      let dh = oh.to_double()
-      raster.blit(off, 0.0, 0.0, dw, dh, x, y, dw, dh)
+      if scaled {
+        raster.blit_smooth(
+          off,
+          0.0,
+          0.0,
+          off.width.to_double(),
+          off.height.to_double(),
+          x,
+          y,
+          ow.to_double(),
+          oh.to_double(),
+        )
+      } else {
+        let dw = ow.to_double()
+        let dh = oh.to_double()
+        raster.blit(off, 0.0, 0.0, dw, dh, x, y, dw, dh)
+      }
       true
     }
   }
