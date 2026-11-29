@@ -567,6 +567,7 @@ static void cv_pass(GpuCanvas *c, WGPURenderPipeline pipe, WGPUBindGroup bind,
       p_wgpuQueueSubmit(mng_wgpu_queue(), 1, &junk);
       p_wgpuCommandBufferRelease(junk);
     }
+    p_wgpuCommandEncoderRelease(enc);
     return;
   }
   WGPURenderPassColorAttachment att;
@@ -597,11 +598,15 @@ static void cv_pass(GpuCanvas *c, WGPURenderPipeline pipe, WGPUBindGroup bind,
   }
   p_wgpuRenderPassEncoderDraw(pass, nverts, 1, 0, 0);
   p_wgpuRenderPassEncoderEnd(pass);
+  // 释放照 frame_end 口径：pass End 后即放、encoder Finish 后即放——两者是
+  // 独立引用，不放即逐帧泄漏（L1 每帧三对象同源教训）
+  p_wgpuRenderPassEncoderRelease(pass);
   WGPUCommandBuffer cb = p_wgpuCommandEncoderFinish(enc, NULL);
   if (cb != NULL) {
     p_wgpuQueueSubmit(mng_wgpu_queue(), 1, &cb);
     p_wgpuCommandBufferRelease(cb);
   }
+  p_wgpuCommandEncoderRelease(enc);
   p_wgpuTextureViewRelease(view);
 }
 
@@ -1325,6 +1330,7 @@ int mng_gpu_canvas_draw_texture(int64_t h, const uint8_t *data, int dw, int dh,
     p_wgpuQueueSubmit(mng_wgpu_queue(), 1, &cb);
     p_wgpuCommandBufferRelease(cb);
   }
+  p_wgpuCommandEncoderRelease(enc);
   // 六个顶点（两个三角形），属性 pos/uv/opacity。cv_ndc 把画布 y 向下映到
   // NDC y 向上，故 (dx,dy) 是上边、uv(0,0) 配位图首行（顶行），不翻。
   float x0, y0, x1, y1;
@@ -1412,10 +1418,12 @@ int mng_gpu_canvas_finish(int64_t h, uint8_t *out, int cap) {
   p_wgpuCommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
   WGPUCommandBuffer cb = p_wgpuCommandEncoderFinish(enc, NULL);
   if (cb == NULL) {
+    p_wgpuCommandEncoderRelease(enc);
     return 0;
   }
   p_wgpuQueueSubmit(mng_wgpu_queue(), 1, &cb);
   p_wgpuCommandBufferRelease(cb);
+  p_wgpuCommandEncoderRelease(enc);
   // mapAsync（future：回调 + ProcessEvents 泵，5s 超时）
   WGPUBufferMapCallbackInfo mcbi;
   memset(&mcbi, 0, sizeof mcbi);
