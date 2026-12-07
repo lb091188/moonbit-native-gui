@@ -103,14 +103,14 @@ pub fn bar_chart_t(
           )
           if h != hover.val {
             hover.val = h
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           true
         }
         @widget.PointerKind::Leave => {
           if hover.val != -1 {
             hover.val = -1
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           false
         }
@@ -169,14 +169,14 @@ pub fn donut_chart_t(
           let h = donut_hit(self.rect.h, data.get(), ev.x, ev.y)
           if h != hover.val {
             hover.val = h
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           true
         }
         @widget.PointerKind::Leave => {
           if hover.val != -1 {
             hover.val = -1
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           false
         }
@@ -263,7 +263,7 @@ pub fn gauge_t(
         disp.val = disp.val + diff * 0.25
         timer.val = @shell.set_timeout(30, fn() { (step.val)() })
       }
-      @widget.invalidate()
+      @widget.invalidate_id(w.id)
     }
     w.node.set_width(@yoga.fixed(width))
     w.node.set_height(@yoga.fixed(height))
@@ -289,7 +289,7 @@ pub fn gauge_t(
       } else if timer.val == 0 {
         (step.val)()
       }
-      @widget.invalidate()
+      // 标脏已由 follow_store_at(w, value) 按控件矩形负责，这里只管动画状态
     })
     @base.sub_bag_register(fn() { value.remove(sid) })
     handle(w)

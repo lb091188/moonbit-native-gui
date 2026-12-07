@@ -413,7 +413,7 @@ pub fn ci_tooltip(
           }
           was_vis.val = tip.visible
           if need {
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           true
         }
@@ -422,7 +422,7 @@ pub fn ci_tooltip(
           if was_vis.val {
             ci_tip_hide(tip)
             was_vis.val = false
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           false
         }
@@ -457,7 +457,7 @@ pub fn ci_tooltip(
           // ev.x/y 已是本地坐标；ev.dy 正=向上滚，旧口径 delta 正=下滚
           //（缩小），翻转符号接入
           ci_zoom_wheel(z, zmap(ev.x, ev.y, cw, ch), 0.0 - ev.dy)
-          @widget.invalidate()
+          @widget.invalidate_id(w.id)
           true
         })
     }

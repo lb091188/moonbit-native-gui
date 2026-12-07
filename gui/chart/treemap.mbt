@@ -540,7 +540,7 @@ pub fn tm_chart_t(
     })
     // hover 命中倒序取最深（子项在父项之后入卷，后命中即更深）
     w.on_pointer = Some(fn(
-      _self : @widget.Widget,
+      self : @widget.Widget,
       ev : @widget.PointerEvent,
     ) -> Bool {
       match ev.kind {
@@ -557,14 +557,14 @@ pub fn tm_chart_t(
           }
           if hit != hover.val {
             hover.val = hit
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           true
         }
         @widget.PointerKind::Leave => {
           if hover.val != -1 {
             hover.val = -1
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           false
         }

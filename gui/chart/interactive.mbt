@@ -753,14 +753,14 @@ pub fn ci_legend(
           let idx = ci_legend_hit(ev.x, names, width=self.rect.w)
           if idx != hover.val {
             hover.val = idx
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           true
         }
         @widget.PointerKind::Leave => {
           if hover.val != -1 {
             hover.val = -1
-            @widget.invalidate()
+            @widget.invalidate_id(self.id)
           }
           false
         }

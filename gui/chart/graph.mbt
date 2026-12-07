@@ -701,8 +701,8 @@ pub fn gph_chart_t(
       gph_draw_chart(p, r.w, r.h, d.nodes, d.edges, layout, labels)
     })
     let sid = data.subscribe_id(fn(_d : GraphData) -> Unit {
+      // 只清布局缓存——标脏已由 follow_store_at(w, data) 按控件矩形负责
       cache.val = None
-      @widget.invalidate()
     })
     @base.sub_bag_register(fn() { data.remove(sid) })
     handle(w)

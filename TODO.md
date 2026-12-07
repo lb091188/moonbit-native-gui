@@ -391,10 +391,6 @@
 
 ## 极致光栅与新立项
 
-- [ ] **数据驱动局部重绘批 2 / 3**：批 1（订阅回调按控件标脏）已合入——`follow_store_at` 全库 50 处组件根绑定、when 族与 swap_node 显隐按矩形标脏、chart 数据变更随通道收窄；剩批 2 chart 悬停与图例（交互类 invalidate）、批 3 点击成交 Up / GIF / 拖放兜底与文本自适应宽的标脏余量（`text_dyn` / `relabel`）
-  - 批 1 判据：`experiment/frame_cost_probe` 的 `paint_full` vs `paint_clip` 读数（mac 10～15 倍差值已采，Windows 待补）+ SC-7.3 真机无闪烁。
-  - mdview 不立项（滚动已由条带快路径解决）；`bind_node` / `for_list` 结构变化保持整窗（残影面）。
-
 - [ ] **虚拟滚动精度批真机复验**：SC-4.13 / SC-4.14
   - 执行者：用户执行。
   - 范围：components 代码文档页 Markdown 与数据展示页「虚拟滚动 · 任意元素」——滚动区内容有惯性、触顶/触底只弹内容区；页签条、侧栏、页外壳不动；内层滚动时外层不同时滚；滚动不跳行、无残影；有毛玻璃/原生输入框的页面滚动不裂。

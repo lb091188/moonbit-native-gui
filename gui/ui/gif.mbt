@@ -92,7 +92,7 @@ pub fn gif(
           if a.advance() {
             h.frames = h.frames + 1
             keep.val = a.current()
-            @widget.invalidate()
+            @widget.invalidate_id(w.id)
           }
           if !looping_ && a.frame() == 0 {
             h.running = false
