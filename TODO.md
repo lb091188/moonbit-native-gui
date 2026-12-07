@@ -335,7 +335,7 @@
     - 已采 2026-12-08 deepin 20.9 KVM（就地构建）：`vm` 三信号命中 qemu（hypervisor 位 + DMI + MAC OUI 52:54:00）、`gpu: Software` 无 /dev/dri/renderD128 渲染节点、`container: 非容器`、X11 / Deepin——EP-1.5「无渲染节点 → Software」半边实证，且 envprobe 全链在报障机 glibc 2.28 上工作（pthread / posix_spawn 修复后的直接受益实证）
     - 23.1 剔除不测：官方已放弃该版本，无法测试，矩阵无读数
     - 采法：登录任一台后在桌面终端粘贴 `for p in /home/noahliu/vm-share /mnt; do [ -x "$p/envprobe" ] && "$p/envprobe" | tee "$p/envprobe.out" && break; done`，输出写回 vm-share，宿主侧直接读。
-    - 预期：25.2 能直接跑；23.1 / 20.9 报 GLIBC 版本不够，本身是分发地板的有效读数。
+    - 预期：25.2 能直接跑；Ubuntu 24.04 产物在老 glibc 起不来就改就地构建，报 GLIBC 版本不够本身是分发地板的有效读数。
     - 11-22 网络已改：home 宿主与 7 台 VM 全切到网桥 br0 直连路由器——宿主 192.168.0.38、deepin-25.2 与 20.9 运行中、mac 可直连；其余五台开机后自动拿新地址。
   - 待验：EP-1.3 的 GPU 半边——ssh 会话里 EnumDisplayDevicesW 与 DXGI 都拿不到适配器，须 RDP 或控制台会话跑一次看 QXL 命中 Virtual
     - 步骤：RDP 进 company win10 后跑 `C:\natigui\envprobe.ps1`，脚本已留在 VM。

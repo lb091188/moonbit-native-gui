@@ -141,7 +141,6 @@
 
 | 发行版 | 默认会话 | 事实与来源 |
 |---|---|---|
-| deepin 23 | **X11**，合成器 dde-kwin | 发布时 DDE 默认 X11；beta3 起弃用 deepin-kwin 的 Wayland 档，Wayland 由 Treeland 以技术预览提供，来源 DDE 移植指南 |
 | deepin 25 | **Wayland，Treeland 为默认方向** | v25 正式版推 Treeland；v25 Release 分支已移除 deepin-kwin-x11/-wayland，见 developer-center issue #12775；ddm 为显示管理器，可切回 X11 |
 | Ubuntu 24.04 LTS，GNOME 桌面 | **Wayland**，Intel/AMD 如此；NVIDIA 可能回退 Xorg，登录齿轮可选 Xorg | 21.04 起的既定策略 |
 | Ubuntu 26.04 LTS，GNOME 桌面 | **Wayland-only**——默认 GNOME 桌面移除 Xorg 会话 | 携 GNOME 49.2 |
@@ -276,7 +275,7 @@
 - wlr-output-management 字段，含 physical_size mm：[协议页](https://wayland.app/protocols/wlr-output-management-unstable-v1)；KWin 不支持，wlr-randr 失效、改用 kde-output-management：[Plasma Wayland 显示管理讨论](https://www.reddit.com/r/kde/comments/1ddkivh/kde_plasma_wayland_clipboard_not_working_under)，同帖含 wlr-data-control 支持
 - mutter DisplayConfig 接口，物理尺寸字段存在：[接口 XML](https://gitlab.gnome.org/GNOME/mutter/-/blob/main/data/dbus-interfaces/org.gnome.Mutter.DisplayConfig.xml)；字段序以 XML 为准，未逐字段核
 - Plasma 6.5 迁 ext-data-control-v1：[CopyQ issue #3228](https://github.com/hluk/CopyQ/issues/3228)
-- deepin：portal 后端接口表 [xdg-desktop-portal-dde](https://github.com/linuxdeepin/xdg-desktop-portal-dde)；deepin 23 默认 X11/Treeland 预览、deepin 25 默认方向 [DDE 移植指南](https://deepin-community.github.io/sig-dde-porting/posts/deepin-25-beta-dde-porting-guide/)、[v25 移除 deepin-kwin](https://github.com/linuxdeepin/developer-center/issues/12775)；dde-shell/SNI [deepin 动态](https://planet.deepin.org/page/4)
+- deepin：portal 后端接口表 [xdg-desktop-portal-dde](https://github.com/linuxdeepin/xdg-desktop-portal-dde)；deepin 25 默认方向 [DDE 移植指南](https://deepin-community.github.io/sig-dde-porting/posts/deepin-25-beta-dde-porting-guide/)、[v25 移除 deepin-kwin](https://github.com/linuxdeepin/developer-center/issues/12775)；dde-shell/SNI [deepin 动态](https://planet.deepin.org/page/4)
 - 发行版会话：Ubuntu 24.04 Wayland 默认，Intel/AMD，与 26.04 Wayland-only [Ubuntu 迁移报道](https://www.omgubuntu.co.uk/2025/10/ubuntu-26-04-drops-xorg-session)，NVIDIA 回退见 [Ubuntu 文档口径](https://discourse.ubuntu.com/t/wayland-default-in-21-04/17986)；Plasma 6 默认 Wayland [KDE 公告](https://news.ycombinator.com/item?id=38229576)；XFCE 4.20 实验性 Wayland/labwc [Xfce Wayland 路线](https://wiki.xfce.org/releng/wayland_roadmap)；Cinnamon 6.0 实验性 Wayland [Mint 21.3 发布注记](https://www.linuxmint.com/rel/virginia.php)
 - GNOME SNI 需 AppIndicator 扩展：[扩展页](https://extensions.gnome.org/extension/615/appindicator-support/)、[Fedora 预装诉求 bug](https://bugzilla.redhat.com/show_bug.cgi?id=1709401)
 
