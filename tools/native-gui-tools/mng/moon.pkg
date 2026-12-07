@@ -16,3 +16,16 @@ import {
 pkgtype(kind: "executable")
 
 supported_targets = "native"
+
+// -lpthread：本包不吃 prebuild 的系统库尾巴（GUI 链已带），MoonBit 运行时的
+// mimalloc 与 insp 桩（mnginsp_thread_start/join）引用 pthread 一族；glibc 2.34
+// 以前 pthread 是独立库，缺它必断链（deepin 20.9 实测），2.34 起并进 libc，多传无害。
+// 库包 insp/inst/proc 不能自己挂 cc-link-flags（无 pkgtype 会被当 exe 链接断
+// _main，见 linux-distros.md），pthread 由消费方 exe 覆盖——本包是纯 CLI 消费方。
+options(
+  link: {
+    "native": {
+      "cc-link-flags": "-lpthread",
+    },
+  },
+)
