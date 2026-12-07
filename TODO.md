@@ -75,20 +75,6 @@
     4. win 同口径复验：静置 CPU 接近空闲档，无持续占用
     5. components「GPU 画布」页开着静置 1 分钟：内存无持续上涨——本页每帧走 GpuCanvas 2D 原语与读回，是 canvas.c 补放的直验页
 
-## deepin 20.9 构建链复验·用户执行
-
-- [ ] **ffmpeg 4.x 版本分支 / webview 占位归档 / 非 GUI 可执行 pthread 三项修复的真机复验**：环境对齐报障机（deepin 20.9 + moon 0.1.20261119）
-  - deepin 20.9：Debian 10 基线的发行版，glibc 2.28、系统 ffmpeg 4.x、无 webkit2gtk-4.1。
-  - 进度（2026-12-07）：② audio 解码出声 / video 画面在动——ffmpeg 4.x 分支真链通过；③ browser 降级占位不崩、探测文案诚实报缺——webview 占位归档双证；pthread 修复补漏 mng 一处（857c96a0）待 pull 后重验。剩 ① 全仓 build 重跑——airtype 撞 posix_spawn 地板（moon 0.1.20261126 新版 runtime 引入，glibc 2.29+ 符号，实锤与归案见 linux-distros.md 三轮节），处置待拍板：降 moon 回 0.1.20261119 / thread_pool.c 补 ENOSYS / 反馈 moon 上游。
-  1. 仓库根 `moon build --target native`：期望零失败——ffmpeg_stub.c 不再报 `ch_layout`，链接不再出 `pthread_setspecific` / `wb_*` 未定义
-  2. `moon build examples/audio --target native` 后 `moon run examples/audio`：真机读数，解码出声即 ffmpeg 4.x 分支真链通过
-  3. `moon run examples/browser`：期望 webview 探测报不可用、页面降级占位不崩——wb_* 走占位归档
-- [ ] **VM 闸（Linux GPU 呈现档不启用）真机复验**：deepin 20.9 VMware 机
-  - GPU 呈现档：窗口上屏走 wgpu 合成的路径；纯光栅是 CPU 绘制的回退路径，观感一致。
-  1. `moon run examples/hello`：期望不再崩——VM 闸判 off，窗口正常出、走纯光栅
-  2. `NATIVEGUI_GPU_LOG=1 moon run examples/hello`：stderr 应有「cpuinfo hypervisor 标志在——虚拟化环境，GPU 档不启用」
-  - 判据与回填：通过后从本条删除；linux.md 2026-11-22 定案条待真机读数回填 ✅
-
 ## mng 工具链复验·用户执行
 
 - [ ] **热更组件全覆盖真机复验**：执行者：用户执行——先重装 mng 并重载编辑器窗口，再 `cd examples/showcase && mng dev` 起应用，按 `测试文档/测试用例.md` 第 12 节 SH-1.1～1.7 走

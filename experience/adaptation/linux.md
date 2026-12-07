@@ -919,6 +919,7 @@ dbus 包对 bus=2 断线自愈重建连接后，本端唯一名会变——新�
 - **同批补的兜底**：`l1_bind_frame` 的 capabilities 预检原是「符号在才查」——老 vendor 归档缺 `wgpuSurfaceGetCapabilities` 符号时直接裸 configure 照样炸；改成符号缺失即判死永久回退，宁可不链 GPU。
 - **判 VM 为什么不接 native-env**：env 判定在 MoonBit 侧且 gui 不依赖 native-env（方向反了，C 桩调不到）；桩内自读 cpuinfo/DMI 与 Windows 臂自读 CPUID/EnumDisplayDevicesW 同构，零新依赖。
   - native-env：本仓的环境判定独立模块（VM/容器/GPU 档），供 MoonBit 应用侧消费。
+- **真机复验收口（2026-12-07 deepin 20.9 VMware）**：hello 起窗不崩、纯光栅正常出窗——闸判 off 行为实证，条目从 TODO 删除。GPU_LOG 日志行（「cpuinfo hypervisor 标志在」）未单独采读，闸 off 由行为证据支撑，归因读数要时 `NATIVEGUI_GPU_LOG=1` 随时可补。
 
 
 
