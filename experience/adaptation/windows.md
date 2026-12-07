@@ -779,3 +779,9 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **assets 解析档**：audio/video 示例 `resolve_asset` 加「exe 目录 `assets/<kind>/<name>`」档，位于 cwd 逐级向上之后、mac bundle `../Resources/` 之前——双击启动 cwd 即包目录，从别处命令行启动也命中。
 - **collect_bin 平台口径**：assets 两平台都收（仓库内源）；lib 仅 Windows 构建机收，源是 `modules/ffmpeg-mbt/vendor/win/bin/*.dll` 与 `modules/gui-gpu/vendor/lib/wgpu_native.dll`，缺源只提示不中断——包体相应降级（无媒体 / GPU 档回 CPU）但可发布。
 - **判据**：真机四步见 TODO「A3 Windows 预编译包自包含复验」——整包复制到仓库外、双击 media 示例能播、GPU 画布不落降级、异目录启动资产命中、删 lib 出降级提示而非秒退。
+
+## 混合 DPI 分数缩放档（125% / 175%）文字轻微发虚的判别：先比窗口物理尺寸再定性 · 2026-12-07 真机读数
+
+- **现象**：win10 VM 上 hello 在 125% / 175% 档文字「有点发虚」，对照 100% 档观察。
+- **判别法**：对比 100% 档同一份代码的窗口物理尺寸——**变大了对应倍数**即是本库在管缩放（per-monitor v2 已声明，系统 DPI 虚拟化不参与），此时发虚来源是逻辑坐标 Int32 取整丢半像素精度：字形边缘轻微发灰、命中可能 1 物理像素抖动，属提案 mixed-dpi-scaling.md §4.3 如实记录的已知边界，非插值放大。**窗口尺寸没变、整体发糊**才是系统拉伸在兜底，要查 awareness 声明链（`SetProcessDpiAwarenessContext` 声明失败会静默降级）。
+- **读数**：125% / 150% 窗口逻辑尺寸与 100% 一致、命中不偏，HL-4.5 判过；175% 因子更碎、虚感比 125% 更明显，符合取整误差随因子放大——不在判据档内，备注记录。
