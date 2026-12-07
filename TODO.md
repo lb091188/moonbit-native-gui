@@ -311,10 +311,6 @@
 
 ## 探针读数·用户执行
 
-- [ ] **frame_cost_probe Win / mac**：mac 已采 2026-11-21（release，1400×900）——`paint_full` 3.55 / 5.2 / 5.5 ms/帧对 `paint_clip` 0.35 / 0.35 / 0.45（15/60/240 行），skip 180→4760、visit 1940→180，剔除收益 10～15 倍；剩 Windows 腿——`moon run experiment/frame_cost_probe --release`，贴全部 `FRAME-COST` 行；Linux 腿判据已进测试用例附录 D
-  - 光栅：不走 GPU、由 CPU 逐像素画图的软件绘制路径。
-  - 判交条件：纯光栅腿才判交——mac 腿 skip 有效已证、cairo 腿 skip 恒 0 量不到。
-  - 理由：差值是「图表 / 整页增量重绘」的立项依据——已随 proposals/data-driven-repaint.md 收窄范围定案引用。
 - [ ] **媒体硬解探针 Win / mac**：`cc -O2 hwdecode_probe.c $(pkg-config --cflags --libs libavcodec libavutil)`，判据：设备建得起来且 transfer 非空；另剩归档实物核验——`otool -L` 验 mac 归档带 VideoToolbox、LICENSE.txt 口径修正
   - 硬解：由显卡等专用硬件解码视频，比软件解码省 CPU。
   - VideoToolbox：macOS 的硬件编解码框架。
