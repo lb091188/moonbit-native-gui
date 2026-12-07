@@ -61,23 +61,6 @@
   - 修法：ssh 列 win10 副本文件清单（排除同步 exclude 项）与 mac 清单 diff 出删除集，逐条远端 Remove-Item。
   - 顺带：副本陈货清理后留了 `C:\natigui\repo.old-graveyard` 留底，确认无丢失可删。
 
-## 滚动与上屏治理·三平台复验·用户执行
-
-- [ ] **滚动批与上屏回归**：弹簧惯性、条带脏区、视觉偏移、win DIB 双缓冲、自愈帧已合入，按 SC-0.6 复验
-  - 条带脏区：滚动时只重画新露出的那一横条，其余整条平移复用。
-  - 视觉偏移：滚动位移只改画的位置，不重新排版，滚动帧不再作废布局缓存。
-  - 自愈帧：滚动停住后补画一帧整视口，抹掉条带平移累积的残影；现滚动中每 40 拍也补一帧。
-  - DIB 双缓冲：Windows 上先画到内存位图再一次上屏，避免逐行闪。
-  1. 三平台起 components：打开即有完整画面——灰屏回归判据
-     - 灰屏两修：win 上屏帧对象 Release 移到 Present 之后、mac L1 中途死亡摘 Metal 层回退。
-     - L1：GPU 上屏档，窗口画面经 wgpu 合成上屏的路径。
-  2. mac / Linux 代码文档页 Markdown 段滚动：惯性滑行与触边回弹可见、不再瞬时跳位；Windows 滚动无闪烁
-  3. 滚动中与停止后无横纹，或残影最多 1/3 秒一闪即逝；仍可见则回传三要素——平台、定格还是滚动中出现、复现滚法
-  4. PROF 对比：`NATIVEGUI_PROF=1` 起应用滚一轮贴回 PROF 行——mac / Linux 的 layout 段较修前读数 mac 8ms、Linux 慢段 222ms 应降到个位毫秒；Windows 首采，控制台已接回，采不到时 `NATIVEGUI_LOG_FILE` 落文件
-     - PROF：帧耗时账本，每 2 秒打一行；layout 段即排版耗时。
-  5. 那台 9400 Linux 裸机跑 `moon build examples/envprobe --target native && moon run examples/envprobe/main`，把 GPU 档/容器判定段贴回——确认档位与 L1 可用性
-  - 判据与回填：SC-0.6 按平台标读数；C2 即 Linux 文本测量缓存批，按新 PROF 数据定做不做；通过后回写 roadmap ✅
-
 ## 空闲动画与内存治理·真机复验·用户执行
 
 - [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入，按 SC-0.4 / SC-0.5 复验

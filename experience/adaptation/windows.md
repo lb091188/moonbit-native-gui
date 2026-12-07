@@ -747,6 +747,7 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **坑**：暂停事件若用手动复位，SetEvent 后信号常驻，线程在暂停档 `WaitForSingleObject` 立即返回变成忙自旋——必须自动复位，且 start 与 stop 各 SetEvent 一次。
 - **判据**：PROF 滚动帧间隔 p50≈16.7ms、p95 不足 18ms；过渡页不再出现 44fps 整的档位；wm_wait 返回值语义保持「有输入为 1」——定时器到点不算输入。
 - **教训**：Windows 上「毫秒参数」不等于毫秒精度——定时器格对 `GetTickCount64`、`Sleep`、消息循环超时一视同仁；动画计时一律 QPC，等待一律高分辨率可等待定时器。
+- **VM / CPU 档读数（2026-12-07，SC-0.6 滚动复验采）**：company win10 KVM 上 components 滚动期帧间隔 p50≈47.2ms≈3×15.6ms、fps 21.8–22.3，而每帧实际工作量仅 4.7ms（paint 3.3ms + present 1ms）——等待仍被量化，fps 被拖到 22。`tier=cpu` 是 VM 闸按虚拟化判 off 的设计行为，非回归。说明批 3 三件未覆盖 CPU 呈现档的等待路径——具体哪一环（高精度定时器只接了 GPU 档帧循环，还是 DwmFlush 线程只在 L1 起）待「GPU 上屏档加固与 Windows 帧节奏」排查；真机 GPU 档判据不变（p50≈16.7ms、p95 不足 18ms），VM/CPU 档按 47ms 现状另记。
 
 ## L1 上屏整帧三次拷贝：换 QueueWriteTexture 直写纹理、按脏区增量上传 · 2026-11-25
 
