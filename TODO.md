@@ -49,14 +49,6 @@
   2. `git pull` 后 `moon check` 不再报 StringBuilder capacity 错即闭环
   - 坑：非交互终端升级可能只换 moon.exe 不换 core，仍报错就重跑一次升级。
 
-## 黑客松答辩
-
-- [ ] **决赛收尾**：按 [proposals/hackathon-defense.md](proposals/hackathon-defense.md) 的 7 分钟骨架填 PPT 并彩排
-  - 时间：2026-11-23 发 PPT 模板、11-27 提交、11-28 10:00 答辩，15 分钟含问答。
-  - 待拍板三处：四次失败的措辞、信创段的比重、hello 演示去留。
-  - 彩排：hello 四步演示练一遍并录屏兜底、文末 20 条参考逐条复核、演示机预热 mooncakes 缓存。
-  - mooncakes 缓存：moon 包管理器的依赖下载缓存，演示机提前构建一轮避免现场等下载。
-
 ## CI 与门禁
 
 - [ ] **gui-media video_wbtest mac 本机失败**：用例「VideoPlayer 时钟同轴：回退 fps 不影响时间轴」——回拨 500ms 后位置 0.613 / 0.633，稳定复现；Windows CI 每轮跑且过，Linux / mac 腿不跑 gui-media test 故从未暴露
