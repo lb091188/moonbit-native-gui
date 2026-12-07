@@ -354,8 +354,6 @@
   - 待验：Windows 真机 EP-1.2；home 的 win10 VM 一直没测
   - 环境待办·用户执行：home 宿主本地终端删掉被带起来的 Wi-Fi 热点配置——`sudo nmcli connection delete 186840f1-478a-4e62-97eb-7ce29e1be10e`；home win10 开机拿到 192.168.0.x 后同步 ssh 别名。
 
-- [ ] **批2 transform 收尾读数**：win / linux 各跑一次 `moon run experiment/anim_cost_bench --release`，把 `rot_90x32` 档读数贴回 roadmap；三端真机观感 2026-11-21 已验，mac 读数 20 帧合计 0ms（与同尺寸裸图元同档）
-
 - [ ] **A6 CPU/GPU 像素对拍**：比对器本体单独立项（与「无头像素快照基线」合并）；随控件级 GPU 批的用例扩面已随 SC-16.8/16.9 落
 - [ ] **无头化收尾真机复验**：执行者：用户执行
   - Linux：CI 的 Linux bare 腿首跑（dev 合入 master 或开 PR 触发），看「占位降级 19 包全绿 + 降级提示 + 守卫跳过」三判定。
@@ -390,4 +388,4 @@
 - [ ] **虚拟滚动精度批真机复验**：SC-4.13 / SC-4.14
   - 执行者：用户执行。
   - 范围：components 代码文档页 Markdown 与数据展示页「虚拟滚动 · 任意元素」——滚动区内容有惯性、触顶/触底只弹内容区；页签条、侧栏、页外壳不动；内层滚动时外层不同时滚；滚动不跳行、无残影；有毛玻璃/原生输入框的页面滚动不裂。
-  - 附：win / linux 补跑 `experiment/anim_cost_bench` 滚动档读数（mac 0.89ms/帧）。
+  - 附：滚动档读数已采齐（2026-12-07）——win `ANIM-SCROLL` 0.725ms/帧、Linux 容器 0.15ms/帧（mac 基线 0.89ms/帧），万行 200 帧全档亚毫秒
