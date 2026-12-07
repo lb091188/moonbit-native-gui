@@ -50,7 +50,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
 
 - **Windows** · 10 / 11
 - **macOS** · Apple Silicon
-- **Linux** · X11 完整，Wayland 有限支持；规划测试发行版：deepin 20.9、25，Ubuntu 24、26，基于 GTK3——deepin 23 官方已放弃、不兼容
+- **Linux** · X11 完整，Wayland 有限支持；规划测试发行版：deepin 20.9、25，Ubuntu 24、26，基于 GTK3
   - X11：Linux 的传统窗口显示协议。
   - Wayland：Linux 的新一代窗口显示协议，正逐步取代 X11。
   - Wayland 有限支持的原因：协议限制，详见「Linux 兼容说明」。
