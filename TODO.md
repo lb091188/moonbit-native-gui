@@ -331,7 +331,8 @@
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补
-  - 待验：deepin 20.9 / 23.1 / 25.2 三台 KVM VM——没装 openssh，须登录后在桌面终端跑 envprobe；Ubuntu 24.04 编译产物在 20.9 的老 glibc 上起不来，需就地构建
+  - 待验：deepin 20.9 / 25.2 两台 KVM VM（23.1 已废版剔除）——没装 openssh，须登录后在桌面终端跑 envprobe；Ubuntu 24.04 编译产物在 20.9 的老 glibc 上起不来，需就地构建
+    - 已采 2026-12-08 deepin 23.1 KVM（就地构建）：`vm` 三信号命中 qemu（hypervisor 位 + DMI + MAC OUI 52:54:00）、`gpu: Software` 无 /dev/dri/renderD128 渲染节点——EP-1.5「无渲染节点 → Software」半边实证；版本官方已废，读数留档、矩阵剔除
     - 采法：登录任一台后在桌面终端粘贴 `for p in /home/noahliu/vm-share /mnt; do [ -x "$p/envprobe" ] && "$p/envprobe" | tee "$p/envprobe.out" && break; done`，输出写回 vm-share，宿主侧直接读。
     - 预期：25.2 能直接跑；23.1 / 20.9 报 GLIBC 版本不够，本身是分发地板的有效读数。
     - 11-22 网络已改：home 宿主与 7 台 VM 全切到网桥 br0 直连路由器——宿主 192.168.0.38、deepin-25.2 与 20.9 运行中、mac 可直连；其余五台开机后自动拿新地址。
@@ -369,5 +370,3 @@
   4. 批 4 脏区增量上传：WriteTexture 直写纹理，滚动帧只传视口条带
   5. 批 5 尺寸变化走标准重配：撤「尺寸变了永久回退 CPU」，原 checkout 15ac9682 复测口径由本条全屏 / 缩放真机清单取代
   - 判据与回填：`NATIVEGUI_GPU_LOG=1` 起 components 见「L1 探测通过」「窗口呈现挂上 GPU 档」、GPU 画布页呈现档 on、任务管理器应用名下出现 3D 引擎；PROF 间隔 p50≈16.7ms、p95 不足 18ms；缩放 / 最大化 / 全屏各五次不崩且 tier=gpu 保持——通过后 roadmap 移「已实现」并标平台状态
-
-## 极致光栅与新立项
