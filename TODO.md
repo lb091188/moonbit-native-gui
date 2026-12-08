@@ -51,12 +51,6 @@
 
 ## CI 与门禁
 
-- [ ] **gui-media video_wbtest mac 本机失败**：用例「VideoPlayer 时钟同轴：回退 fps 不影响时间轴」——回拨 500ms 后位置 0.613 / 0.633，稳定复现；Windows CI 每轮跑且过，Linux / mac 腿不跑 gui-media test 故从未暴露
-  - 范围：CI 未覆盖的组合。
-  - 边界：期望窗 0.45–0.55，即期望位置区间。
-- [ ] **ui 动图组件 wbtest 在 linux 容器稳定红、mac 全绿**：`basic_wbtest.mbt:533` 断言 `h.play()` 后帧数续走（611 行）失败；中央动画登记表批合入后出现（合入前同容器 1524/1524 全过），怀疑登记表可见性/离屏停表在无显示环境判停——play 排不上拍
-  - 范围：他人批次的既有缺口，非当批引入。
-  - 复现：natigui-linux 容器 `dbus-run-session -- moon test ui`，两次同点稳定红。
 - [ ] **local_ci.sh sync 的 win10 删除清单改对副本实况算**：现算法对公司 Linux 副本 diff（刚被 `--delete` 同步过，恒为空），win10 上本地已删文件永不清——坟场积累到让门禁假红（2026-11-27 已手工重建副本救火），坑见 `experience/adaptation/windows.md`
   - 修法：ssh 列 win10 副本文件清单（排除同步 exclude 项）与 mac 清单 diff 出删除集，逐条远端 Remove-Item。
   - 顺带：副本陈货清理后留了 `C:\natigui\repo.old-graveyard` 留底，确认无丢失可删。
