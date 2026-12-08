@@ -65,8 +65,8 @@ MoonBit 生态的 GUI 能力各有分工：[MoUI](https://github.com/wzzc-dev/Mo
 | 平台 | 状态 | 说明 |
 |---|---|---|
 | Ubuntu 24.04 | ✅ | XFCE / GNOME / KDE / Cinnamon |
-| Deepin 23 / 25 | ✅ | |
-| Deepin 20 | ❌ | 待 MoonBit 修复 Deepin 20 的编译，详见 [构建与运行](https://moonbit-native-gui.pages.dev/guide/build) |
+| Deepin 25 | ✅ | |
+| Deepin 20.9 | ✅ | 构建需 posix_spawn ENOSYS 补丁，待 [moonbitlang/moon#2737](https://github.com/moonbitlang/moon/issues/2737) 根治，详见 [构建与运行](https://moonbit-native-gui.pages.dev/guide/build) |
 | Windows 10 / 11 | ✅ |  |
 | macOS | ✅ | Apple Silicon  |
 
