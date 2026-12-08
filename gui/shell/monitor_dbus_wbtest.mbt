@@ -90,7 +90,16 @@ test "kscreen：真总线集成（无 KScreen 的环境跳过）" {
     println("kscreen: skip（会话总线上无 KScreen）")
   } else {
     match kscreen_mon_list() {
-      Err(e) => fail("KScreen 在但枚举失败: \{e}")
+      Err(e) =>
+        // 名字在、后端对象不在：非 KDE 会话里 kscreen_backend_launcher 残留
+        // （XFCE 实测）或 Plasma 6 后端尚未接上。此时没有配置可读，按环境
+        // 不可用跳过，不把「其它桌面上的 launcher 过程」判成库缺陷。
+        if e.contains("UnknownObject") || e.contains("No such object") ||
+          e.contains("Unknown object") {
+          println("kscreen: skip（KScreen 名在但后端未就绪：\{e}）")
+        } else {
+          fail("KScreen 在但枚举失败: \{e}")
+        }
       Ok(list) => {
         println("kscreen: \{list.length()} 个输出")
         // 已连输出必须带分辨率与模式表（实物口径：currentModeId 对回）
