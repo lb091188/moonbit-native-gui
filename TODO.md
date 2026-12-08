@@ -311,23 +311,6 @@
 
 ## 开发待办
 
-- [ ] **airtype mac 打包产物复验**：执行者：用户执行——11-22 全链过验当晚又合入 mng 模板化改版与十余笔修复，打包形态未再验
-  1. `mng package` 出 .app，按 `docs/guide/airtype.md` 重置辅助功能授权——删旧授权条目、装固定位置、去隔离属性，2 秒内刷「已授权」
-     - TCC：macOS 的隐私授权数据库，辅助功能授权记在里面；重打包换了可执行路径旧授权不认。
-  2. 首页 / 设置页内容超高时页签内可滚——条件显示的宿主壳会顶断高度收缩链，去壳后才能滚
-     - 宿主壳：条件显示给内容包的一层容器；它按内容自然撑高、不收缩，滚动视口就拿到完整内容高、永远不裁剪。
-  3. 首启未授权自动弹引导卡；手机连上后状态、地址、已连接数实时刷新
-  4. 手机操作条回车 / 发送 / 快捷指令 / 全屏键与键盘保持——AT-2.11、AT-2.12
-  - 范围：同批还有 tabs 面板放开最小高、滚动容器 class 的排布属性自动落内容壳、页面壳宽高钉满三笔库级改动，对所有 mng 应用生效——components 顺带过一遍页签切换与滚动容器留白
-  - 收尾：工作区里未提交的 `apps/airtype/mng.toml` `[package]` 段与 `appmeta/` 生成码，验完定是否入库
-
-- [ ] **airtype linux / Windows 真机复验**：执行者：用户执行——mac 已验过（2026-11-22，AT-1.1～3.2 全过）；注入三臂已合入并升级为全键位模拟，各平台跑 AT-2.2/2.3/2.7 上屏面
-  - airtype：手机扫码进网页打字、发送后打进电脑聚焦框的本仓独立应用。
-  - 出处：提交 aa818f71、6427c9da。
-  - 关键面：辅助功能授权引导、扫码连通、中文/emoji/长文上屏、token 门禁、断线重连、密码框边界
-  - 本批新增（2026-11-22）：回车键与发送键两步分立、快捷指令 chips——配置落 `~/.config/airtype/shortcuts.tsv`、亮屏即连与心跳探活——AT-2.6、AT-2.8～2.10；手机页三段式、全屏键与键盘保持——AT-2.11、AT-2.12
-  - linux 限 X11 会话（Wayland 只有 XWayland 应用收得到）；Windows 提权目标窗口不收注入
-
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补

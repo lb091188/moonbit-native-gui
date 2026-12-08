@@ -20,5 +20,4 @@ members = [
   "examples/theme-playground",
   "examples/showcase",
   "tools/native-gui-tools",
-  "apps/airtype",
 ]
