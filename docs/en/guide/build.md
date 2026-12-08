@@ -18,6 +18,7 @@ Then check `moon version --all`: moon / moonc / core must come from the same ins
 The library draws its own pixels over native FFI, so a build needs three things: **a C toolchain, pkg-config and — on Linux — the GTK3 / Pango / FontConfig / X11 development packages**. The link prebuild has been a MoonBit script since 2026-11-11, and since 2026-11-13 the prebuilds of `gui`, `gui-media`, `gui-gpu`, `gui-webview`, `ffmpeg-mbt` and the probe module are all mbtx — builds **do not need Python** (it was a hard dependency in the prebuild.py era).
 
 - Newer moon builds print a "Legacy stdin JSON ... deprecated" migration warning for every workspace member that declares a prebuild: our scripts already take all input through `MOON_*` environment variables and never read stdin. The warning is moon's uniform notice for prebuild-declaring workspace members, does not affect the build, and disappears once moon removes the stdin compatibility channel; downstream consumers of the library never see it.
+- Since moon 0.1.20261207, a manifest that configures `link` without declaring `pkgtype` gets Warning 0027: `ffmpeg-mbt` now declares `pkgtype(kind: "library")` explicitly; the registry's older archive still shows that warning to downstream projects until the next `ffmpeg-mbt` release ships the fix.
 
 ### Linux (Debian / Ubuntu family)
 

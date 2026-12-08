@@ -18,6 +18,7 @@ irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
 库走原生 FFI，构建期要三样：**C 工具链、pkg-config、Linux 上的 GTK3 / Pango / FontConfig / X11 开发包**。2026-11-11 起链接预构建移植为 MoonBit 脚本，2026-11-13 起 `gui` / `gui-media` / `gui-gpu` / `gui-webview` / `ffmpeg-mbt` / 探针模块的 prebuild 全部 mbtx 化，构建**不依赖 Python**（旧 prebuild.py 时代它是必需依赖）。
 
 - 较新的 moon 在 workspace 构建时会对每个带 prebuild 的成员打印一条「Legacy stdin JSON ... deprecated」迁移警告：脚本输入早已全部走 `MOON_*` 环境变量、不读 stdin，这条警告是 moon 对声明了 prebuild 的 workspace 成员的统一提示，不影响构建，等 moon 移除 stdin 兼容通道后消失；依赖本库的下游模块不会看到它。
+- moon 0.1.20261207 起对配了 `link` 而未声明 `pkgtype` 的 manifest 打 Warning 0027：`ffmpeg-mbt` 已显式 `pkgtype(kind: "library")`；注册表里的旧归档仍会向下游显示该警告，等 `ffmpeg-mbt` 下次发版随包消除。
 
 ### Linux（Debian / Ubuntu 系）
 
