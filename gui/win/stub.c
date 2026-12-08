@@ -1106,6 +1106,12 @@ int wm_init(void) {
   //    println 走 WriteConsoleW（终端内中文不乱码），C stdout 同步重定向。
   {
     const char *logf = getenv("NATIVEGUI_LOG_FILE");
+    // 只有「本来就没有标准输出」的进程才该接管：测试宿主 / CI / 管道重定向
+    // 场景下 stdout 是调用方给的管道，AttachConsole + freopen 会把它关掉，
+    // 父进程读到 EOF 就把用例判成无声退出（Windows CI 上 mount_window 与
+    // shell_caps 两处实证）。显式给了 NATIVEGUI_LOG_FILE 才无条件改道。
+    HANDLE cur_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    int no_stdout = (cur_out == NULL || cur_out == INVALID_HANDLE_VALUE);
     const char *to = NULL; // 重定向目标："CONOUT$" 或日志文件路径
     HANDLE target = INVALID_HANDLE_VALUE;
     if (logf != NULL && logf[0] != 0) {
@@ -1117,7 +1123,7 @@ int wm_init(void) {
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
       }
       to = logf;
-    } else if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+    } else if (no_stdout && AttachConsole(ATTACH_PARENT_PROCESS)) {
       target = CreateFileW(L"CONOUT$", GENERIC_WRITE,
                            FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                            OPEN_EXISTING, 0, NULL);
