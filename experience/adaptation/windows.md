@@ -663,7 +663,10 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **win10 门禁副本的 ffmpeg dll 维护**：CI Windows job 自行下载 BtbN dll 放 PATH，本地 win10 副本 `C:\natigui\repo` 不入库 vendor dll——从工程副本 `C:\natigui\wb\modules\ffmpeg-mbt\vendor\win\bin` 复制 7 个 dll 到副本同路径，`gate-test.ps1` / `gate-build.ps1` 把该目录加进 PATH 即可跑媒体真解码测试。同步脚本 local_ci.sh 用 `--exclude='*.dll'` 保护副本 dll 不被 mac 侧同步覆盖或 `--delete` 删掉。判据：`gui-media media` 42/42 含视频循环重播 + 音频冒烟。
 - **win10 副本是「坟场」——tar 同步只增不删，陈年旧文件留着就能让门禁假红**，2026-11-27 实测：win 腿 check 突然报某应用的 `perm_text` 双定义、`qr_canvas` 未绑定——本机同文件干净。根因：win10 无 rsync，同步走 tar 覆盖 + 删除清单兜底，而删除清单是**对公司 Linux 副本**算的（刚被 `--delete` 同步过，恒为空），于是本地历史上删掉的文件在 win10 永远留着——连仓库重构前 gui 模块还在仓库根时代的 `base/`、`chart/`、`dbus/` 整层都在，累计一千一百多个陈货；某应用重构前的旧文件与现文件同包双定义即炸。
   - 对齐法：win10 上 dll 目录（`modules\ffmpeg-mbt\vendor\win\bin`）先挪走 → 旧树整体改名留底 → mac 重推 sync tar 解到全新 `repo\` → dll 归位 → 重跑 win 腿。
-  - 系统修法待落：删除清单应改对 win10 副本实况算（ssh 列文件与 mac 清单 diff），而不是对公司副本算。
+  - 修法已落地（2026-12-08）：删除清单改对 win10 副本实况算——`find` 列 mac 清单、ssh 跑 PowerShell 列副本清单，`comm -13` 出删除集逐条远端删。三道保险：
+    - dll 与排除目录拦在删除集外——win 清单按目录段滤 `_build` / `.mooncakes` / `.git` / `node_modules` / `target` 与 `*.dll`，副本里单独维护的 ffmpeg dll 不会误列成「mac 没有」被整包删光。
+    - 中文文件名两处编码坑：列清单显式 `[Console]::OutputEncoding=UTF8`（PowerShell stdout 缺省按控制台代码页 GBK 出，「测试文档」对不齐清单）；删除清单 scp 成文件由 `Get-Content -Encoding UTF8` 读——不走 ssh 参数通道，sshd 的 cmd 按 GBK 解析参数会把中文路径写坏。
+    - 超阈值不盲删：删除集超 200 条视为副本结构性漂移，只报前 10 条不执行；ssh 列清单失败（VM 没开机）当轮跳过删除项对齐，不会把空清单算成「全删」。
 - **win10 VM 升工具链走官方安装脚本**，2026-11-27 实测：`moon upgrade -f` 非交互 ssh 会话直接 `IO error: not a terminal`（配 `-tt` 伪终端也卡死不吐字）；改跑官方 `irm https://cli.moonbitlang.com/install/powershell.ps1 | iex` 装成同版。远端腿工具链必须与 mac 同代——旧 moonc 带的 core 缺新方法时，拉到的新版依赖包在 check 就炸（`http.Server.local_addr` 一例），且症状与代码缺陷一模一样，先 `moon version` 对版本再排查代码。
 
 ## 仓库放太深触发 moonc 内部崩溃：构建产物路径顶到 260 字符上限，`\\?\` 长路径前缀让 moonc 自己崩 · 2026-11-20 win10 VM

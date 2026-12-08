@@ -51,8 +51,10 @@
 
 ## CI 与门禁
 
-- [ ] **local_ci.sh sync 的 win10 删除清单改对副本实况算**：现算法对公司 Linux 副本 diff（刚被 `--delete` 同步过，恒为空），win10 上本地已删文件永不清——坟场积累到让门禁假红（2026-11-27 已手工重建副本救火），坑见 `experience/adaptation/windows.md`
-  - 修法：ssh 列 win10 副本文件清单（排除同步 exclude 项）与 mac 清单 diff 出删除集，逐条远端 Remove-Item。
+- [ ] **local_ci.sh sync 的 win10 删除清单**：修法已落地（2026-12-08，算法改对副本实况算）——待 win10 开机后实跑 `bash scripts/local_ci.sh sync` 闭环
+  - 执行者：用户执行。
+  - 判据：输出「sync:win10 删除项对齐（N 项）」且 N 与 mac 近期删除一致；win10 副本 `vendor/win/bin` 的 ffmpeg dll 仍在；中文目录「测试文档」未误删。
+  - 保险：删除集超 200 条视为副本漂移不盲删只报前 10 条；VM 没开机当轮跳过删除项对齐。
   - 顺带：副本陈货清理后留了 `C:\natigui\repo.old-graveyard` 留底，确认无丢失可删。
 
 ## 空闲动画与内存治理·真机复验·用户执行
