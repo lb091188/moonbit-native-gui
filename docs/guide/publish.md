@@ -2,8 +2,6 @@
 
 从「`moon run` 起窗」到「用户安装、自动收更新」的完整链路：`mng.toml` 里声明打包配置 → `mng package` 本机出安装包与更新载体 → 推 `app-v*` 标签让 CI 三平台矩阵出全量产物并发 draft Release → 应用内用 `@ui.update_dialog` 检查、下载、安装重启。
 
-方案全貌与决策记录见 `proposals/package-update.md`。
-
 ## 产物口径
 
 | 平台 | 安装包（随 Release 分发） | 更新载体（应用自替换） |

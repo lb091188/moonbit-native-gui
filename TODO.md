@@ -43,7 +43,7 @@
 - [ ] **文档台账待收口**：三件都不是功能开发，定口径后一次做完
   - roadmap「组件文档与教程」：教程已可运行、11-04 起组件页已改按家族分页、13 个组件页配图为 0——待定拆条（教程收账、配图降 ⏳）还是整条标 ✅。
   - roadmap「检查器 GUI 工具」：描述仍是旧设计——自动刷新无频率、样式分组、缺组件视图与附窗，且与「inspector 服务化」「组件树统一口径」两条重复——待定重写指向 HL-5.x 用例，或并入服务化条；英文站无路线图，不用同步。
-  - 两个提案未入库：`proposals/inspector-service.md` 状态头仍写「未动工」，需改「已合入待真机」并补真机清单指针；`proposals/window-material.md` 原样入库。
+  - 提案收纳(2026-12-09):`inspector-service.md` 已删——检查器服务化已合入,待验面在 roadmap「检查器 GUI 工具」与 HL-5.x 用例;`window-material.md` 原样保留。
 ## CI 与门禁
 
 - [ ] **local_ci.sh sync 的 win10 删除清单**：修法已落地（2026-12-08，算法改对副本实况算）——待 win10 开机后实跑 `bash scripts/local_ci.sh sync` 闭环
@@ -66,13 +66,6 @@
 
 ## mng 工具链复验·用户执行
 
-- [ ] **热更组件全覆盖真机复验**：执行者：用户执行——先重装 mng 并重载编辑器窗口，再 `cd examples/showcase && mng dev` 起应用，按 `测试文档/测试用例.md` 第 12 节 SH-1.1～1.7 走
-  - 前置：`moon install ./tools/native-gui-tools/mng`——`mng dev` 跑的是已安装的二进制，不是仓里刚改的源码；编辑器常驻的语言服务器要随窗口重载才换新档。
-  1. 样式值 / 容器 children / 值控件参数 / options 数组字面量保存均 `[HOT]` 亚秒生效不重启
-  2. 滑杆拖到 70 再改结构：滑杆仍 70、下拉与输入框内容不丢——状态保活
-  3. 改按钮文案后点按钮：回调仍生效
-  4. script 段加新函数保存：`[HOT→COLD]` 重启并回 combo 页
-  - 用例：SH-1.1～SH-1.7。
 - [ ] **dev 页无壳复验**：执行者：用户执行——`cd examples/hello && mng dev` 起应用，与 `moon run .` 的生产形态对照
   1. 按 ⌘⌥I——mac——或 F12——Windows/Linux 开检查器附窗：组件树里 `ui-scroll-content` 下直接是模板根 `ui-col`，没有 `mng-page` 行
   2. 两形态对照 hello 声明式页：卡片宽度、内边距、与下方「基本窗口示例」的间距一致
@@ -117,9 +110,9 @@
      - 裸名即建工程。
      - demo1 需加进 `moon.work` members，否则按注册表解析。
   2. `cd demo1 && moon run .` 起窗
-  3. 改 `pages/home.mng` 保存，`mng dev` 看热更
-  4. `mng new page pages/about`；VS Code 命令面板「MNG: 新建页面」
+  3. `mng new page pages/about`；VS Code 命令面板「MNG: 新建页面」
      - 行为：父目录现建。
+  - 热更步（原第 3 步）2026-12-09 随桌面热更降档删除——热更只在 web 端。
 - [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径
   - LSP：语言服务器协议，编辑器与编译器之间传补全、跳转、诊断的标准通道。
   - 范围：含 hover 的 `moon ide` 桥。

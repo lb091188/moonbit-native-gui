@@ -9,7 +9,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - mooncakes：MoonBit 官方的包发布仓库，`moon install` 从这里装包。
 - 组件库、图表、文档视图、系统能力、媒体播放、WebView、打包与自动更新主链均已落地，三平台 CI 全绿。
 - **进行中的重点**：
-  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector、模板工具链一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验
+  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；模板工具链热更项 2026-12-09 判降档停测
   - 媒体硬解与解码白名单自建归档
     - 硬解：由显卡等专用硬件解码视频，比软件解码省 CPU。
     - 进度：Linux VAAPI 已通，mac / Windows 待接。
@@ -170,7 +170,6 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - 帧节奏：mac 接 CVDisplayLink 刷新回调，新增帧时钟，滚动弹簧按目标上屏时刻推进；中央动画登记表在帧已在走时蹭帧，空闲仍走自己的定时器
   - 发布版读数：条带帧 2.2ms 降到 0.26ms（卡片页）、8.0ms 降到 0.61ms（宽文字行页）；整幅重绘 7.9ms 降到 6.3ms、14.3ms 降到 8.6ms
   - 守卫：`gui/widget/scroll_strip_wbtest.mbt` 与 `gui/ui/scroll_wbtest.mbt` 各一条逐帧比对用例，任何像素单通道色差不到 3、任一行差异像素不多于 4 个
-  - 方案见 proposals/scroll-frame-pipeline.md
   - 平台状态：🚧已合入待真机
 - ✅ **GPU 合成**：独立模块 `modules/gui-gpu`，主包零依赖
   - 定位：可选后端。
@@ -178,7 +177,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - dlopen：运行时按名字加载动态库的系统接口，用它探测 GPU 库在不在。
   - 整窗 present 纹理合成
   - 逐像素透明档不走 GPU
-  - 方案：对内 proposals/gpu-architecture.md
+  - 渲染方向见对内方案 proposals/渲染架构演进建议.md
 - ✅ **控件级 GPU 绘制**：`RenderCtx::Gpu` 协议 + `GpuSink` 接口
   - 用途：视频 quad / 简单图形。
   - quad：GPU 绘图用的矩形面片，画面纹理贴在它上面。
@@ -389,7 +388,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
 
 ### 主题与样式
 
-CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals/style-css-expansion.md、principles-gap.md；本节只列落地项与平台状态。
+CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.md；本节只列落地项与平台状态。
 
 - 🚧 **设计令牌四阶**：间距阶 / 半径阶 / 字阶 / 时长阶进 `Theme`
   - 基准常量与静态间距令牌 + 运行时 getter，越界按首末夹取
@@ -493,7 +492,7 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
   - 平台实现：Windows CPUID 位 + 厂商签名串 + Hyper-V 宿主特判 + SMBIOS 厂商串 + 适配器关键词 + DXGI 软件旗标；macOS hw.model + kern.hv_vmm_present + Metal 默认设备；Linux systemd 同款容器判定链 + DMI 厂商串 + MAC 前缀 + 渲染节点
   - 判定顺序固定容器 → 虚拟机 → GPU；零错误类型，读不到当信号缺失返回 Unknown
   - 消费样板：`examples/envprobe` CLI 打印报告
-  - P1 口径：VM 判「任一硬信号命中」；置信分打分制与品牌细分歧 P2，见 `proposals/env-detect.md`，判据全集见 `experience/environment-detection.md`
+  - P1 口径：VM 判「任一硬信号命中」；P2 置信分打分制与品牌细分歧未立项，做时按流程重新立档，判据全集见 `experience/environment-detection.md`
   - 待验：EP-1.3 的 GPU 半边（ssh 会话枚举不到适配器，须 RDP 或控制台）；Windows 真机与 Linux 裸机读数
   - 已验 2026-11-21：mac 裸机、company Linux 容器、win10 KVM 判 VM 半边——真机抓出容器信号漏进 VM 判定一 bug 已修
 
@@ -538,22 +537,19 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
 
 ### 开发体验
 
-- 🚧 **热更组件全覆盖**：applier 与补丁表扩到全部内置标签，带 children 的容器、表单与值类全进 HOT
-  - IR 升 mng-ir-2：IComp 统一携带 children 与 events，参数五态加字符串数组字面量，数值与布尔参数收字面量
-  - applier 组件表照 `@ui` 构造器默认值全参重建；`Store[Double]` 状态槽、带参事件按签名分 `handler_str`·`bool`·`int` 三槽登记
-  - showcase 组合案例页是全覆盖样本页，用例 SH-1.1～1.7；`mng_scenario.sh` 补 showcase 热更段
-  - 仍走 COLD：script 段改动、v-for、自定义组件、`v-else-if`、动态 `:class`
-  - 2026-11-26 立项并解除《方向.md》B1 的 HOT 冻结线
-    - 平台状态：🚧已合入待真机
+- ❌ **热更组件全覆盖**：applier 与补丁表扩到全部内置标签，带 children 的容器、表单与值类全进 HOT——已合入，2026-12-09 判降档
+  - 判降档（2026-12-09）：桌面热更停测（SH-1.1～1.7 停测标注），`mng dev` 与受限表达式求值器后续批移除代码；**热更只在 web 端**，方向见对内方案 `proposals/脚本执行层与web前端换轨.md`
+  - 已合入历史：IR 升 mng-ir-2——IComp 统一携带 children 与 events，参数五态加字符串数组字面量；applier 组件表照 `@ui` 构造器默认值全参重建，`Store[Double]` 状态槽、带参事件按签名分 `handler_str`·`bool`·`int` 三槽登记；showcase 组合案例页为样本页
+  - 热更定位收口：界面调试手段，不是功能测试——功能测试照旧走 `moon check` / `moon test` 与真机清单
+  - 模板语法不受降档影响：`.mng` 生产形态与声明式 API 长期共存，`mng build` / LSP / VSIX 生产链照常推进
 - 🚧 **模板 DX 补全批**：`v-for` keyed 生成器、项目级 `mng build`、`mng dev` watch 覆盖面
-  - v-for 生成器：嵌套 / 缺 key 报错。
-  - 项目级 `mng build`：按 `mng.toml` 一次生成全工程生产形态。
-  - watch 覆盖面：模板与工程源文件增删改均并入本拍。
-  - Windows 零配置 dev：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——win 下 `run` 留空可直起
-    - 平台状态：🚧已合入待真机
-  - 待验：v-for 复用、新增 / 删模板重启、双形态提交、win 零配置 dev
+  - v-for 生成器（生产项，保留）：嵌套 / 缺 key 报错。
+  - 项目级 `mng build`（生产项，保留）：按 `mng.toml` 一次生成全工程生产形态。
+  - watch 覆盖面（热更项，2026-12-09 随热更判降档）：模板与工程源文件增删改均并入本拍。
+  - Windows 零配置 dev（热更项，同判降档）：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——win 下 `run` 留空可直起
+  - 待验收窄：v-for 复用（生产项保留）；新增 / 删模板重启、双形态提交、win 零配置 dev 三项随热更降档停验
 - ✅ **mngdev 库包与工具链联动**：dev 热更面进库，`mng new` 工程脚手架，`mng lsp` 保存即 regen + 类型错误回投 Problems
-  - dev 热更面进库的效果：应用一行 import 替代千行复制。
+  - 2026-12-09 热更降档：mngdev 热更面（含受限表达式求值器）后续批移除；`mng new` / `mng lsp` 生产链保留
   - lsp：语言服务器协议，编辑器靠它拿补全、跳转、诊断。
   - 待验：脚手架真机
 - ✅ **`mng new` 面改版**：裸 `new <名字>` 即建工程、`new page` 出单页样板
@@ -637,7 +633,6 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
   - 内嵌字体子集：Noto Sans SC 裁剪子集随库发布，系统零字体的机器注册进 fontconfig 真量真画。
   - dragdnd 探测失败缓存：无头档每帧空探 `gtk_init_check` 归零。
   - 三档分工：无头断言归 CI、真窗冒烟归 xvfb、真机清单不变，进中英 build.md 与测试文档附录 D。
-  - 方案：proposals/headless-closeout.md。
   - 平台：mac 本机 19 包全绿；Linux 既有腿真实现路径与 bare 腿占位路径待 CI 首跑，内嵌字体注册待无字体 Linux 真机复验；Windows 待链接复验。
 - ✅ **mng 场景测试自动化**：编辑器类型门禁、TextMate 离线分词、真 `mng lsp` 协议会话、真 VS Code 集成、进程级应用侧五档门禁进 CI 三腿
   - TextMate：编辑器语法高亮用的词法规则格式，VS Code 原生支持。
@@ -671,7 +666,7 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
 - ⏳ **窗口内按键路由补齐**：跨页切换后的按键兜底路由，避免失焦后按键进不了页
 - ⏳ **窗口状态记忆·剩余面**：库侧已落，见「已实现 · 窗口」；剩 `mng new` 脚手架把可选会话恢复接进模板
 - ✅ **混合 DPI 动态缩放**：窗口尺寸、样式尺寸与帧位图三口径统一，125% / 150% 下界面不偏小；跨屏缩放变化后重排与重采样——win ✅ / linux ✅ 已验（2026-12-07，HL-4.5 / HL-4.6 单屏口径 / HL-4.7）；mac 🚧 已合入待真机——Retina 单屏判据与 1x/2x 跨屏拖动未验，后者缺 1x 外接屏，有屏再补
-  - 定案见 proposals/mixed-dpi-scaling.md：MoonBit 层与 C 桩账本统一逻辑单位，帧位图恒物理像素，缩放因子每帧现读
+  - 定案：MoonBit 层与 C 桩账本统一逻辑单位，帧位图恒物理像素，缩放因子每帧现读
   - 复验读数（2026-12-07）：Windows 125% / 150% 窗口逻辑尺寸与 100% 一致、应用开着改缩放档不重启自动重排、命中不偏——175% 分数档文字轻微发虚属逻辑坐标取整的已知边界（提案 §4.3 已记）；Linux `GDK_SCALE=2` 内容观感不被放大四倍、穿透关回整窗可点、无缩放对照零变化。批 2 收尾三项——`window_state` 几何记忆口径、`draw_to`/`draw_font` 裸位图直绘族调用方、条带快路径变换下源目标口径——已逐项核对代码确认已做
 
 ### 渲染
@@ -681,7 +676,7 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
   - Linux 读数判据：树不变零重排、绘制成本随规模线性
   - 增量重绘收益 mac 读数已定——paint_clip 对 paint_full 差 10～15 倍，Windows 读数补齐即收口
 - ✅ **数据驱动局部重绘**：`invalidate()` 的整窗广播收窄为按控件或子树标脏——批 2 / 批 3 已收口（2026-12-07）
-  - 定案见 proposals/data-driven-repaint.md：主路线收窄标脏复用现有脏区裁剪，不做组件内增量绘制，mdview 不立项
+  - 定案：主路线收窄标脏复用现有脏区裁剪，不做组件内增量绘制，mdview 不立项
   - 批 1 已合入 2026-11-22：`follow_store_at` 组件根绑定 50 处、when 族与 swap_node 显隐按矩形标脏、chart 数据变更随通道收窄——文本自适应宽类与结构变化类保持整窗
   - 批 2 已合入 2026-12-07：chart 交互类标脏收窄——折线 / 柱状 / 环形 / 矩树 / 图例 / 提示框悬停与缩放滚轮 10 处改按控件矩形，GIF 换帧与仪表盘平滑动画拍同改；删除 graph / gauge 与 `follow_store_at` 同源的 2 处冗余标脏——库测 chart ui widget 701/701 全绿
   - 批 3 评估收口：点击成交 Up 兜底、拖放兜底、relabel/text_dyn 维持整窗——点击低频且显示端绘制期现取多、反向索引建不全；relabel 宽度变化挪兄弟需「位置变化自动标脏」配套，牵动绘制管线核心，低频场景整窗一帧代价可接受；图例兜画布维持（主画布非 visible 订阅者，可见性变化画布全重画必要）
@@ -759,8 +754,6 @@ CSS 属性补全与产品原则落差的就绪度档案在对内方案 proposals
   - VSIX 语言注册 + TextMate 着色 + 语义着色 + snippets
   - VSIX：VS Code 插件安装包格式。
   - 待验：Linux 装 VSIX 真机
-- ⏳ **上游诉求**：moonbitlang native 目标 hot reload / 运行时多模块 + native 增量链接
-  - 落地当天 IR 通道升格真代码热换、状态迁移层复活、回退路径消失
 - 🚧 **mng 全入口：doctor 体检 + GUI 向导 + 三通道分发**：mng 从模板工具升格为项目唯一入口
   - 时间：2026-11-11 立项。
   - 裸 `mng` 状态机：环境未体检先跑 doctor，全绿写 ready 并继续，ready 有效起向导；ready 只门交互入口，子命令与 CI 永不被拦

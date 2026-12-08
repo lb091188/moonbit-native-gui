@@ -1,5 +1,7 @@
 # 移动端移植·Android / iOS / 鸿蒙
 
+> **联动修订(2026-12-09)**:DOM 落点(web 交付端)定档后,移动端第一站优先级重估——**WebView 壳路线先吃**:薄壳包 WebView、几乎零移植,web 端验证过的东西直接跑;下文自绘移植路线退为性能/体验需要时才做的备选。两条路线共享同一套 UI Core(mbt-core),本文的探针清单(FreeType/HarfBuzz/IME 桩)属自绘路线,不因 WebView 先行而作废。方向细节见 `脚本执行层与web前端换轨.md`。
+
 把现有这一套复用到移动平台的可行性与落地路径。平台差异全部收敛进既有「单一 stub.c 多分支 + prebuild 宏」的桩层，主体代码零改动。
 - 范围：widget / ui / render / text / theme / router / yoga 主体。
 - stub.c：C 桩文件，MoonBit 外部函数调到平台 C API 的胶水层，按平台分多分支。
