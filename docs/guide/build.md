@@ -32,16 +32,16 @@ sudo apt install build-essential pkg-config \
 
 （历史坑，已解除）旧 prebuild 是 Python 脚本时，`python` 指向 2.7 的机器会让构建起手就红；prebuild 已 mbtx 化，本条仅存档。
 
-### 低版本发行版（deepin 20 / Debian 10 基线）——不承诺支持
+### 低版本发行版（deepin 20.9 / Debian 10 基线）——支持档，构建需一处自救
 
-这一档我们**不测也不保**（墙在最后一条），但踩坑记录留在这里给自救用：
+这一档是支持目标（2026-12-08 起回归——三轮修复后构建链在报障机全链实测通过），但构建需要最后一行的自救补丁；踩坑记录留档：
 
 - **解释器**：~~`python` 指向 2.7 时按 §6 第一行换成 3~~ 已随 prebuild mbtx 化解除，构建不再调 Python。
 - **C++ 编译器是硬前置**：`gui/text/dwrite_text.cpp` 三平台都要编，缺 g++ 报 `cc1plus`。
 - **开发包**：Debian 10 基线的 apt 包名与上面那份清单同名可装（GTK 3.24 / Pango 1.42）。
-- **两处能力会降级**：内嵌 WebView 探 `webkit2gtk-4.1`，Debian 10 只有 4.0 → prebuild 改发占位归档（`-DWB_PLACEHOLDER` 专编），链接不断、能力报不可用；媒体模块的系统 ffmpeg **4.x 起就支持**——桩按 `LIBAVCODEC_VERSION_MAJOR` 分两支，4.x 用 `channel_layout`/`swr_alloc_set_opts`，5.0+ 用 `ch_layout`/`swr_alloc_set_opts2`，deepin 20.9（ffmpeg 4.x）实测编译过，真解码待真机。
+- **两处能力会降级**：内嵌 WebView 探 `webkit2gtk-4.1`，Debian 10 只有 4.0 → prebuild 改发占位归档（`-DWB_PLACEHOLDER` 专编），链接不断、能力报不可用；媒体模块的系统 ffmpeg **4.x 起就支持**——桩按 `LIBAVCODEC_VERSION_MAJOR` 分两支，4.x 用 `channel_layout`/`swr_alloc_set_opts`，5.0+ 用 `ch_layout`/`swr_alloc_set_opts2`，deepin 20.9（ffmpeg 4.x）2026-12-07 真机实测：编译过、audio 解码出声 / video 画面在动。
 - **非 GUI 可执行的 pthread 墙已在本库修掉**：MoonBit 运行时（mimalloc）引用 `pthread_setspecific` 一族，glibc 2.34 以前 pthread 是独立库、链接必须显式 `-lpthread`——GUI 链的 prebuild 系统库尾巴一直带着它，非 GUI 可执行（envprobe、yoga bench、i18n_cli、icon_convert、inst、proc、insp 及其消费方）2026-11-22 起在各自 `moon.pkg` 补上。
-- **工具链地板还剩一处**：`~/.moon/lib/runtime/thread_pool.c` 用 `posix_spawn_file_actions_addchdir_np`（glibc 2.29+ 才有的符号），2.28 上编译只警告，链接面只有真用到 MoonBit 运行时线程池的 exe 才会撞 `undefined reference`。上一轮报的 `SYS_pidfd_open` 墙已随 moon 0.1.20261119 移除（同机同版本实测 runtime C 编过，2026-11-22）。自救：给 `~/.moon/lib/runtime/thread_pool.c` 加一行 `#define posix_spawn_file_actions_addchdir_np(...) ENOSYS`——该文件是 moon 装在用户空间的副本，moon 升级会覆盖回来，重打即可；未实测。
+- **工具链地板还剩一处**：`~/.moon/lib/runtime/thread_pool.c` 用 `posix_spawn_file_actions_addchdir_np`（glibc 2.29+ 才有的符号），2.28 上编译只警告，链接面只有真用到 MoonBit 运行时线程池的 exe 才会撞 `undefined reference`。上一轮报的 `SYS_pidfd_open` 墙已随 moon 0.1.20261119 移除（同机同版本实测 runtime C 编过，2026-11-22）。自救：给 `~/.moon/lib/runtime/thread_pool.c` 加一行 `#define posix_spawn_file_actions_addchdir_np(...) ENOSYS`——该文件是 moon 装在用户空间的副本，moon 升级会覆盖回来，重打即可；2026-12-07 报障机实测补丁后全仓链接通过，根治由上游 issue [moonbitlang/moon#2737](https://github.com/moonbitlang/moon/issues/2737) 跟踪。
 
 ### macOS
 

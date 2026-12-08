@@ -85,7 +85,7 @@ Optional capabilities in **separate modules** (a plain `moon add` of this module
 | | Windows | Linux | macOS |
 |---|---|---|---|
 | Status | ✅ 10 / 11 | ✅ X11 mainline | ✅ Apple Silicon, verified on device |
-| Notes | GUI-subsystem exe: double-click opens no console window | Ubuntu 24.04 and Deepin 23 / 25 verified; Deepin 20 is not a support target until MoonBit fixes it. Wayland sessions run, X11-dependent capabilities degrade per session | Cocoa / CoreText / ImageIO / WKWebView; verified on Apple Silicon with the same checklist as Windows / Linux |
+| Notes | GUI-subsystem exe: double-click opens no console window | Ubuntu 24.04, Deepin 20.9 and 25 verified; Deepin 20.9 builds need the posix_spawn ENOSYS patch until moonbitlang/moon#2737 lands. Wayland sessions run, X11-dependent capabilities degrade per session | Cocoa / CoreText / ImageIO / WKWebView; verified on Apple Silicon with the same checklist as Windows / Linux |
 
 ## Roadmap
 
