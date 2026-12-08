@@ -8,8 +8,11 @@
 // 三条口径：
 //   - feed 即登记：组件在自己的 on_draw 里喂表，「这一帧画到了」既是登记
 //     也是复活；构造期不排任何拍。
-//   - 拍内只推进「本帧被画到」的登记项；本帧没画到的立即摘表——组件状态
-//     在组件手里，回到视口由下一次 feed 重建，不留半截链。
+//   - 拍内只推进「本帧被画到」的登记项；本帧没画到的先做几何复核
+//     （`Widget::still_on_screen`，自最近帧根往下找本控件），复核通过说明
+//     只是局部重绘的脏区没罩到——留在表里照常推进；真离屏/被祖先藏/离树
+//     复核不过才摘——组件状态在组件手里，回到视口由下一次 feed 重建，
+//     不留半截链。
 //   - 表空即停：摘完没有任何登记项时不再排拍，主循环真睡到事件——空闲零
 //     唤醒。
 //
@@ -23,7 +26,8 @@
 ///|
 priv struct AnimEntry {
   /// 登记项持控件引用：is_painted 与摘表都直接用它。摘表口径保证引用
-  /// 不悬——控件一旦不画（被藏/离树/滚出视口），下一次拍就摘。
+  /// 不悬——控件真不可见（被藏/离树/滚出视口，几何复核不过）时，下一次拍
+  /// 就摘。
   w : @widget.Widget
   mut interval : Int32
   mut next_due : Int64
@@ -92,12 +96,14 @@ pub fn anim_clock_count() -> Int32 {
 ///|
 /// 按全表最早到期排下一拍；表空收口，与在飞拍同刻则不重排。
 fn anim_clock_reschedule(now : Int64) -> Unit {
-  // 顺手清账：当前绘制轮次没画到手的登记项摘表——离树/被藏的旧项不得
-  // 占着最早到期卡住重排；回到视口由 on_draw 喂表重建。
+  // 顺手清账：当前绘制轮次没画到手的登记项先几何复核，复核不过才摘——
+  // 局部重绘轮的脏区没罩到时视口内的在播项照样活着，不得占着最早到期卡住
+  // 重排；真离树/被藏的旧项复核不过，照摘，回到视口由 on_draw 喂表重建。
   let cur = @widget.paint_epoch()
+  let root = @widget.last_frame_root()
   let stale : Array[Int32] = []
   for _id, e in g_anim_entries {
-    if e.w.paint_epoch != cur {
+    if e.w.paint_epoch != cur && !e.w.still_on_screen(root) {
       stale.push(e.w.id)
     }
   }
@@ -138,10 +144,12 @@ fn anim_clock_reschedule(now : Int64) -> Unit {
 }
 
 ///|
-/// 一拍：推进到期的在画项，摘掉不在画的项，再按剩表重排。
+/// 一拍：推进到期的在画项，摘掉真不可见的项，再按剩表重排。
 fn anim_clock_beat() -> Unit {
   g_anim_wake.val = -1L // 在飞拍此刻已被消费，末尾重排按「无在飞」判
   let now = @shell.session_vtime_now()
+  // 复核根一次取好：局部重绘轮里表内项普遍没画到，逐项复核共用同一次读
+  let root = @widget.last_frame_root()
   // 快照遍历：tick 里可能 drop 自己或别人
   let snap : Array[AnimEntry] = []
   for _id, e in g_anim_entries {
@@ -151,9 +159,10 @@ fn anim_clock_beat() -> Unit {
     if g_anim_entries.get(e.w.id) is None {
       continue
     }
-    if !e.w.is_painted() {
-      // 本帧没画到（被藏/离树/滚出视口）：摘表——组件状态在自己手里，
-      // 回到视口由 on_draw 喂表复活
+    if !e.w.is_painted() && !e.w.still_on_screen(root) {
+      // 本帧没画到且几何复核不过（真被藏/离树/滚出视口）：摘表——组件状态
+      // 在自己手里，回到视口由 on_draw 喂表复活。只是脏区没罩到的视口内项
+      // 复核通过，留在表里照常推进，置脏的下一帧会重新画到它。
       let _ = g_anim_entries.remove(e.w.id)
     } else if e.next_due <= now {
       (e.tick)()

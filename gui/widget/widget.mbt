@@ -384,6 +384,48 @@ pub fn Widget::is_painted(self : Widget) -> Bool {
 }
 
 ///|
+/// 摘表前几何复核：自给定根控件往下找本控件，路径上每一块都可见、且都与
+/// 根矩形相交才算通过。给中央动画登记表（`ui/anim_clock.mbt`）的摘表判定用：
+/// 局部重绘轮的当前裁剪是脏区不是全窗，视口内但不在脏区的控件这一帧没被
+/// 画到，只看 `is_painted` 会把在播的动画误摘成死锁；复核仍通过的留在表里。
+/// 复核不过的照摘——真离屏、被祖先藏、离树都不通过，表空即停的空闲零唤醒
+/// 收益不受影响。
+/// 视口取根控件矩形：宿主每帧把根布局成窗口内容尺寸，复核时读到的就是
+/// 最近一帧的全窗范围。
+pub fn Widget::still_on_screen(self : Widget, root : Widget?) -> Bool {
+  match root {
+    None => false
+    Some(r) => screen_walk(r, self.id, r.rect)
+  }
+}
+
+///|
+/// `still_on_screen` 的遍历体：与绘制遍历的视口剔除同一口径——
+/// 不可见或整块落在视口外的控件不再往下走，带变换的控件取变换外接矩形
+/// 判交，旋转/缩放的内容越出布局矩形时不误判离屏。
+fn screen_walk(w : Widget, target : Int32, vp : Rect) -> Bool {
+  if !w.visible {
+    return false
+  }
+  let r = w.transform_expanded_rect(w.rect)
+  if r.x + r.w <= vp.x ||
+    r.x >= vp.x + vp.w ||
+    r.y + r.h <= vp.y ||
+    r.y >= vp.y + vp.h {
+    return false
+  }
+  if w.id == target {
+    return true
+  }
+  for k in w.kids {
+    if screen_walk(k, target, vp) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// 子控件挂载钩子（进程级，默认空操作）：`append_child` / `insert_child` 挂上
 /// 子控件后回调 (parent, child)。用途同丢弃钩子——按控件 id 持有的侧表（样式
 /// 继承基线）在挂载时往下推一层。widget 不认识装钩子的是谁。
