@@ -131,7 +131,7 @@
   3. 改 `pages/home.mng` 保存，`mng dev` 看热更
   4. `mng new page pages/about`；VS Code 命令面板「MNG: 新建页面」
      - 行为：父目录现建。
-  5. 仓外腿：gui 0.3.3 已发布，仓库外 `mng new demo && mng dev` 走全链
+  5. 仓外腿：gui 0.3.4 已发布，仓库外 `mng new demo && mng dev` 走全链
      - 发布内容：含 mngdev 与 prebuild.mbtx。
      - mngdev：承载 dev 热更的库包，应用一行 import 即接入。
 - [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径

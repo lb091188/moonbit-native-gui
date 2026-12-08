@@ -1,6 +1,6 @@
 name = "NoahLiu/native-gui"
 
-version = "0.3.3"
+version = "0.3.4"
 
 preferred_target = "native"
 
@@ -16,8 +16,8 @@ repository = "https://github.com/lb091188/moonbit-native-gui"
 
 import {
   "NoahLiu/native-env@0.1.0",
-  "NoahLiu/yoga-mbt@0.1.1",
-  "NoahLiu/mdparse@0.1.0",
+  "NoahLiu/yoga-mbt@0.1.2",
+  "NoahLiu/mdparse@0.1.1",
   "prowk/moonsqlitefile@0.8.0",
   "moonbitlang/x@0.5.5",
 }
