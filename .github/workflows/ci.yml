@@ -440,11 +440,10 @@ jobs:
       # native-stub 与 --target native 都要 cl.exe/链接器在 PATH 里。
       #
       # ffmpeg 运行库:gui-media / ffmpeg-mbt 的测试在 Windows 上做真解码
-      # (vendor 进仓库的只有头文件与导入库,运行期 dll 不进仓库)。dll 从
-      # BtbN lgpl-shared 构建取,与本地开发口径一致(见 proposals/adaptation.md);
-      # 解出 bin 目录放进 PATH,moon test 的测试进程继承环境即能加载。
-      # latest 标签的 n9.0 资产随上游滚动重建,内容键固定 9.0——缓存到重建
-      # 之间上游若有 minor 变更,以首次缓存为准(可接受:测试只依赖 ABI 稳定的 9.x)。
+      # (vendor 进仓库的只有头文件与导入库,运行期 dll 不进仓库)。
+      # 取本仓 vendor-v1 Release 的稳定档,不追 BtbN 的 latest 滚动标签——
+      # 上游已把 n9.0 资产下架(latest 只留 n8.1/n9.1),直接取会 404;
+      # 归档与本仓导入库同为 9.0 口径,解出 bin 目录放进 PATH 即可。
       - name: 缓存 ffmpeg 运行库
         id: cache-ffmpeg
         uses: actions/cache@v4
@@ -457,7 +456,7 @@ jobs:
         shell: pwsh
         run: |
           $zip = "$env:RUNNER_TEMP\ffmpeg-lgpl.zip"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip" -OutFile $zip
+          Invoke-WebRequest -Uri "https://github.com/lb091188/moonbit-native-gui/releases/download/vendor-v1/ffmpeg-windows-x64-9.0-lgpl-shared.zip" -OutFile $zip
           Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg-x"
           $bin = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg-x" -Recurse -Directory -Filter bin |
             Where-Object { (Get-ChildItem $_.FullName -Filter "avcodec-*.dll").Count -gt 0 } |
