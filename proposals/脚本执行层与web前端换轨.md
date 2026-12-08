@@ -101,11 +101,21 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
 
 ## 拍板前尽调点(全部不改代码)
 
-1. **MoonBit wasm-gc / js 后端成熟度**(地基):月兔 core 在 wasm/js 目标的覆盖度、FFI 形态(`js` 目标 `extern "js"` 直调 DOM / `wasm-gc` 目标宿主 JS 胶水桥 DOM 怎么写)、字符串与 GC 行为——起一个最小探针模块编一遍即有读数。
+1. **MoonBit wasm-gc / js 后端成熟度**(地基)——**✅ 已验(2026-12-09,探针 `experiment/web_probe/`)**:三目标构建全通,core_check 10/10(字符串含 emoji 的 UTF-16 双码元口径、Map 字面量、StringBuilder、Option/Result、parse 族 raise 语义、10 万数组 GC、struct mut 字段);js FFI 4/4;wasm-gc host import 通道通。详见下文「尽调点 1 读数」。
 2. **DOM 映射最小原型**:一个按钮 + 一段滚动文本,验证「状态变更 → DOM patch」协议的最小闭环,读出 patch 协议的真实形态。
 3. **gui-webview 模块复用度**:桌面 WebView 壳与既有 gui-webview(WebKitGTK / WebView2 / WKWebView)的复用面——web 端验证过的东西桌面 WebView 壳直接吃。
 4. **dev 全链耗时**:改 .mng → 编 js/wasm → 浏览器生效的端到端时间,要对齐「亚秒」体感,超了就要拆分编译面(script 段独立编)。
 5. **语义快照对拍可行性**:DOM 端能否产出与 `a11y_last_frame()` 同构的树读数(id/父/角色/几何),两端对拍门禁的取数通道。
+
+## 尽调点 1 读数(2026-12-09,探针 `experiment/web_probe/`)
+
+1. **三目标构建全通**:纯 core 探针 `core_check` 在 native / js / wasm-gc 各 **10/10**——`moon run --target js` 与 `--target wasm-gc` 都是 moon 内置宿主直接跑;模块 prebuild 在 js / wasm-gc 目标下不炸。
+2. **js FFI 形态**(core 同款,`bench/monotonic_clock_js.mbt`):`extern "js" fn 名(参) -> 返回 = #| js箭头函数源码`;自定义 `type X` 直接作 js 对象的 opaque 句柄;js_entry **4/4**——String 双向往返(中文 + emoji)、对象引用回传后继续调方法、Double 精度往返。**这是 B2 DOM 映射器的命脉通道,验证成立。**
+3. **FFI 源码坑(已踩记档)**:js 源码写 `=> { expr }` 是 JS 语句块、无 return 即 undefined——必须表达式体或显式 `return`;ff 场景错误表现为读回 undefined。
+4. **wasm-gc FFI 形态**(core 同款,`async/tls_util`):`#unsafe_skip_stub_check` + `extern "wasm" fn = "模块名" "导入名"`;宿主侧 importObject 要**同时提供自定义模块与 spectest**(moon 运行时逐字符打印走 spectest.print_char);moon 内置宿主不认自定义 import——走 `moon build` 产物 + 宿主胶水(探针 `host.mjs` 即模板)。Int 通道 PASS。
+5. **wasm-gc String 过界读数(定案级)**:`extern "wasm"` 签名可带 String(编译通过),但宿主 JS 拿到的是**宿主侧不可读的不透明 GC 对象**(typeof=object、JSON.stringify=undefined)——字符串过界要 wasm 侧导出 string→bytes 辅助做编解码桥;**js 目标字符串免费互转。B2 的 web 交付端定 `js` 目标优先**。
+6. **体积( debug 档)**:js 8.5 KB / wasm-gc 10.4 KB——量级健康;release 档与含 UI Core 的真实面另测。
+7. **core API 口径备忘**:`Map` 字面量 `{ "a": 1 }`(无 `Map::from`);`derive(Show)` 已废,用 `#derive(Debug)`;`StringBuilder()` 非 `::new`;parse 族全 `raise`(`@str.parse_int` 在 `moonbitlang/core/string`),函数带 `raise`、调用方 `try` 包裹。
 
 ## 成本模型终版(2026-12-09 终裁后)
 
