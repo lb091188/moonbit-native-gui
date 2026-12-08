@@ -734,17 +734,10 @@ static ImgAnim *anim_of(int64_t h) {
 // 当前帧的 delay（毫秒）：GIF 加载器把它写在 pixbuf 的 "tDelay" 选项上，
 // 读不到（静态图或加载器没给）时退回 100ms。
 static int anim_delay(ImgAnim *a) {
-  GdkPixbuf *pb = gdk_pixbuf_animation_iter_get_pixbuf(a->iter);
-  if (pb != NULL) {
-    const char *d = gdk_pixbuf_get_option(pb, "tDelay");
-    if (d != NULL) {
-      int ms = atoi(d);
-      if (ms > 0) {
-        return ms;
-      }
-    }
-  }
-  return 100;
+  // 帧时长只有迭代器知道（tDelay 是 gdk-pixbuf 不提供的选项，曾经一直
+  // 回退 100ms：400ms 的帧要 4 拍才换，且每帧时长不同的 GIF 会走错节奏）。
+  int ms = gdk_pixbuf_animation_iter_get_delay_time(a->iter);
+  return ms > 0 ? ms : 100;
 }
 
 int64_t img_anim_decode_file(const char *path, int len);
