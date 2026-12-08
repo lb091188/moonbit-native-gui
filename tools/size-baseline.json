@@ -1,6 +1,14 @@
 {
   "darwin-aarch64": {
-    "components": 4944576,
-    "hello": 2925104
+    "components": 5122032,
+    "hello": 3381136
+  },
+  "linux-x86_64": {
+    "components": 5715240,
+    "hello": 3788448
+  },
+  "windows-x86_64": {
+    "components": 4427776,
+    "hello": 2974208
   }
 }
