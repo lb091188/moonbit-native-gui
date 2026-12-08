@@ -311,6 +311,8 @@
 
 ## 开发待办
 
+- [ ] **mount_window_render Windows 真机复验**：Windows 下用例内真建窗会让测试宿主进程无声退出（exit 0 无结果），用例暂时在 Windows 跳过；去真机确认 mount_window_render 建窗与 render 一次的契约，再决定改用例形态或修 Windows 建窗路径
+
 - [ ] **airtype mac 打包产物复验**：执行者：用户执行——11-22 全链过验当晚又合入 mng 模板化改版与十余笔修复，打包形态未再验
   1. `mng package` 出 .app，按 `docs/guide/airtype.md` 重置辅助功能授权——删旧授权条目、装固定位置、去隔离属性，2 秒内刷「已授权」
      - TCC：macOS 的隐私授权数据库，辅助功能授权记在里面；重打包换了可执行路径旧授权不认。

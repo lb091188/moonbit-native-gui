@@ -202,6 +202,13 @@ test "光标形状请求：按钮手型、输入框文本形、分隔把手横�
 
 ///|
 test "mount_window_render：render 恰好调用一次" {
+  // Windows 上真建窗会让测试宿主进程提前退出（moon 报「exited with exit
+  // code 0 且无结果」），本用例只在无窗后端可验；Windows 真机冒烟另行覆盖，
+  // 缺口记在 TODO「mount_window_render Windows 真机复验」条。
+  if @sys.sys_platform() == "windows" {
+    println("mount_window_render: skip（Windows 真建窗与测试宿主冲突）")
+    return
+  }
   let runs : Ref[Int32] = Ref(0)
   let _app = mount_window_render(
     fn() -> Array[@widget.Node] {
