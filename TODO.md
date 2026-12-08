@@ -54,17 +54,15 @@
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
-- [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入，按 SC-0.4 / SC-0.5 复验
+- [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / SC-0.5 / GPU 画布直验页），剩 win 同口径复验
   - 根因：eff_chart_t 构造期起 50ms 自续涟漪链且不看可见性，离树控件的 invalidate_id 回退整窗，演示板空闲即 21fps 全窗重绘；wgpu L1 present 每帧 swapchain texture / command encoder / render pass encoder 三对象缺失 Release，mac 实测逐帧泄露
   - 改动：gui/ui 新增中央动画登记表，表空即停、离屏停表、on_draw 喂表复活；eff_chart_t / gif / carousel 三组件迁入；stub.c L1 补三处 Release 与 loader 两个符号；gui-gpu canvas.c 的 cv_pass、draw_texture、finish 三条命令 encoder 与 render pass 补 Release——2026-11-29 读码补齐，见 experience/adaptation/common.md
   - mac 本机读数：空闲 CPU 21–28% 降到约 0.1%，原生泄露 40 秒 2356 个对象归零，100 秒 RSS 仅 +48KB 走平
+  - mac 真机读数 2026-12-08：静置 CPU 到 0、2 分钟内存 +0.7 MB 噪声级走平；切页动画正常走、离页 CPU 即回 0、切回续帧不跳变、停转钮生效；GPU 画布页静置 CPU 1–2%、内存波动非单调（166.9 回落 161.9）
   - 边界：sysmonitor 真机另有一条残余泄漏与本案不同源，读数勿混判——见开发待办 sysmonitor 条
-  - 验证·用户执行：
-    1. `cd gui && moon check` 零警告零错误，`moon test chart ui widget shell style render` 零失败
-    2. mac 起演示板静置 1 分钟：活动监视器 CPU 个位数百分比、内存无持续上涨
-    3. 切「过渡与效果」「数据展示」「图表」页：GIF / 轮播 / 涟漪动画正常，离开后 CPU 回落到静置档
+  - 验证·用户执行（剩 win 腿）：
     4. win 同口径复验：静置 CPU 接近空闲档，无持续占用
-    5. components「GPU 画布」页开着静置 1 分钟：内存无持续上涨——本页每帧走 GpuCanvas 2D 原语与读回，是 canvas.c 补放的直验页
+  - 真机抓出的新 bug 见开发待办「中央动画登记表误摘」条——不阻塞本案销账
 
 ## mng 工具链复验·用户执行
 
@@ -290,6 +288,11 @@
 
 ## 开发待办
 
+- [ ] **中央动画登记表误摘：局部重绘轮次把视口内动画误判离屏**——真机两个表现，同一根因，mac 真机 2026-12-08 复验空闲动画批时抓出
+  - 表现一：GIF 页鼠标悬停侧栏，GIF 停且不自恢复——悬停高亮触发局部重绘，裁剪区不含 GIF，绘制遍历视口剔除跳过它、不写 paint_epoch（widget.mbt 视口剔除段），心跳拍判「本帧没画到 = 离屏」摘表；摘后 GIF 不再置脏 → 永不重画 → 永不喂表，死锁，切页或滚动才复活。
+  - 表现二：图表页滚动后涟漪停，鼠标移动若干秒恢复——滚动走「已有内容搬像素、只画新露条带」省力路径（SC-0.6 的 strip 读数即它），涟漪属已显示内容滚动中不重画，同路误摘；鼠标路过触发覆盖涟漪区域的重绘才喂活，「若干秒」就是等鼠标路过的时间。
+  - 根因：`anim_clock.mbt` 活性判定等式「本帧被画到 = 在视口内」（widget.mbt 111 行注释的假设）在脏区局部重绘与滚动条带重绘下不成立——「没轮到它画」≠「不在屏上」。
+  - 修法方向：误摘前几何复核——`is_painted` 不过时查控件视口内且祖先可见则续表，真离屏/被藏才摘；保留「表空即停」的空闲收益，不回退到自续定时器链。
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补
