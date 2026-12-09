@@ -1,5 +1,6 @@
 ----
 import {
+  "moonbitlang/core/buffer",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/async",
@@ -7,6 +8,7 @@ import {
   "moonbitlang/async/shell" @shell,
   "moonbitlang/async/stdio" @stdio,
   "q2316367743/moonhttp/client" @mhttp,
+  "q2316367743/moonhttp/config" @mhttp_config,
 }
 ----
 
@@ -307,20 +309,126 @@ async fn fetch_one(url : String, budget_ms~ : Int32) -> Bytes? {
 }
 
 ///|
+/// 慢镜像判定：8 秒观察期（TCP 爬坡与 TLS 握手不计入）后，平均速度低于
+/// 128KB/s 即判这条链路不可用，立即弃掉换下一个镜像——总预算只做全败
+/// 兜底，慢速滴流不再吃满预算。
+let probe_grace_ms : Int64 = 8_000
+
+///|
+let slow_bytes_per_s : Int64 = 128 * 1024
+
+///|
+/// 进度行节奏：每 4MB 或每 5 秒打一行（先到先打），滴流链路也能看到速度。
+let progress_step_bytes : Int64 = 4 * 1024 * 1024
+
+///|
+let progress_interval_ms : Int64 = 5_000
+
+///|
 /// GET 全量。走 moonhttp：release 下载链接都是 302 → CDN，它内置自动重定向。
+/// 流式读：周期打进度与速度行；观察期后平均速度低于阈值判这条链路不可用，
+/// 返回 None 让调用方换下一个镜像。
 async fn fetch_url(url : String) -> Bytes? {
-  let client = @mhttp.default_client()
-  let resp = client.get(url) catch {
+  let stream = @mhttp.default_client().stream(@mhttp_config.Config::new(url)) catch {
     e => {
       err("[ffmpeg prebuild]\nfetch failed\n  - url: " + url + "\n  - error: " + e.to_string())
       return None
     }
   }
-  if !resp.is_success() {
-    err("[ffmpeg prebuild]\nfetch got http " + resp.status.to_string() + "\n  - url: " + url)
+  if !stream.is_success() {
+    err("[ffmpeg prebuild]\nfetch got http " + stream.status.to_string() + "\n  - url: " + url)
+    stream.close()
     return None
   }
-  Some(resp.bytes())
+  let total : Int64 = match stream.headers.get("content-length") {
+    Some(v) =>
+      match parse_uint(v) {
+        Some(n) => n
+        None => 0L
+      }
+    None => 0L
+  }
+  let buf = Buffer()
+  let start = @async.now()
+  let mut got : Int64 = 0L
+  let mut next_bytes = got + progress_step_bytes
+  let mut next_time = start + progress_interval_ms
+  let mut stalled = false
+  for ;; {
+    let chunk = stream.read_some(max_len=256 * 1024) catch {
+      e => {
+        err("[ffmpeg prebuild]\nfetch interrupted\n  - url: " + url + "\n  - error: " + e.to_string())
+        stream.close()
+        return None
+      }
+    }
+    match chunk {
+      None => break
+      Some(data) => {
+        got += data.length().to_int64()
+        buf.write_bytesview(data.exact_view())
+        let now = @async.now()
+        let speed = speed_of(got, now - start)
+        if got >= next_bytes || now >= next_time {
+          next_bytes = got + progress_step_bytes
+          next_time = now + progress_interval_ms
+          err(
+            "[ffmpeg prebuild]\ndownloading\n  - url: " +
+            url +
+            "\n  - got: " +
+            mb_of(got) +
+            (if total > 0L { " / " + mb_of(total) } else { "" }) +
+            "\n  - speed: " +
+            kb_of(speed),
+          )
+        }
+        if now - start > probe_grace_ms && speed < slow_bytes_per_s {
+          stalled = true
+        }
+      }
+    }
+    if stalled {
+      break
+    }
+  }
+  if stalled {
+    stream.close()
+    err("[ffmpeg prebuild]\nmirror too slow, try next\n  - url: " + url + "\n  - avg: " + kb_of(speed_of(got, @async.now() - start)) + " (threshold " + kb_of(slow_bytes_per_s) + ")")
+    return None
+  }
+  Some(buf.to_bytes())
+}
+
+///|
+fn speed_of(got : Int64, elapsed_ms : Int64) -> Int64 {
+  if elapsed_ms <= 0L {
+    return got
+  }
+  got * 1000L / elapsed_ms
+}
+
+///|
+fn mb_of(v : Int64) -> String {
+  ((v + 1_048_575L) / 1_048_576L).to_string() + " MB"
+}
+
+///|
+fn kb_of(bytes_per_s : Int64) -> String {
+  (bytes_per_s / 1024L).to_string() + " KB/s"
+}
+
+///|
+/// 纯数字串转非负 Int64（content-length 用）；空串或含非数字给 None。
+fn parse_uint(s : String) -> Int64? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut v : Int64 = 0L
+  for ch in s {
+    guard ch >= '0' && ch <= '9' else { return None }
+    v = v * 10L + ch.to_int().to_int64()
+  }
+  Some(v)
 }
 
 ///|
@@ -355,8 +463,9 @@ fn rstrip_slash(s : String) -> String {
 
 ///|
 /// 镜像序取一份 vendor 文件并校验 sha256：NATIVE_GUI_VENDOR_BASE 指定自定义
-/// 源时按序串行只走自定义源，否则按内置双镜像序（py 版的并行竞速形态不再
-/// 保留，与 gui-media / gui-webview 同走「串行按序 + 总预算」口径）。
+/// 源时按序串行只走自定义源，否则按内置双镜像序；单个镜像内测速——观察期
+/// 后平均速度低于阈值即弃掉换下一个，总预算只做全败兜底（gui-media /
+/// gui-webview / gui-gpu 同口径）。
 async fn fetch_vendor_file(
   name : String,
   sha : String,

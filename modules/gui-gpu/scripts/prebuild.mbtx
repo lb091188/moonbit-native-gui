@@ -1,5 +1,6 @@
 ----
 import {
+  "moonbitlang/core/buffer",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/async",
@@ -7,6 +8,7 @@ import {
   "moonbitlang/async/shell" @shell,
   "moonbitlang/async/stdio" @stdio,
   "q2316367743/moonhttp/client" @mhttp,
+  "q2316367743/moonhttp/config" @mhttp_config,
 }
 ----
 
@@ -236,19 +238,123 @@ async fn fetch(url : String) -> Bytes? {
 }
 
 ///|
+/// 慢镜像判定：8 秒观察期（TCP 爬坡与 TLS 握手不计入）后，平均速度低于
+/// 128KB/s 即判这条链路不可用，立即弃掉换下一个镜像——总预算只做全败
+/// 兜底，慢速滴流不再吃满预算。
+let probe_grace_ms : Int64 = 8_000
+
+///|
+let slow_bytes_per_s : Int64 = 128 * 1024
+
+///|
+/// 进度行节奏：每 4MB 或每 5 秒打一行（先到先打），滴流链路也能看到速度。
+let progress_step_bytes : Int64 = 4 * 1024 * 1024
+
+///|
+let progress_interval_ms : Int64 = 5_000
+
+///|
 async fn fetch_via_moonhttp(url : String) -> Bytes? {
-  let client = @mhttp.default_client()
-  let resp = client.get(url) catch {
+  let stream = @mhttp.default_client().stream(@mhttp_config.Config::new(url)) catch {
     e => {
       err("[gpu prebuild]\nmirror failed\n  - url: " + url + "\n  - error: " + e.to_string())
       return None
     }
   }
-  if !resp.is_success() {
-    err("[gpu prebuild]\nmirror failed\n  - url: " + url + "\n  - error: HTTP " + resp.status.to_string())
+  if !stream.is_success() {
+    err("[gpu prebuild]\nmirror failed\n  - url: " + url + "\n  - error: HTTP " + stream.status.to_string())
+    stream.close()
     return None
   }
-  Some(resp.bytes())
+  let total : Int64 = match stream.headers.get("content-length") {
+    Some(v) =>
+      match parse_uint(v) {
+        Some(n) => n
+        None => 0L
+      }
+    None => 0L
+  }
+  let buf = Buffer()
+  let start = @async.now()
+  let mut got : Int64 = 0L
+  let mut next_bytes = got + progress_step_bytes
+  let mut next_time = start + progress_interval_ms
+  let mut stalled = false
+  for ;; {
+    let chunk = stream.read_some(max_len=256 * 1024) catch {
+      e => {
+        err("[gpu prebuild]\nmirror failed\n  - url: " + url + "\n  - error: " + e.to_string())
+        stream.close()
+        return None
+      }
+    }
+    match chunk {
+      None => break
+      Some(data) => {
+        got += data.length().to_int64()
+        buf.write_bytesview(data.exact_view())
+        let now = @async.now()
+        let speed = speed_of(got, now - start)
+        if got >= next_bytes || now >= next_time {
+          next_bytes = got + progress_step_bytes
+          next_time = now + progress_interval_ms
+          err(
+            "[gpu prebuild]\ndownloading\n  - url: " +
+            url +
+            "\n  - got: " +
+            mb_of(got) +
+            (if total > 0L { " / " + mb_of(total) } else { "" }) +
+            "\n  - speed: " +
+            kb_of(speed),
+          )
+        }
+        if now - start > probe_grace_ms && speed < slow_bytes_per_s {
+          stalled = true
+        }
+      }
+    }
+    if stalled {
+      break
+    }
+  }
+  if stalled {
+    stream.close()
+    err("[gpu prebuild]\nmirror too slow, try next\n  - url: " + url + "\n  - avg: " + kb_of(speed_of(got, @async.now() - start)) + " (threshold " + kb_of(slow_bytes_per_s) + ")")
+    return None
+  }
+  Some(buf.to_bytes())
+}
+
+///|
+fn speed_of(got : Int64, elapsed_ms : Int64) -> Int64 {
+  if elapsed_ms <= 0L {
+    return got
+  }
+  got * 1000L / elapsed_ms
+}
+
+///|
+fn mb_of(v : Int64) -> String {
+  ((v + 1_048_575L) / 1_048_576L).to_string() + " MB"
+}
+
+///|
+fn kb_of(bytes_per_s : Int64) -> String {
+  (bytes_per_s / 1024L).to_string() + " KB/s"
+}
+
+///|
+/// 纯数字串转非负 Int64（content-length 用）；空串或含非数字给 None。
+fn parse_uint(s : String) -> Int64? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut v : Int64 = 0L
+  for ch in s {
+    guard ch >= '0' && ch <= '9' else { return None }
+    v = v * 10L + ch.to_int().to_int64()
+  }
+  Some(v)
 }
 
 ///|

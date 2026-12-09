@@ -1705,6 +1705,14 @@
 - **做法**：改 vendor 的镜像或超时口径时，先用 `grep -rn "releases/download/vendor-v1" --include=prebuild.py .` 点清份数，别信文档里的「两处/三处」。三处已统一为：Gitee 用户名 `noahliu0911`、单源 socket 20 秒 + 总预算 60 秒——ffmpeg 的大归档另按体积放宽到 360 秒。
 - **实测**：把 `modules/gui-media/media/miniaudio.h` 移走后用 `NATIVE_GUI_VENDOR_BASE=<gitee>` 跑 `ensure_miniaudio()`，命中 Gitee、sha256 通过、4 MB 落位。
 
+## prebuild 下载升级为流式测速快切：慢镜像 8 秒弃、快源接管——2026-12-09
+
+- **动机**：Windows 真机直连 GitHub release 资产实测只有 48KB/s，64MB 归档按旧口径「串行 + 满预算」要先吃满一个预算才换镜像，用户视角就是「构建卡死、没有任何输出」。
+- **做法**：四个 prebuild（ffmpeg-mbt / gui-media / gui-webview / gui-gpu）的 fetch 统一改 moonhttp 流式——`Client::stream` + `StreamResponse::read_some` 分块读，`Buffer.write_bytesview` 累积、`to_bytes` 收口；每 4MB 或每 5 秒向 stderr 打一行「got / speed」；8 秒观察期（TCP 爬坡与 TLS 握手不计入）后平均速度低于 128KB/s 即判这条链路不可用，返回 None 换下一个镜像——总预算只做全败兜底。速度换算全走 Int64，`got * 1000 / elapsed` 用 Int32 会溢出。
+- **实测**：本地限速源（53KB/s）+ GitHub 真实慢源（48KB/s）双双被 8 秒切掉，gitee 接管，全链约 20 秒——旧口径同样场景 122 秒起步；落盘 sha256 与原件逐字节一致，缓存命中路径回归正常。
+- **API 坑**：`Bytes.view()` 已弃用换 `exact_view()`；`@buffer.new()` 已弃用换 prelude `Buffer()`；Content-Length 从 `StreamResponse.headers.get` 取，格式容错自写 `parse_uint`；`moon check` 对 `.mbtx` 变更报 no work to do，验证要直接 `moon run` 跑 prebuild。
+- **口径差异挂账**：`NATIVE_GUI_VENDOR_BASE` 两版语义不同——gui-media 是「自定义源追加在内置双镜像前」，ffmpeg-mbt 是「只走自定义源」；历史行为，本次未动，统一时别只改一处。
+
 ## 授权文件只有一份，且必须是 `docs/` 下的页面——2026-10-22
 
 - **根因**：VitePress 的 `cleanUrls` 会把页面里的 `[x](/THIRD-PARTY-NOTICES.md)` 改写成 `/THIRD-PARTY-NOTICES`，而 `docs/public/` 下的静态资产原名带 `.md`，于是「放 public 当原始文本」这条路线上链接必 404——实测线上 `/THIRD-PARTY-NOTICES` 404、`/THIRD-PARTY-NOTICES.md` 200。想让两种写法都通，只能是 `docs/` 根下的页面：改写后的 `/THIRD-PARTY-NOTICES` 按 clean URL 命中 `THIRD-PARTY-NOTICES.html`。
