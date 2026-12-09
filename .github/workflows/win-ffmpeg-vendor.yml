@@ -62,17 +62,19 @@ jobs:
           RUNNERTEMP: ${{ runner.temp }}
           # CC=cl：绕开 runner PATH 上 Strawberry Perl 自带的 ccache 包装（首跑实测它会顶替 cl 被 meson 选中）
           CC: cl
+          # cl.exe 自动把 CL 变量内容前置进命令行（探测与 ninja 编译全局生效）。
+          # 不用 meson 的 -Dc_args：实测它不按逗号拆分，多 flag 会粘成一个参数，cl 只认出 /std:c11。
+          #   /experimental:c11atomics —— VS 的 C11 atomics（stdatomic.h）挂在此开关后，缺它探针报
+          #   "C atomic support is not enabled"（第四跑 meson-log 实证）；
+          #   /Zc:preprocessor —— 兜底，一致预处理器支持 __has_include_next，万一仍走 compat shim 也能编。
+          CL: /std:c11 /experimental:c11atomics /Zc:preprocessor
         run: |
           $v = "1.5.4"
           Invoke-WebRequest -Uri "https://code.videolan.org/videolan/dav1d/-/archive/$v/dav1d-$v.tar.gz" -OutFile dav1d.tar.gz
           tar -xzf dav1d.tar.gz
           # -Dc_std=c11：dav1d 默认 c99，cl 在 C99 模式下没有 stdatomic.h，会走 compat/msvc shim 并在 __has_include_next 处报 C7780；c11 下用真头
-          # -Dc_args 三件套（meson 的 check_header 探测只带 c_args 不带 c_std 参数）：
-          #   /std:c11 —— C11 标准模式；/experimental:c11atomics —— 微软把 C11 atomics（stdatomic.h）挂在此开关后，缺了它探测必 NO；
-          #   /Zc:preprocessor —— 一致预处理器支持 __has_include_next，万一致探测仍 NO 走到 compat shim，shim 的 #if 也能正常编译
           meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP/dav1d-prefix" `
             --default-library=static --buildtype=release -Dc_std=c11 `
-            "-Dc_args=/std:c11,/experimental:c11atomics,/Zc:preprocessor" `
             -Denable_asm=false -Denable_tests=false -Denable_tools=false `
             -Denable_examples=false -Denable_docs=false
           ninja -C "dav1d-$v/build" install
