@@ -126,6 +126,7 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
 3. **patch 协议初读**:最小面(单绑定)节点级 `set_text` 即够,无需 diff;children / v-for 的结构 patch 粒度留到 DOM 映射器设计时定。
 4. **工程形态**:`moon build --target js` 产物 9.2 KB 自包含单文件,html 一行 `<script>` 引入即用;`file://` 被浏览器安全策略拒,本地 http 服务即可(探针 index.html 头部注释有完整跑法)。
 5. **验证形态备注**:真浏览器验证用 browse 工具驱动本机 Chrome 完成(navigate + eval 读 DOM 断言),属技术可行性尽调;应用级视觉与交互验收仍归用户真机,不变。
+6. **挂载时机铁律(2026-12-19 复测抓出)**:宿主 html 必须显式 `<body>` 且脚本放 body 内——极简 HTML 无 body 内容元素时,HTML 解析器把 `<script>` 全归 `<head>`,执行时 `document.body` 为 null,挂载直接 TypeError;且产物页被浏览器缓存后改版不会生效,验证必须带时间戳参数硬刷新。正式 B2 映射器设计时挂载点生命周期(挂载时机、挂载点元素、多实例挂载)要作为设计项显式定。
 
 ## 成本模型终版(2026-12-09 终裁后)
 
