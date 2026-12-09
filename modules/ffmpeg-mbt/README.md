@@ -25,10 +25,16 @@ CLI 独立进程那一档。av1 软解内嵌 dav1d（BSD-2，静态链进 libavc
 
 ## 依赖
 
-**Linux**：构建机 ffmpeg 开发包（Ubuntu：`sudo apt install -y
+**Linux**：两级探测——系统 pkg-config 优先（Ubuntu：`sudo apt install -y
 libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
-libswresample-dev`），`pkg-config` 探测；运行机：对应运行库
-（`libavcodec60` 等，通常随 ffmpeg 安装）。
+libswresample-dev`，装了 dev 包就用系统库，这是正路）；探不到走 **vendor
+归档兜底**（`vendor-v1` Release 的 `ffmpeg-linux-x86_64-9.0.2-lgpl-shared.tar.gz`，
+sha256 校验 + GitHub/Gitee 双镜像，自动解开到 `vendor/linux/` 并以
+`-Wl,-rpath` 就地加载，运行机无需安装；离线可手工放置，或用
+`NATIVE_GUI_VENDOR_BASE` 指自定义镜像）。归档由
+`scripts/make_linux_ffmpeg_vendor.sh` 制作（无编码器口径，dav1d 静态链，
+so 互引用 `$ORIGIN`）；归档按构建机 glibc 版本链接，显著更老的发行版加载
+失败时补装系统 dev 包即可。
 
 **Windows**：dev 内容 vendor 进本仓（`vendor/`——`include` 头 + `*.lib`
 导入库，取自 BtbN `ffmpeg-n9.0-latest-win64-lgpl-shared-9.0` 构建，

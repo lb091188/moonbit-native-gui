@@ -15,9 +15,11 @@ import {
 //
 // 给 ffmpeg FFI 桩下发编译/链接参数，按平台分三路：
 //
-// - Linux：pkg-config 探测 libavformat/libavcodec/libswscale/libswresample/
-//   libavutil（系统 dev 包），输出 link_flags。缺 dev 包时给安装提示并失败
-//   （abort，媒体线要求真给得出 ffmpeg）。
+// - Linux：两级——系统 pkg-config 优先（发行版 ffmpeg dev 包是正路，装了就
+//   用）；探不到走 vendor 归档兜底（scripts/make_linux_ffmpeg_vendor.sh 产物，
+//   无编码器口径、dav1d 静态链；sha256 校验 + 双镜像，解包 vendor/linux，
+//   .so 内部互引用 $ORIGIN，link_flags 再下发 -Wl,-rpath 指向解包 lib）。
+//   两路都断才 abort（行级安装提示）。归档 sha256 回填 linux_vendor_tarballs。
 // - Windows：dev 内容 vendor 进仓库（vendor/include 头 + vendor/*.lib 导入库，
 //   取自 BtbN win64-lgpl-shared 构建，LGPLv3，见 vendor/FFMPEG-LICENSE.txt）。
 //   输出 vars.FFMPEG_INC（供 moon.pkg 的 stub-cc-flags 引用 -I${build.FFMPEG_INC}）
@@ -92,6 +94,23 @@ let mac_vendor_budget_ms : Int32 = 240_000
 
 ///|
 let win_vendor_budget_ms : Int32 = 480_000
+
+///|
+/// Linux 归档 10MB 量级，预算与 mac 同档。
+let linux_vendor_budget_ms : Int32 = 240_000
+
+///|
+/// Linux 归档名与 sha256（linux-ffmpeg-vendor workflow 产物，脚本
+/// scripts/make_linux_ffmpeg_vendor.sh 制作）。arm64 条目缺席时该架构只走
+/// 系统库。vendor 是给系统依赖不完善的地方兜底的——系统 pkg-config 探到
+/// dev 包永远优先。
+let linux_vendor_tarballs : Array[(String, String, String)] = [
+  (
+    "x86_64",
+    "ffmpeg-linux-x86_64-9.0.2-lgpl-shared.tar.gz",
+    "58d43c910c6b76560c0ca65f02dde49ea2b3396bfa1b98671470635c665ee28b",
+  ),
+]
 
 ///|
 /// -lavformat 等短名（macOS 链接器自己补 lib 前缀/后缀）
@@ -892,30 +911,177 @@ async fn win_route(module_root~ : String) -> String {
 }
 
 ///|
-/// Linux 分支：pkg-config 探系统 dev 包；缺包 abort（行级安装提示）。
-async fn linux_route() -> String {
+/// Linux 分支两级探测：① 系统 pkg-config（发行版库是正路，装了 dev 包就用）；
+/// ② vendor 归档兜底——给系统依赖不完善的地方（裸容器、没拆 dev 包的机器）
+/// 按 sha256 下载解开 vendor/linux，-Wl,-rpath 指向解包 lib 目录。两路都断
+/// 才 abort（行级安装提示）。老 glibc 发行版可能加载不动新构建的 vendor so，
+/// 兜底失败时按安装提示补系统 dev 包即可。
+async fn linux_route(module_root~ : String) -> String {
   let flags : Array[String] = []
+  let mut sys_ok = true
   for lib in libs {
     let probe = pkg_config(["--libs", lib], pkg_config_path="")
     if probe.is_empty() {
-      let devs : Array[String] = []
-      for l in libs {
-        devs.push(l + "-dev")
-      }
-      err("[ffmpeg prebuild]\ndev package missing\n  - pkg-config: " + lib +
-        "\n  - ubuntu: sudo apt install -y " + join_flags(devs))
-      abort("[ffmpeg prebuild] linux ffmpeg dev packages missing, cannot emit link flags")
+      sys_ok = false
+      break
     }
     for f in probe {
       flags.push(f)
     }
   }
-  // gcc/clang 默认按 UTF-8 读源，显式声明与 Windows 的 /utf-8 同义
-  emit_json(
-    inc="/usr/include",
-    stub_cc="-finput-charset=UTF-8",
-    link_flags=join_flags(flags),
-  )
+  if sys_ok {
+    err("[ffmpeg prebuild]\nlinux via system pkg-config")
+    return emit_json(
+      inc="/usr/include",
+      stub_cc="-finput-charset=UTF-8",
+      link_flags=join_flags(flags),
+    )
+  }
+  // vendor 兜底路
+  let arch = machine_arch()
+  let mut name = ""
+  let mut sha = ""
+  for t in linux_vendor_tarballs {
+    if t.0 == arch {
+      name = t.1
+      sha = t.2
+    }
+  }
+  if name.length() == 0 {
+    let devs : Array[String] = []
+    for l in libs {
+      devs.push(l + "-dev")
+    }
+    err("[ffmpeg prebuild]\nno linux vendor archive for this arch\n  - arch: " + arch)
+    abort(
+      "[ffmpeg prebuild] linux: system ffmpeg dev packages missing and no vendor archive" +
+        " (ubuntu: sudo apt install -y " + join_flags(devs) + ")",
+    )
+  }
+  if !ensure_linux_vendor(module_root~, name, sha~) {
+    let devs : Array[String] = []
+    for l in libs {
+      devs.push(l + "-dev")
+    }
+    abort(
+      "[ffmpeg prebuild] linux: vendor archive unavailable and system dev packages missing" +
+        " (ubuntu: sudo apt install -y " + join_flags(devs) +
+        "; offline: set NATIVE_GUI_VENDOR_BASE to a custom mirror)",
+    )
+  }
+  let vdir = vendor_dir(module_root~) + "/linux"
+  let libdir = vdir + "/lib"
+  let inc = linux_vendor_ready(module_root~, libdir~)
+  if inc.length() == 0 {
+    abort("[ffmpeg prebuild] linux: vendor archive unpacked but layout unexpected")
+  }
+  let stems : Array[String] = []
+  for s in mac_dylibs {
+    stems.push("-l" + s)
+  }
+  let link_flags = quote("-L" + libdir) +
+  " " +
+  join_flags(stems) +
+  " " +
+  quote("-Wl,-rpath," + libdir)
+  err("[ffmpeg prebuild]\nlinux via vendor archive\n  - include: " + inc + "\n  - lib: " + libdir)
+  emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~)
+}
+
+///|
+/// vendor/linux 的可用判据：头树齐 + 五个库都解得开 -l 短名（.so 主版本
+/// symlink 形态随版本漂，按前缀扫目录）。就位返回 include 目录，否则空串。
+async fn linux_vendor_ready(module_root~ : String, libdir~ : String) -> String {
+  let inc = vendor_dir(module_root~) + "/linux/include"
+  if !@fs.exists(inc + "/libavformat/avformat.h") {
+    return ""
+  }
+  let names = @fs.readdir(libdir) catch {
+    _ => []
+  }
+  for stem in mac_dylibs {
+    let mut found = false
+    for n in names {
+      if n.has_prefix("lib" + stem + ".so") {
+        found = true
+        break
+      }
+    }
+    if !found {
+      return ""
+    }
+  }
+  inc
+}
+
+///|
+/// vendor/linux 缺失时从 Release 下载归档并解开；就位返回 true。
+/// 解完对 lib/*.so* 补 0755（动态装载映射执行段要求 x 位，tar 解包在某些
+/// umask/归档头缺失下会掉）。
+async fn ensure_linux_vendor(
+  module_root~ : String,
+  name : String,
+  sha~ : String,
+) -> Bool {
+  let vdir = vendor_dir(module_root~) + "/linux"
+  let libdir = vdir + "/lib"
+  if linux_vendor_ready(module_root~, libdir~).length() > 0 {
+    return true
+  }
+  let data = match fetch_vendor_file(name, sha, budget_ms=linux_vendor_budget_ms) {
+    Some(d) => d
+    None => {
+      err("[ffmpeg prebuild]\nvendor fetch failed on all mirrors\n  - name: " + name +
+        "\n  - manual: extract to vendor/linux/ (include/ + lib/)" +
+        "\n  - custom source: set NATIVE_GUI_VENDOR_BASE")
+      return false
+    }
+  }
+  let base = dir_of(vdir)
+  @fs.mkdir(base, recursive=true, allow_exist=true)
+  let tmp = base + "/.extract-tmp"
+  @fs.rmdir(tmp, recursive=true) catch { _ => () }
+  @fs.mkdir(tmp, recursive=true, allow_exist=true)
+  let tgz = tmp + "/" + name
+  @fs.write_file(tgz, data)
+  if !untar_into(archive=tgz, dir=tmp, gz=true) {
+    @fs.rmdir(tmp, recursive=true) catch { _ => () }
+    return false
+  }
+  // 归档顶层统一是 ffmpeg-linux-*/，找到它再整棵搬进 vendor/linux
+  let entries = @fs.readdir(tmp) catch {
+    _ => []
+  }
+  let mut src_root = ""
+  for e in entries {
+    if e != "." && !e.has_prefix(".") && tmp + "/" + e != tgz {
+      src_root = tmp + "/" + e
+    }
+  }
+  if src_root.length() == 0 || !@fs.exists(src_root + "/include") {
+    err("[ffmpeg prebuild]\nunexpected archive layout, abort install")
+    @fs.rmdir(tmp, recursive=true) catch { _ => () }
+    return false
+  }
+  @fs.rmdir(vdir, recursive=true) catch { _ => () }
+  @fs.rename(src_root, vdir, replace=true) catch {
+    e => {
+      err("[ffmpeg prebuild]\nmove into vendor/linux failed\n  - error: " + e.to_string())
+      @fs.rmdir(tmp, recursive=true) catch { _ => () }
+      return false
+    }
+  }
+  @fs.rmdir(tmp, recursive=true) catch { _ => () }
+  let names = @fs.readdir(libdir) catch {
+    _ => []
+  }
+  for so in names {
+    if so.contains(".so") {
+      @fs.chmod(libdir + "/" + so, 0o755)
+    }
+  }
+  err("[ffmpeg prebuild]\nvendor archive in place\n  - sha256: ok")
+  linux_vendor_ready(module_root~, libdir~).length() > 0
 }
 
 ///|
@@ -944,7 +1110,7 @@ async fn link_configs() -> String {
       }
     }
   } else if host == "linux" {
-    linux_route()
+    linux_route(module_root~)
   } else {
     // 未知宿主：降级为空 link_configs
     err("[ffmpeg prebuild]\nunknown host, degrade to empty link_configs\n  - host: " + host)
