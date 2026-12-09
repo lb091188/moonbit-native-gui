@@ -1,4 +1,4 @@
-// Windows 文本层的 DirectWrite 实现（C++ TU）。
+// Windows 的 DirectWrite 实现（C++ TU）。
 //
 // 为什么是 .cpp 而不是并入 stub.c：dwrite.h 在本 SDK 里是 C++ 专属——
 // DWRITE_MAKE_OPENTYPE_TAG/DWRITE_MAKE_FONT_FEATURE_TAG 用 static_cast 展开
@@ -31,6 +31,13 @@
 #include <string.h>
 #include <string>
 #include <unordered_map>
+
+// render 侧（d2d_render.cpp）导出的会话接口。必须在文件作用域声明——
+// 函数体内的 `extern "C"` 链接规范 MSVC 报 C2598（clang 宽松所以 mac 侧没露）。
+extern "C" void *cr_session_context(int64_t id);
+extern "C" void cr_push_box_clip(int64_t id, double x, double y, double w,
+                                 double h);
+extern "C" void cr_pop_clip(int64_t id);
 
 namespace {
 
@@ -226,6 +233,10 @@ static IDWriteTextLayout *ptw_cached_layout(const char *path, const char *text,
                                         align, spacing);
   auto it = g_layout_cache.find(key);
   if (it != g_layout_cache.end()) {
+    // 缓存持有一份引用，调用方出参也持一份（各自 Release）——只返回裸指针
+    // 会被调用方的 Release 提前释放，下一次命中即悬垂（chart 在 Windows 上
+    // 的 0xC0000005 就是 GetMetrics 打在已释放的布局上）。
+    it->second->AddRef();
     return it->second;
   }
   IDWriteTextFormat *fmt = ptw_format(family, size, weight, italic);
@@ -274,6 +285,9 @@ static IDWriteTextLayout *ptw_cached_layout(const char *path, const char *text,
     g_layout_cache.clear();
     g_layout_cache_count = 0;
   }
+  // 缓存自己持一份引用（AddRef），调用方拿原始的 1 份——两边各自 Release，
+  // 淘汰/清表时释放缓存那份。
+  layout->AddRef();
   g_layout_cache.emplace(key, layout);
   g_layout_cache_count++;
   return layout;
@@ -342,6 +356,7 @@ extern "C" int pt_measure_font(const char *text, int len, double size,
   }
   DWRITE_TEXT_METRICS tm;
   if (FAILED(layout->GetMetrics(&tm))) {
+    layout->Release();
     return 0;
   }
   // 宽取 widthIncludingTrailingWhitespace：tm.width 定义上不含行尾空白，
@@ -360,6 +375,7 @@ extern "C" int pt_measure_font(const char *text, int len, double size,
   *out_w = static_cast<double>(tm.widthIncludingTrailingWhitespace);
   *out_h = static_cast<int32_t>(tm.height + 0.5f);
   *out_baseline = static_cast<int32_t>(baseline + 0.5f);
+  layout->Release();
   return 1;
 }
 
@@ -1151,11 +1167,41 @@ extern "C" int pt_draw_box_cr(int64_t cr_id, double x, double y, double box_w,
                               int italic, int r, int g, int b, int a, int align,
                               int valign, int ellipsize, int wrap,
                               double spacing) {
-  (void)cr_id; (void)x; (void)y; (void)box_w; (void)box_h; (void)text;
-  (void)len; (void)size; (void)family; (void)weight; (void)italic; (void)r;
-  (void)g; (void)b; (void)a; (void)align; (void)valign; (void)ellipsize;
-  (void)wrap; (void)spacing;
-  return 0; // Windows 无 cairo 会话：MoonBit 侧按 cairo_id()==None 走光栅路径
+  // cr_session_context 由 render.a（d2d_render.cpp）导出：返回渲染会话的
+  // ID2D1RenderTarget*。DWrite 排版 + D2D 画到会话目标，盒约束走 render 侧
+  // 的裁剪栈（Push/Pop 与光栅的 save/restore 深度记账一致，不会错配）。
+  auto *rt = static_cast<ID2D1RenderTarget *>(cr_session_context(cr_id));
+  if (rt == nullptr || text == nullptr) {
+    return 0;
+  }
+  const int wrapped_axis = box_w > 0.0 && (wrap != 0 || ellipsize != 0);
+  IDWriteTextLayout *layout = ptw_cached_layout(
+      "b", text, len, size, family, weight, italic,
+      wrapped_axis ? static_cast<int>(ceil(box_w)) : 0, wrap, ellipsize,
+      wrapped_axis ? align : 0, spacing);
+  if (layout == nullptr) {
+    return 0;
+  }
+  double dx = 0.0;
+  double dy = 0.0;
+  ptw_box_offsets(layout, align, valign, box_w, box_h, wrapped_axis, &dx, &dy);
+  cr_push_box_clip(cr_id, x, y, box_w, box_h);
+  rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+  ID2D1SolidColorBrush *brush = nullptr;
+  HRESULT hr = rt->CreateSolidColorBrush(
+      D2D1::ColorF(static_cast<FLOAT>(r) / 255.0f, static_cast<FLOAT>(g) / 255.0f,
+                   static_cast<FLOAT>(b) / 255.0f,
+                   static_cast<FLOAT>(a) / 255.0f),
+      &brush);
+  if (SUCCEEDED(hr)) {
+    rt->DrawTextLayout(
+        D2D1::Point2F(static_cast<FLOAT>(x + dx), static_cast<FLOAT>(y + dy)),
+        layout, brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    brush->Release();
+  }
+  cr_pop_clip(cr_id);
+  layout->Release();
+  return SUCCEEDED(hr) ? 1 : 0;
 }
 
 extern "C" int pt_flush(void) {
@@ -1464,9 +1510,67 @@ extern "C" int rt_draw(int64_t h, unsigned char *data, int buf_w, int buf_h,
 extern "C" int rt_draw_cr(int64_t cr_id, int64_t h, double x, double y,
                           double box_w, double box_h, int r0, int g0, int b0,
                           int a0) {
-  (void)cr_id; (void)h; (void)x; (void)y; (void)box_w; (void)box_h; (void)r0;
-  (void)g0; (void)b0; (void)a0;
-  return 0; // Windows 无 cairo 会话（同 pt_draw_box_cr）
+  // 富文本直绘：ptw_session_layout 现搭布局（区间字体在布局上设属性），
+  // 区间颜色按 ptw_render 同款在渲染目标上建画笔再 SetDrawingEffect（画笔
+  // 设备相关），基准色是全程画笔。盒约束同 pt_draw_box_cr。
+  auto *rt = static_cast<ID2D1RenderTarget *>(cr_session_context(cr_id));
+  PtwSession *s = ptw_session_of(h);
+  if (rt == nullptr || s == nullptr) {
+    return 0;
+  }
+  IDWriteTextLayout *layout =
+      ptw_session_layout(s, static_cast<int>(ceil(box_w)), true);
+  if (layout == nullptr) {
+    return 0;
+  }
+  const int wrapped_axis = box_w > 0.0 && (s->wrap != 0 || s->ellipsize != 0);
+  double dx = 0.0;
+  double dy = 0.0;
+  ptw_box_offsets(layout, s->align, s->valign, box_w, box_h, wrapped_axis, &dx,
+                  &dy);
+  cr_push_box_clip(cr_id, x, y, box_w, box_h);
+  rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+  // 区间颜色的字节下标换成 UTF-16 码元下标（DWRITE_TEXT_RANGE 口径）
+  PtwColorRange wcolors[PTW_RT_RANGES];
+  const int nc = s->nc < PTW_RT_RANGES ? s->nc : PTW_RT_RANGES;
+  for (int i = 0; i < nc; i++) {
+    wcolors[i] = s->colors[i];
+    wcolors[i].start = static_cast<int>(ptw_widx(s->text, s->colors[i].start));
+    wcolors[i].end = static_cast<int>(ptw_widx(s->text, s->colors[i].end));
+  }
+  ID2D1SolidColorBrush *base = nullptr;
+  ID2D1SolidColorBrush *cbrushes[PTW_RT_RANGES];
+  int nb = 0;
+  HRESULT hr = rt->CreateSolidColorBrush(
+      D2D1::ColorF(static_cast<FLOAT>(r0) / 255.0f,
+                   static_cast<FLOAT>(g0) / 255.0f,
+                   static_cast<FLOAT>(b0) / 255.0f,
+                   static_cast<FLOAT>(a0) / 255.0f),
+      &base);
+  if (SUCCEEDED(hr)) {
+    for (int i = 0; i < nc; i++) {
+      ID2D1SolidColorBrush *cb = nullptr;
+      if (SUCCEEDED(rt->CreateSolidColorBrush(
+              D2D1::ColorF(static_cast<FLOAT>(wcolors[i].r) / 255.0f,
+                           static_cast<FLOAT>(wcolors[i].g) / 255.0f,
+                           static_cast<FLOAT>(wcolors[i].b) / 255.0f,
+                           static_cast<FLOAT>(wcolors[i].a) / 255.0f),
+              &cb))) {
+        layout->SetDrawingEffect(cb, ptw_range(wcolors[i].start, wcolors[i].end));
+        cbrushes[nb++] = cb;
+      }
+    }
+    rt->DrawTextLayout(
+        D2D1::Point2F(static_cast<FLOAT>(x + dx), static_cast<FLOAT>(y + dy)),
+        layout, base, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    for (int i = 0; i < nb; i++) {
+      cbrushes[i]->Release();
+    }
+    base->Release();
+  }
+  cr_pop_clip(cr_id);
+  layout->Release();
+  return SUCCEEDED(hr) ? 1 : 0;
 }
 
 // —— 选中几何（富文本 selectable）：与 rt_draw 同一排版与对齐口径（同一个

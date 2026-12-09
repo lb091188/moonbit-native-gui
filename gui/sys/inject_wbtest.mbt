@@ -47,7 +47,7 @@ test "inject_chunks：emoji 代理对不劈开" {
 }
 
 test "inject_chunks：中英混合回环" {
-  let text = "airtype 测试 abc 😀 你好 🚀 moonbit"
+  let text = "注入测试 abc 😀 你好 🚀 moonbit"
   let chunks = inject_chunks(text)
   assert_eq(chunks_roundtrip(chunks), text)
   for c in chunks {
@@ -66,7 +66,7 @@ test "inject_text：真机回环（NATIVEGUI_INJECT_EVB=1 才投）" {
     return
   }
   // 结果随环境打印记录，不硬断言——未授权机器上 PermissionDenied 是正常读数
-  match inject_text("airtype 注入回环 😀") {
+  match inject_text("注入回环 😀") {
     Ok(_) => println("inject: ok")
     Err(e) => println("inject: err \{e}")
   }

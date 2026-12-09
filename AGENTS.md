@@ -76,7 +76,6 @@ moon run examples/hello       # 最小窗口(另有 showcase 等)
   - 焦点序是树序一等遍历，见 `gui/base/focus.mbt`;控件声明 `focus_id` 即入 Tab 链，无 tabIndex/focus_scope。
   - 新控件照 `gui/ui/form.mbt` 首批样板接线;覆盖面缺口与真机清单见 `proposals/text-selection-a11y.md`
 - MoonBit 语言与工具链:`.agents/skills/moonbit-agent-guide/`
-- 模块拆分方案:`proposals/module-split.md`
 - AI 文档全集:文档站构建产物 `llms.txt`（中文）/ `llms-en.txt`（英文），构建时自动聚合，不手编
 - 路线图:`docs/reference/roadmap.md`
 - 待办:`TODO.md`

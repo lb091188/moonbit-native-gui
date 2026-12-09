@@ -1,0 +1,80 @@
+# linux ffmpeg vendor 归档制作(手动触发,不在常规 CI 路径上)
+#
+# 产物: ffmpeg-linux-<arch>-<版本>-lgpl-shared.tar.gz(LGPLv3 自编,无编码器,
+# 五支 .so 自持,dav1d 静态链)——给系统依赖不完善的地方兜底;系统 dev 包在的
+# 机器永远优先走系统库(prebuild 的 linux 两级探测)。
+#
+# 后续两步(维护者手工,或脚本尾行提示):
+#   1. gh release upload vendor-v1 <归档> --clobber
+#   2. 把 sha256 回填 modules/ffmpeg-mbt/scripts/prebuild.mbtx 的 linux_vendor_tarballs
+#
+# 构建依赖: gcc/meson/ninja/nasm/pkg-config/patchelf(apt 一行装齐;脚本头部有
+# 同款说明)。nasm 只在 x86_64 需要,arm64 腿可去掉。
+name: linux-ffmpeg-vendor
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: ffmpeg 版本
+        default: "9.0.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential meson ninja-build nasm pkg-config patchelf
+
+      - name: 制作归档(自编 LGPL ffmpeg + $ORIGIN runpath)
+        run: modules/ffmpeg-mbt/scripts/make_linux_ffmpeg_vendor.sh "${{ inputs.version }}"
+
+      - name: 产物清单
+        run: |
+          ls -lh modules/ffmpeg-mbt/dist/
+          echo "sha256:"; cat modules/ffmpeg-mbt/dist/*.sha256
+          echo "闭包抽检:"; tar -tzf modules/ffmpeg-mbt/dist/*.tar.gz | head -8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-linux-vendor
+          path: |
+            modules/ffmpeg-mbt/dist/*.tar.gz
+            modules/ffmpeg-mbt/dist/*.sha256
+          if-no-files-found: error
+
+      - name: 上传到 vendor-v1 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload vendor-v1 modules/ffmpeg-mbt/dist/*.tar.gz \
+            modules/ffmpeg-mbt/dist/*.sha256 --clobber
+
+      # gitee 是 GitHub 的镜像源（国内直连快，prebuild 的 VENDOR_BASES 两条都会试）。
+      # 需要 repo secret GITEE_TOKEN（gitee 私人令牌）；没配就跳过，不挡构建。
+      - name: 同步到 gitee 镜像
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "未配置 GITEE_TOKEN，跳过 gitee 镜像"
+            exit 0
+          fi
+          repo="https://gitee.com/api/v5/repos/noahliu0911/moonbit-native-gui"
+          rel=$(curl -sS "$repo/releases/tags/vendor-v1?access_token=$GITEE_TOKEN")
+          rid=$(echo "$rel" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+          # 同名附件先删（gitee 的附件接口没有 --clobber 这种覆盖语义）。
+          # Python 用单行写：块标量里多行 python 必须顶格，会把 YAML 截断。
+          aids=$(echo "$rel" | python3 -c "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin).get('attach_files',[]) if a['name'].startswith('ffmpeg-linux-')))")
+          for aid in $aids; do
+            echo "删除旧附件 $aid"
+            curl -sS -X DELETE "$repo/releases/$rid/attach_files/$aid?access_token=$GITEE_TOKEN"
+          done
+          for f in modules/ffmpeg-mbt/dist/ffmpeg-linux-*; do
+            echo "上传 $(basename "$f")"
+            curl -sS -X POST "$repo/releases/$rid/attach_files?access_token=$GITEE_TOKEN" -F "file=@$f"
+          done

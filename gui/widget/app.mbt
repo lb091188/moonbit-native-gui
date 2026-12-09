@@ -275,6 +275,9 @@ fn app_window(
   place : (Int32, Int32)?,
   popup_focus~ : Bool = false,
 ) -> WindowHost? {
+  // GPU 档环境闸：把 native-env 的判定交给窗口层（进程内一次）。虚拟化与
+  // 虚拟显卡判据只在库里留一份，窗口层 C 桩不再自己判。
+  @win.gpu_env_gate_install()
   match
     @shell.session_open(width, height, title, popup_of, place, popup_focus~) {
     None => None
@@ -1628,7 +1631,10 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
       strip_hits.val = strip_hits.val + 1
       // ① 视口内整块按整数位移平移
       if dev_ok {
-        // 就地逐行搬移：不分配、不逐像素，2 倍屏与 1 倍屏同一条路
+        // 就地逐行搬移：不分配、不逐像素，2 倍屏与 1 倍屏同一条路。
+        // 先把会话内容刷回 bm 再搬（D2D 目标缓冲，不刷读到的是旧内容），
+        // 搬完把 bm 重灌回目标（同一理由，目标看不见 MoonBit 侧的行搬移）。
+        p.flush()
         bm.shift_rows(
           (vr.x * sc).round().to_int(),
           ((vr.x + vr.w) * sc).round().to_int(),
@@ -1636,8 +1642,10 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
           ((vr.y + vr.h) * sc).round().to_int(),
           dy_dev,
         )
+        p.reseed()
       } else {
         // 分数缩放/亚像素视口：快照上一帧再整幅贴回，通用平移兜底
+        p.flush()
         let snap = @render.Canvas::from_bitmap(strip_snapshot(bm))
         p.save()
         p.clip_rect(vr.x, vr.y, vr.w, vr.h)

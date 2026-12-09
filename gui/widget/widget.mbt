@@ -384,6 +384,48 @@ pub fn Widget::is_painted(self : Widget) -> Bool {
 }
 
 ///|
+/// 摘表前几何复核：自给定根控件往下找本控件，路径上每一块都可见、且都与
+/// 根矩形相交才算通过。给中央动画登记表（`ui/anim_clock.mbt`）的摘表判定用：
+/// 局部重绘轮的当前裁剪是脏区不是全窗，视口内但不在脏区的控件这一帧没被
+/// 画到，只看 `is_painted` 会把在播的动画误摘成死锁；复核仍通过的留在表里。
+/// 复核不过的照摘——真离屏、被祖先藏、离树都不通过，表空即停的空闲零唤醒
+/// 收益不受影响。
+/// 视口取根控件矩形：宿主每帧把根布局成窗口内容尺寸，复核时读到的就是
+/// 最近一帧的全窗范围。
+pub fn Widget::still_on_screen(self : Widget, root : Widget?) -> Bool {
+  match root {
+    None => false
+    Some(r) => screen_walk(r, self.id, r.rect)
+  }
+}
+
+///|
+/// `still_on_screen` 的遍历体：与绘制遍历的视口剔除同一口径——
+/// 不可见或整块落在视口外的控件不再往下走，带变换的控件取变换外接矩形
+/// 判交，旋转/缩放的内容越出布局矩形时不误判离屏。
+fn screen_walk(w : Widget, target : Int32, vp : Rect) -> Bool {
+  if !w.visible {
+    return false
+  }
+  let r = w.transform_expanded_rect(w.rect)
+  if r.x + r.w <= vp.x ||
+    r.x >= vp.x + vp.w ||
+    r.y + r.h <= vp.y ||
+    r.y >= vp.y + vp.h {
+    return false
+  }
+  if w.id == target {
+    return true
+  }
+  for k in w.kids {
+    if screen_walk(k, target, vp) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// 子控件挂载钩子（进程级，默认空操作）：`append_child` / `insert_child` 挂上
 /// 子控件后回调 (parent, child)。用途同丢弃钩子——按控件 id 持有的侧表（样式
 /// 继承基线）在挂载时往下推一层。widget 不认识装钩子的是谁。
@@ -1527,7 +1569,17 @@ pub fn Widget::paint_at(
     }
     false => @base.prof_note_paint_visit()
   }
-  self.paint_epoch = paint_epoch_ref.val
+  // 记账「本帧真画进裁剪区」：系统后端（cairo / CoreGraphics / Direct2D）不做
+  // 视口剔除（`raster()` 为 None），只按遍历记账会把「访问过」当「画到」——
+  // 中央动画登记表的摘表守卫（epoch 落后 + 几何复核通过 = 脏区没罩到、不算
+  // 误摘）失去判据，Linux / mac / win 三个系统后端统一暴露。按自绘矩形与
+  // painter 裁剪框判交；带绘制期变换的控件其变换不进 painter 状态账本，按
+  // 画到记（保守）。
+  if
+    self.has_transform() ||
+    p.rect_in_clip(self.rect.x - ox, self.rect.y - oy, self.rect.w, self.rect.h) {
+    self.paint_epoch = paint_epoch_ref.val
+  }
   p.save()
   p.translate(self.rect.x - ox, self.rect.y - oy)
   // 绘制期变换（transform 样式族）：绕中心 平移→旋转→缩放 套进 CTM，本控件
@@ -1677,6 +1729,9 @@ fn widget_cull_skip(
   h : Double,
 ) -> Bool {
   match p.raster() {
+    // 系统库后端(cairo/CoreGraphics):暂不剔除——CG 档的设备裁剪框判交
+    // 仍有误剔(cr_rect_visible/backend_rect_visible 已备,查 table/日历类
+    // 局部重绘帧的系统性偏差),纯光栅档不受影响。
     None => false
     Some(r) => {
       let (cx0, cy0, cx1, cy1) = r.clip_bounds()

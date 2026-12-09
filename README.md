@@ -65,8 +65,8 @@ GUI capability in the MoonBit ecosystem has more than one lane: [MoUI](https://g
 | Platform | Status | Notes |
 |---|---|---|
 | Ubuntu 24.04 | ✅ | XFCE / GNOME / KDE / Cinnamon |
-| Deepin 23 / 25 | ✅ | |
-| Deepin 20 | ❌ | waiting on MoonBit to fix the build for Deepin 20 — see [Build & run](https://moonbit-native-gui.pages.dev/en/guide/build) |
+| Deepin 25 | ✅ | |
+| Deepin 20.9 | ✅ | build needs the posix_spawn ENOSYS patch until [moonbitlang/moon#2737](https://github.com/moonbitlang/moon/issues/2737) lands — see [Build & run](https://moonbit-native-gui.pages.dev/en/guide/build) |
 | Windows 10 / 11 | ✅ | |
 | macOS | ✅ | Apple Silicon |
 

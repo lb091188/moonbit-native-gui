@@ -3,7 +3,8 @@
 #
 # 用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]
 #   sync  同步工作树到两个远端(company Linux 容器挂载点 + win10 C:\natigui\repo)
-#   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/文档站
+#   release 发版前产物核对:icons 产物 / package 三件 / update.json 对账(scripts/release_check.sh)
+#   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/mng 场景/文档站
 #   linux company 容器腿:CI linux job 同款(check/test/build/xvfb 冒烟)
 #   bare  company 裸容器腿:CI linux-bare job 同款(占位降级三判定)
 #   win   company win10 VM 腿:CI windows job 同款(check/test/媒体真解码/build --release)
@@ -43,30 +44,64 @@ do_sync() {
   note "sync:同步工作树到远端"
   # dll 是运行期资源、不入库:win10 副本的 vendor/win/bin 单独维护一份 ffmpeg dll,
   # 同步时排除所有 dll——既不被 mac 侧的缺失覆盖,也不被 --delete 删掉。
-  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude='._*' --exclude='*.dll')
+  # docs/.vitepress/dist 与 .mng 是本地构建产物(文档站 build / mng package 出):
+  # hash 命名的产物每构建一次就换名,同步进副本后下轮全算「删除项」,几百条直接
+  # 闸住删除保护——两侧清单一律排除。
+  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude='._*' --exclude='*.dll' --exclude=docs/.vitepress/dist --exclude=.mng)
   rsync -a --delete "${excludes[@]}" \
     "$ROOT/" "$COMPANY_HOST:natigui/repo/" >/dev/null \
     && ok "sync:company Linux 挂载点" || bad "sync:company Linux 挂载点"
 
-  # win10 无 rsync:tar 增量覆盖 + 删除项清单兜底 + 屏蔽 mac AppleDouble 伴生文件。
+  # win10 无 rsync:tar 增量覆盖 + 删除项对副本实况算 + 屏蔽 mac AppleDouble 伴生文件。
   # pax 格式带 UTF-8 文件名扩展头——GNU tar 缺省 gnu 格式的裸字节中文名在 win10
   # 解包直接报 Invalid empty pathname 整文件丢弃;解包退出码要回传,不被收尾清理掩盖。
   local tgz=/tmp/natigui-sync.tgz
   COPYFILE_DISABLE=1 tar --format=pax -czf "$tgz" "${excludes[@]}" . 2>/dev/null
-  rsync -ain --delete "${excludes[@]}" \
-    "$ROOT/" "$COMPANY_HOST:natigui/repo/" 2>/dev/null \
-    | grep '^deleting ' | sed 's/^deleting //' > /tmp/natigui-deleted.txt || true
-  scp -q "$tgz" "$WIN_HOST:C:/natigui/sync.tgz" \
+  # 删除集对 win10 副本实况算:副本里在、mac 清单里没有的文件逐条远端删。旧算法
+  # rsync --delete dry-run 对公司 Linux 副本 diff——company 副本刚被 --delete 同步
+  # 过恒为空,win10 已删文件永不清,坟场积累让门禁假红(2026-11-27 手工重建副本
+  # 救火,坑见 experience/adaptation/windows.md)。
+  # 清单口径与 rsync excludes 一致;*.dll 必须拦在删除集外——win10 副本
+  # vendor/win/bin 的 ffmpeg dll 单独维护、不在 mac 侧,误列即整包被删。
+  # 中文文件名编码:清单与删除清单都走文件通道(scp + powershell -File,UTF8 读),
+  # 不走 ssh 参数通道——win10 sshd 默认 shell 是 powershell,-Command "..." 双引号
+  # 里的 $_ 会被外层 powershell 展开成空(2026-12-09 实测 \$ 传到内层只剩
+  # .FullName),命令行形态一律 -File 化,gate-*.ps1 同范式。
+  ( cd "$ROOT" && find . \
+      \( -name _build -o -name .mooncakes -o -name .git -o -name node_modules -o -name target -o -name .mng -o -path ./docs/.vitepress/dist \) -prune \
+      -o -type f -not -name '._*' -not -name '*.dll' -print | sed 's|^\./||' | sort ) \
+    > /tmp/natigui-mac-files.txt
+  scp -q scripts/win/sync_list.ps1 "$WIN_HOST:C:/natigui/sync_list.ps1" \
     && ssh -o BatchMode=yes "$WIN_HOST" \
-      "tar -xzf C:/natigui/sync.tgz -C C:/natigui/repo; \$lc=\$LASTEXITCODE; Remove-Item C:/natigui/sync.tgz -ErrorAction SilentlyContinue; exit \$lc" \
-    && ok "sync:win10 仓库" || bad "sync:win10 仓库"
-  if [ -s /tmp/natigui-deleted.txt ]; then
-    while IFS= read -r f; do
-      case "$f" in */|'') continue ;; esac
-      ssh -o BatchMode=yes "$WIN_HOST" "powershell -NoProfile -Command \"Remove-Item -Force -Recurse 'C:/natigui/repo/$f' -ErrorAction SilentlyContinue\"" || true
-    done < /tmp/natigui-deleted.txt
-    ok "sync:win10 删除项对齐($(wc -l < /tmp/natigui-deleted.txt | tr -d ' ')项)"
+      "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/sync_list.ps1" \
+      > /tmp/natigui-win-raw.txt 2>/dev/null
+  : > /tmp/natigui-win-files.txt
+  if [ -s /tmp/natigui-win-raw.txt ]; then
+    LC_ALL=C tr -d '\r' < /tmp/natigui-win-raw.txt \
+      | grep -vE '(^|/)(\._[^/]*|_build|\.mooncakes|\.git|node_modules|target|\.mng|\.vitepress/dist)/|(^|/)\._[^/]*$|\.dll$' \
+      | sort > /tmp/natigui-win-files.txt
+    comm -13 /tmp/natigui-mac-files.txt /tmp/natigui-win-files.txt > /tmp/natigui-deleted.txt
+  else
+    : > /tmp/natigui-deleted.txt
+    bad "sync:win10 副本清单为空,本轮跳过删除项对齐"
   fi
+  # 阈值闸在推送前:超 200 条视为副本结构性漂移,连 tgz 都不推。
+  if [ "$(wc -l < /tmp/natigui-deleted.txt | tr -d ' ')" -gt 200 ]; then
+    rm -f "$tgz"
+    bad "sync:win10 删除项超 200 条视为副本漂移,不盲删不推送——前 10 条: $(head -10 /tmp/natigui-deleted.txt | tr '\n' ' ')"
+    return
+  fi
+  [ -s /tmp/natigui-deleted.txt ] \
+    && sed 's/$/\r/' /tmp/natigui-deleted.txt > /tmp/natigui-delete-list.txt \
+    && scp -q /tmp/natigui-delete-list.txt "$WIN_HOST:C:/natigui/delete-list.txt"
+  # delete-list 必须写 CRLF:powershell 5 的 Get-Content 不把孤立 LF 当行尾,
+  # LF 文件整读成一行,拼接路径含 \n 全部静默失败(2026-12-09 实测)。
+  scp -q "$tgz" "$WIN_HOST:C:/natigui/sync.tgz" \
+    && scp -q scripts/win/sync_apply.ps1 "$WIN_HOST:C:/natigui/sync_apply.ps1" \
+    && ssh -o BatchMode=yes "$WIN_HOST" \
+      "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/sync_apply.ps1" \
+    && ok "sync:win10 仓库(含删除项对齐 $(wc -l < /tmp/natigui-deleted.txt | tr -d ' ') 条)" \
+    || bad "sync:win10 仓库"
 }
 
 # ---------------------------------------------------------------- mac 腿
@@ -87,7 +122,7 @@ do_mac() {
     && ok "mac:gui-webview 测试" || bad "mac:gui-webview 测试"
 
   ( cd "$ROOT/gui" && moon build base shell widget ui render text theme icons sys input win chart mdview style router --target native \
-    && cd "$ROOT" && moon build examples/hello examples/audio examples/video apps/airtype --target native ) \
+    && cd "$ROOT" && moon build examples/hello examples/audio examples/video --target native ) \
     > /tmp/lc-mac-build.log 2>&1 \
     && ok "mac:库构建 + 示例链接" || { bad "mac:库构建 + 示例链接"; tail -5 /tmp/lc-mac-build.log; }
 
@@ -122,6 +157,16 @@ do_mac() {
     exit $rc ) > /tmp/lc-mac-gen.log 2>&1 \
     && ok "mac:生成物新鲜度对账" || { bad "mac:生成物新鲜度对账"; tail -6 /tmp/lc-mac-gen.log; }
 
+  # mng 应用侧场景(进程级:mng new 脚手架/dev 热更与重启编排/showcase 18 标签热更全覆盖;
+  # 不在 CI、只本地——起真进程,跑完自动还原 moon.work)
+  ( cd "$ROOT" && bash scripts/mng_scenario.sh ) > /tmp/lc-mac-scenario.log 2>&1 \
+    && ok "mac:mng 应用侧场景" || { bad "mac:mng 应用侧场景"; tail -8 /tmp/lc-mac-scenario.log; }
+
+  # mng inspect / mcp 端到端(进程级:MNG_INSPECT=1 起 hello,tree/style/shot 对账
+  # + mcp stdio 三行全链,对应用例 HL-5.1~5.4 / 5.8;不在 CI、只本地)
+  ( cd "$ROOT" && bash scripts/inspect_scenario.sh ) > /tmp/lc-mac-inspect.log 2>&1 \
+    && ok "mac:inspect/mcp 端到端" || { bad "mac:inspect/mcp 端到端"; tail -8 /tmp/lc-mac-inspect.log; }
+
   if [ "${NATIGUI_SKIP_DOCS:-0}" != "1" ]; then
     ( cd "$ROOT/docs" && npm run build --silent ) > /tmp/lc-mac-docs.log 2>&1 \
       && ( cd "$ROOT" && node tools/check-docs-index.mjs ) >> /tmp/lc-mac-docs.log 2>&1 \
@@ -144,9 +189,9 @@ do_linux() {
     > /tmp/lc-linux-test.log 2>&1 \
     && ok "linux:gui 测试全名单(dbus 会话)" || { bad "linux:gui 测试全名单(dbus 会话)"; tail -8 /tmp/lc-linux-test.log; }
 
-  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon build --target native && cd /work/repo && moon build examples/hello apps/airtype --target native'" \
+  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon build --target native && cd /work/repo && moon build examples/hello --target native'" \
     > /tmp/lc-linux-build.log 2>&1 \
-    && ok "linux:库构建 + hello + airtype 链接" || { bad "linux:库构建 + hello + airtype 链接"; tail -8 /tmp/lc-linux-build.log; }
+    && ok "linux:库构建 + hello 链接" || { bad "linux:库构建 + hello 链接"; tail -8 /tmp/lc-linux-build.log; }
 
   ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo && MNG_WGPU_LIB=off timeout 20s xvfb-run -a moon run examples/hello >/dev/null 2>&1; code=\$?; exit \$(( code == 124 ? 0 : 1 ))'" \
     > /tmp/lc-linux-smoke.log 2>&1 \
@@ -173,6 +218,12 @@ do_win() {
     || { bad "win:VM 启动"; return; }
   sleep 8
 
+  # 门禁脚本以仓库为唯一事实源,每轮下发——VM 上的旧副本曾引用已移出的
+  # apps/airtype,构建腿假红;脚本只活在 VM 上就必然漂移。
+  for g in gate-check gate-test gate-build; do
+    scp -q "scripts/win/$g.ps1" "$WIN_HOST:C:/natigui/$g.ps1" || bad "win:$g.ps1 下发"
+  done
+
   ssh -o BatchMode=yes "$WIN_HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/gate-check.ps1" \
     > /tmp/lc-win-check.log 2>&1 && grep -q "check exit: 0" /tmp/lc-win-check.log \
     && ok "win:gui moon check 零警告" || { bad "win:gui moon check 零警告"; tail -5 /tmp/lc-win-check.log; }
@@ -193,8 +244,10 @@ case "${1:-all}" in
   linux) do_linux ;;
   bare)  do_bare ;;
   win)   do_win ;;
+  release)      bash scripts/release_check.sh ;;
+  release-fast) bash scripts/release_check.sh --no-package ;;
   all)   do_sync; do_mac; do_linux; do_bare; do_win ;;
-  *) echo "用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]"; exit 2 ;;
+  *) echo "用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all|release|release-fast]"; exit 2 ;;
 esac
 
 printf '\n======== 本地门禁汇总 ========\n'

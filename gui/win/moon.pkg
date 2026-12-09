@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/encoding/utf8",
+  "NoahLiu/native-env/env" @env,
 }
 
 supported_targets = "native"

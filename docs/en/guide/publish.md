@@ -2,8 +2,6 @@
 
 The full path from `moon run` to "users install and receive updates": declare packaging in `mng.toml` → `mng package` produces installers and update carriers locally → push an `app-v*` tag so the CI matrix builds all platforms and drafts a Release → inside the app, `@ui.update_dialog` checks, downloads, installs and restarts.
 
-Full design notes and decisions live in `proposals/package-update.md` (Chinese).
-
 ## Artifacts
 
 | Platform | Installer (Release download) | Update carrier (self-replace) |

@@ -95,7 +95,7 @@ A window appears: a title, a button, and a "Clicked 0 times" line. Click the but
 
 ## 4. Single-file components (.mng)
 
-Write the UI as a declarative template and the state/logic in MoonBit — both in one `.mng` file; the `mng` tool pre-compiles it to `.mbt` and the normal `moon build` takes over. `moon check` remains the only type gate. Full semantics live in `proposals/native-template.md`; a runnable minimal example is `examples/hello` (the page body is the single-file `hello.mng`).
+Write the UI as a declarative template and the state/logic in MoonBit — both in one `.mng` file; the `mng` tool pre-compiles it to `.mbt` and the normal `moon build` takes over. `moon check` remains the only type gate. A runnable minimal example is `examples/hello` (the page body is the single-file `hello.mng`).
 
 ### Install
 

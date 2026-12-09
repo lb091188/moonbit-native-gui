@@ -1,5 +1,6 @@
 ----
 import {
+  "moonbitlang/core/buffer",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/async",
@@ -7,6 +8,7 @@ import {
   "moonbitlang/async/shell" @shell,
   "moonbitlang/async/stdio" @stdio,
   "q2316367743/moonhttp/client" @mhttp,
+  "q2316367743/moonhttp/config" @mhttp_config,
 }
 ----
 
@@ -15,9 +17,11 @@ import {
 //
 // 给 ffmpeg FFI 桩下发编译/链接参数，按平台分三路：
 //
-// - Linux：pkg-config 探测 libavformat/libavcodec/libswscale/libswresample/
-//   libavutil（系统 dev 包），输出 link_flags。缺 dev 包时给安装提示并失败
-//   （abort，媒体线要求真给得出 ffmpeg）。
+// - Linux：两级——系统 pkg-config 优先（发行版 ffmpeg dev 包是正路，装了就
+//   用）；探不到走 vendor 归档兜底（scripts/make_linux_ffmpeg_vendor.sh 产物，
+//   无编码器口径、dav1d 静态链；sha256 校验 + 双镜像，解包 vendor/linux，
+//   .so 内部互引用 $ORIGIN，link_flags 再下发 -Wl,-rpath 指向解包 lib）。
+//   两路都断才 abort（行级安装提示）。归档 sha256 回填 linux_vendor_tarballs。
 // - Windows：dev 内容 vendor 进仓库（vendor/include 头 + vendor/*.lib 导入库，
 //   取自 BtbN win64-lgpl-shared 构建，LGPLv3，见 vendor/FFMPEG-LICENSE.txt）。
 //   输出 vars.FFMPEG_INC（供 moon.pkg 的 stub-cc-flags 引用 -I${build.FFMPEG_INC}）
@@ -65,13 +69,14 @@ let win_dll_url : String =
   "ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip"
 
 ///|
-/// 本仓 vendor-v1 Release 的 Windows 归档（win-ffmpeg-vendor workflow 产物）。
+/// 本仓 vendor-v1 Release 的 Windows 归档（win-ffmpeg-vendor workflow 产物，
+/// 2026-12-09 起为 runner 内 msvc 自编的无编码器口径）。
 /// sha256 回填后这一路优先于上游 BtbN；sha 空串表示尚未上传，直接走上游。
-let win_vendor_archive_name : String = "ffmpeg-windows-x64-9.0-lgpl-shared.zip"
+let win_vendor_archive_name : String = "ffmpeg-windows-x64-9.0.2-lgpl-shared.zip"
 
 ///|
 let win_vendor_archive_sha : String =
-  "8e14b2ae384982830d60a98cfc5c66d6bfcaf59d17f42170ca914edc1be38516"
+  "3cfe742f8c30e100789c4b4188bdade9a63bc1cf6eb12cd3acda4c858c22767d"
 
 ///|
 /// 单个 dll 的体积下限：用来判掉残缺/半截文件，不是精确校验。
@@ -86,12 +91,30 @@ let vendor_bases : Array[String] = [
 ]
 
 ///|
-/// mac 归档 10MB 量级；Windows 归档是 dll（64MB 量级）：按 800KB/s 的慢网也要
-/// 90 秒以上，总预算按体积给足，否则「数据还在流、预算先到」会把这一路判死。
+/// mac 归档 8MB 量级；Windows 归档同量级（无编码器口径自编，5 支 dll）：
+/// 按 800KB/s 的慢网也要 90 秒以上，总预算按体积给足，否则「数据还在流、
+/// 预算先到」会把这一路判死。
 let mac_vendor_budget_ms : Int32 = 240_000
 
 ///|
-let win_vendor_budget_ms : Int32 = 480_000
+let win_vendor_budget_ms : Int32 = 240_000
+
+///|
+/// Linux 归档 10MB 量级，预算与 mac 同档。
+let linux_vendor_budget_ms : Int32 = 240_000
+
+///|
+/// Linux 归档名与 sha256（linux-ffmpeg-vendor workflow 产物，脚本
+/// scripts/make_linux_ffmpeg_vendor.sh 制作）。arm64 条目缺席时该架构只走
+/// 系统库。vendor 是给系统依赖不完善的地方兜底的——系统 pkg-config 探到
+/// dev 包永远优先。
+let linux_vendor_tarballs : Array[(String, String, String)] = [
+  (
+    "x86_64",
+    "ffmpeg-linux-x86_64-9.0.2-lgpl-shared.tar.gz",
+    "58d43c910c6b76560c0ca65f02dde49ea2b3396bfa1b98671470635c665ee28b",
+  ),
+]
 
 ///|
 /// -lavformat 等短名（macOS 链接器自己补 lib 前缀/后缀）
@@ -106,7 +129,7 @@ let mac_vendor_tarballs : Array[(String, String, String)] = [
   (
     "arm64",
     "ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz",
-    "9fdff76c33ebc3a60757c725d2d4affd280bfbc46f5b8d3d86f3dd6728a14572",
+    "738e91b318e78a2c20d7a5298d2d2b892bc83bfb8fdb71a3a7ffe154b4ef6b60",
   ),
 ]
 
@@ -286,20 +309,126 @@ async fn fetch_one(url : String, budget_ms~ : Int32) -> Bytes? {
 }
 
 ///|
+/// 慢镜像判定：8 秒观察期（TCP 爬坡与 TLS 握手不计入）后，平均速度低于
+/// 128KB/s 即判这条链路不可用，立即弃掉换下一个镜像——总预算只做全败
+/// 兜底，慢速滴流不再吃满预算。
+let probe_grace_ms : Int64 = 8_000
+
+///|
+let slow_bytes_per_s : Int64 = 128 * 1024
+
+///|
+/// 进度行节奏：每 4MB 或每 5 秒打一行（先到先打），滴流链路也能看到速度。
+let progress_step_bytes : Int64 = 4 * 1024 * 1024
+
+///|
+let progress_interval_ms : Int64 = 5_000
+
+///|
 /// GET 全量。走 moonhttp：release 下载链接都是 302 → CDN，它内置自动重定向。
+/// 流式读：周期打进度与速度行；观察期后平均速度低于阈值判这条链路不可用，
+/// 返回 None 让调用方换下一个镜像。
 async fn fetch_url(url : String) -> Bytes? {
-  let client = @mhttp.default_client()
-  let resp = client.get(url) catch {
+  let stream = @mhttp.default_client().stream(@mhttp_config.Config::new(url)) catch {
     e => {
       err("[ffmpeg prebuild]\nfetch failed\n  - url: " + url + "\n  - error: " + e.to_string())
       return None
     }
   }
-  if !resp.is_success() {
-    err("[ffmpeg prebuild]\nfetch got http " + resp.status.to_string() + "\n  - url: " + url)
+  if !stream.is_success() {
+    err("[ffmpeg prebuild]\nfetch got http " + stream.status.to_string() + "\n  - url: " + url)
+    stream.close()
     return None
   }
-  Some(resp.bytes())
+  let total : Int64 = match stream.headers.get("content-length") {
+    Some(v) =>
+      match parse_uint(v) {
+        Some(n) => n
+        None => 0L
+      }
+    None => 0L
+  }
+  let buf = Buffer()
+  let start = @async.now()
+  let mut got : Int64 = 0L
+  let mut next_bytes = got + progress_step_bytes
+  let mut next_time = start + progress_interval_ms
+  let mut stalled = false
+  for ;; {
+    let chunk = stream.read_some(max_len=256 * 1024) catch {
+      e => {
+        err("[ffmpeg prebuild]\nfetch interrupted\n  - url: " + url + "\n  - error: " + e.to_string())
+        stream.close()
+        return None
+      }
+    }
+    match chunk {
+      None => break
+      Some(data) => {
+        got += data.length().to_int64()
+        buf.write_bytesview(data.exact_view())
+        let now = @async.now()
+        let speed = speed_of(got, now - start)
+        if got >= next_bytes || now >= next_time {
+          next_bytes = got + progress_step_bytes
+          next_time = now + progress_interval_ms
+          err(
+            "[ffmpeg prebuild]\ndownloading\n  - url: " +
+            url +
+            "\n  - got: " +
+            mb_of(got) +
+            (if total > 0L { " / " + mb_of(total) } else { "" }) +
+            "\n  - speed: " +
+            kb_of(speed),
+          )
+        }
+        if now - start > probe_grace_ms && speed < slow_bytes_per_s {
+          stalled = true
+        }
+      }
+    }
+    if stalled {
+      break
+    }
+  }
+  if stalled {
+    stream.close()
+    err("[ffmpeg prebuild]\nmirror too slow, try next\n  - url: " + url + "\n  - avg: " + kb_of(speed_of(got, @async.now() - start)) + " (threshold " + kb_of(slow_bytes_per_s) + ")")
+    return None
+  }
+  Some(buf.to_bytes())
+}
+
+///|
+fn speed_of(got : Int64, elapsed_ms : Int64) -> Int64 {
+  if elapsed_ms <= 0L {
+    return got
+  }
+  got * 1000L / elapsed_ms
+}
+
+///|
+fn mb_of(v : Int64) -> String {
+  ((v + 1_048_575L) / 1_048_576L).to_string() + " MB"
+}
+
+///|
+fn kb_of(bytes_per_s : Int64) -> String {
+  (bytes_per_s / 1024L).to_string() + " KB/s"
+}
+
+///|
+/// 纯数字串转非负 Int64（content-length 用）；空串或含非数字给 None。
+fn parse_uint(s : String) -> Int64? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut v : Int64 = 0L
+  for ch in s {
+    guard ch >= '0' && ch <= '9' else { return None }
+    v = v * 10L + ch.to_int().to_int64()
+  }
+  Some(v)
 }
 
 ///|
@@ -334,8 +463,9 @@ fn rstrip_slash(s : String) -> String {
 
 ///|
 /// 镜像序取一份 vendor 文件并校验 sha256：NATIVE_GUI_VENDOR_BASE 指定自定义
-/// 源时按序串行只走自定义源，否则按内置双镜像序（py 版的并行竞速形态不再
-/// 保留，与 gui-media / gui-webview 同走「串行按序 + 总预算」口径）。
+/// 源时按序串行只走自定义源，否则按内置双镜像序；单个镜像内测速——观察期
+/// 后平均速度低于阈值即弃掉换下一个，总预算只做全败兜底（gui-media /
+/// gui-webview / gui-gpu 同口径）。
 async fn fetch_vendor_file(
   name : String,
   sha : String,
@@ -624,9 +754,10 @@ async fn ensure_win_runtime_dlls(module_root~ : String) -> Bool {
             "\n  - note: copy them next to the exe before running (mng ffmpeg-dll can do it)")
           return true
         }
-        err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN")
+        err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN\n  - note: upstream BtbN build includes encoders, differing from the decoder-only vendor baseline" +
+          "\n  - note: refresh the vendor archive and win_vendor_archive_sha to restore the baseline")
       }
-      None => err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN")
+      None => err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN\n  - note: upstream BtbN build includes encoders, differing from the decoder-only vendor baseline")
     }
   }
   let ok = fetch_upstream_dlls(module_root~)
@@ -892,30 +1023,177 @@ async fn win_route(module_root~ : String) -> String {
 }
 
 ///|
-/// Linux 分支：pkg-config 探系统 dev 包；缺包 abort（行级安装提示）。
-async fn linux_route() -> String {
+/// Linux 分支两级探测：① 系统 pkg-config（发行版库是正路，装了 dev 包就用）；
+/// ② vendor 归档兜底——给系统依赖不完善的地方（裸容器、没拆 dev 包的机器）
+/// 按 sha256 下载解开 vendor/linux，-Wl,-rpath 指向解包 lib 目录。两路都断
+/// 才 abort（行级安装提示）。老 glibc 发行版可能加载不动新构建的 vendor so，
+/// 兜底失败时按安装提示补系统 dev 包即可。
+async fn linux_route(module_root~ : String) -> String {
   let flags : Array[String] = []
+  let mut sys_ok = true
   for lib in libs {
     let probe = pkg_config(["--libs", lib], pkg_config_path="")
     if probe.is_empty() {
-      let devs : Array[String] = []
-      for l in libs {
-        devs.push(l + "-dev")
-      }
-      err("[ffmpeg prebuild]\ndev package missing\n  - pkg-config: " + lib +
-        "\n  - ubuntu: sudo apt install -y " + join_flags(devs))
-      abort("[ffmpeg prebuild] linux ffmpeg dev packages missing, cannot emit link flags")
+      sys_ok = false
+      break
     }
     for f in probe {
       flags.push(f)
     }
   }
-  // gcc/clang 默认按 UTF-8 读源，显式声明与 Windows 的 /utf-8 同义
-  emit_json(
-    inc="/usr/include",
-    stub_cc="-finput-charset=UTF-8",
-    link_flags=join_flags(flags),
-  )
+  if sys_ok {
+    err("[ffmpeg prebuild]\nlinux via system pkg-config")
+    return emit_json(
+      inc="/usr/include",
+      stub_cc="-finput-charset=UTF-8",
+      link_flags=join_flags(flags),
+    )
+  }
+  // vendor 兜底路
+  let arch = machine_arch()
+  let mut name = ""
+  let mut sha = ""
+  for t in linux_vendor_tarballs {
+    if t.0 == arch {
+      name = t.1
+      sha = t.2
+    }
+  }
+  if name.length() == 0 {
+    let devs : Array[String] = []
+    for l in libs {
+      devs.push(l + "-dev")
+    }
+    err("[ffmpeg prebuild]\nno linux vendor archive for this arch\n  - arch: " + arch)
+    abort(
+      "[ffmpeg prebuild] linux: system ffmpeg dev packages missing and no vendor archive" +
+        " (ubuntu: sudo apt install -y " + join_flags(devs) + ")",
+    )
+  }
+  if !ensure_linux_vendor(module_root~, name, sha~) {
+    let devs : Array[String] = []
+    for l in libs {
+      devs.push(l + "-dev")
+    }
+    abort(
+      "[ffmpeg prebuild] linux: vendor archive unavailable and system dev packages missing" +
+        " (ubuntu: sudo apt install -y " + join_flags(devs) +
+        "; offline: set NATIVE_GUI_VENDOR_BASE to a custom mirror)",
+    )
+  }
+  let vdir = vendor_dir(module_root~) + "/linux"
+  let libdir = vdir + "/lib"
+  let inc = linux_vendor_ready(module_root~, libdir~)
+  if inc.length() == 0 {
+    abort("[ffmpeg prebuild] linux: vendor archive unpacked but layout unexpected")
+  }
+  let stems : Array[String] = []
+  for s in mac_dylibs {
+    stems.push("-l" + s)
+  }
+  let link_flags = quote("-L" + libdir) +
+  " " +
+  join_flags(stems) +
+  " " +
+  quote("-Wl,-rpath," + libdir)
+  err("[ffmpeg prebuild]\nlinux via vendor archive\n  - include: " + inc + "\n  - lib: " + libdir)
+  emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~)
+}
+
+///|
+/// vendor/linux 的可用判据：头树齐 + 五个库都解得开 -l 短名（.so 主版本
+/// symlink 形态随版本漂，按前缀扫目录）。就位返回 include 目录，否则空串。
+async fn linux_vendor_ready(module_root~ : String, libdir~ : String) -> String {
+  let inc = vendor_dir(module_root~) + "/linux/include"
+  if !@fs.exists(inc + "/libavformat/avformat.h") {
+    return ""
+  }
+  let names = @fs.readdir(libdir) catch {
+    _ => []
+  }
+  for stem in mac_dylibs {
+    let mut found = false
+    for n in names {
+      if n.has_prefix("lib" + stem + ".so") {
+        found = true
+        break
+      }
+    }
+    if !found {
+      return ""
+    }
+  }
+  inc
+}
+
+///|
+/// vendor/linux 缺失时从 Release 下载归档并解开；就位返回 true。
+/// 解完对 lib/*.so* 补 0755（动态装载映射执行段要求 x 位，tar 解包在某些
+/// umask/归档头缺失下会掉）。
+async fn ensure_linux_vendor(
+  module_root~ : String,
+  name : String,
+  sha~ : String,
+) -> Bool {
+  let vdir = vendor_dir(module_root~) + "/linux"
+  let libdir = vdir + "/lib"
+  if linux_vendor_ready(module_root~, libdir~).length() > 0 {
+    return true
+  }
+  let data = match fetch_vendor_file(name, sha, budget_ms=linux_vendor_budget_ms) {
+    Some(d) => d
+    None => {
+      err("[ffmpeg prebuild]\nvendor fetch failed on all mirrors\n  - name: " + name +
+        "\n  - manual: extract to vendor/linux/ (include/ + lib/)" +
+        "\n  - custom source: set NATIVE_GUI_VENDOR_BASE")
+      return false
+    }
+  }
+  let base = dir_of(vdir)
+  @fs.mkdir(base, recursive=true, allow_exist=true)
+  let tmp = base + "/.extract-tmp"
+  @fs.rmdir(tmp, recursive=true) catch { _ => () }
+  @fs.mkdir(tmp, recursive=true, allow_exist=true)
+  let tgz = tmp + "/" + name
+  @fs.write_file(tgz, data)
+  if !untar_into(archive=tgz, dir=tmp, gz=true) {
+    @fs.rmdir(tmp, recursive=true) catch { _ => () }
+    return false
+  }
+  // 归档顶层统一是 ffmpeg-linux-*/，找到它再整棵搬进 vendor/linux
+  let entries = @fs.readdir(tmp) catch {
+    _ => []
+  }
+  let mut src_root = ""
+  for e in entries {
+    if e != "." && !e.has_prefix(".") && tmp + "/" + e != tgz {
+      src_root = tmp + "/" + e
+    }
+  }
+  if src_root.length() == 0 || !@fs.exists(src_root + "/include") {
+    err("[ffmpeg prebuild]\nunexpected archive layout, abort install")
+    @fs.rmdir(tmp, recursive=true) catch { _ => () }
+    return false
+  }
+  @fs.rmdir(vdir, recursive=true) catch { _ => () }
+  @fs.rename(src_root, vdir, replace=true) catch {
+    e => {
+      err("[ffmpeg prebuild]\nmove into vendor/linux failed\n  - error: " + e.to_string())
+      @fs.rmdir(tmp, recursive=true) catch { _ => () }
+      return false
+    }
+  }
+  @fs.rmdir(tmp, recursive=true) catch { _ => () }
+  let names = @fs.readdir(libdir) catch {
+    _ => []
+  }
+  for so in names {
+    if so.contains(".so") {
+      @fs.chmod(libdir + "/" + so, 0o755)
+    }
+  }
+  err("[ffmpeg prebuild]\nvendor archive in place\n  - sha256: ok")
+  linux_vendor_ready(module_root~, libdir~).length() > 0
 }
 
 ///|
@@ -944,7 +1222,7 @@ async fn link_configs() -> String {
       }
     }
   } else if host == "linux" {
-    linux_route()
+    linux_route(module_root~)
   } else {
     // 未知宿主：降级为空 link_configs
     err("[ffmpeg prebuild]\nunknown host, degrade to empty link_configs\n  - host: " + host)

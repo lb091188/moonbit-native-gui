@@ -102,6 +102,7 @@
 - **`payload()` 惰性求值**：只有**过了阈值**——默认 4px——才调 `payload()` 取数据开拖；没过阈值按普通点击放行——内容里的选择/点击不受影响。`payload()` 返回 `None` 时这一拖不成立，也退回普通按下。
 - **给值类型 `derive(Eq)` 会触发 `implicit_impl_as_method` 告警，本批的编译期坑**：正确形态是手写 `pub impl Eq for DataKind with fn equal(self, other) -> Bool` + `pub extend DataKind with Eq::{not_equal, equal}`。注意实现函数名是 **`fn equal`**——首次写成 `op_equal`，编译器报 `no method op_equal in trait Eq`。`DragData` 因含 `Bytes`/`Array` 没有走 `Eq`，也没实现 `Debug`，测试观测一律走字符串/编号。
 - 另一个实现坑，记档：`Bytes` 没有 `op_set`，`raw[4:...]` 给的是 `BytesView` 不能直接切——拼字节用 `FixedArray::make` + `Bytes::from_array`；`split("\n")` 得 `Iter[StringView]`，要 `.map(fn(s){ s.to_owned() })` 才是 `Array[String]`。
+- **`Bytes::from_array` 是拷贝语义，FFI 写缓冲的经典暗坑（2026-12-09，ffmpeg-mbt RawVideoDecoder 批实证）**：`FixedArray::make` → `Bytes::from_array` 的产物是**新拷贝**，把内联的 `Bytes::from_array(buf)` 递给 C 写、再回头读原 `buf`（FixedArray），读到的是从未被写过的内存——ffmpeg 的 `vf_raw_err` 探针实锤（C 侧返回长度 57、逐字节全 0）。正确形态是产物绑定局部变量、FFI 写它、再对**同一个产物**切片读（`subtitle_cues` 的 `vf_sub_next` 就是这么写的所以一直绿）。`Demuxer::hw_reason` 原实现是同款内联暗坑，本机硬解成功（st=1）从未触发 reason 分支所以一直没显形，随本批一并修复。写缓冲类 FFI 的验收必须做**内容级**断言，只断言 `Bytes.length()` 是元数据恒真、抓不到这类错位。
 - **回证**：`core/drag_wbtest.mbt` **6 条**——编号往返、`DragData::kind`/`as_text`、编解码往返与坏输入、`drop_target_at` 最深命中、会话 `begin→move→drop`、无落点/拒绝/`cancel`、无根时落点恒无；`ui/drag_wbtest.mbt` **4 条**——按下→过阈值开拖→移到目标→松手投递、没过阈值当普通点击/投空白处不投递、`accept` 拒绝时回调不跑、`payload` 给 `None` 不产生会话——全走宿主的 `@core.route_pointer`，含按下捕获，**不需要真窗口**。`moon test ./gui/core` **115/115**、`moon test ./gui/ui` **122/122**。示例 `examples/native-app` 新增拖放区块——两个拖源「文本载荷 / 路径载荷」+ 两个落点「全收 / 只收路径」——与退出状态行 `NATIVE-APP-DRAG drags=… drops=… active=… last=…`；真机冒烟 `exit 0`、`NATIVE-APP-DRAG drags=0 drops=0 active=0 last=-`，未拖故计数为 0。`moon check ./gui/core ./gui/ui ./examples/native-app --deny-warn` 零警告，全仓红点 **287/68** 持平。
 - **本批未做且不假装完成**：跨应用系统级拖放——拖出窗口/接系统文件，随平台批；拖拽视觉反馈——跟随指针的 ghost 缩略图，现在只描落点高亮；macOS 后端；拖拽的真机观感，归 `测试文档/测试用例.md`。
 
@@ -1292,7 +1293,7 @@
 - **现象**:radio 外圈沿线有断口——逐格读数在顶点处出现 `...-####.###-...` 这种空洞、勾选的对勾像一排阶梯、**所有**圆角/弧形/切边处都有马赛克感。用户判断为「画布分辨率低了」。
 - **根因**——三条都在光栅器,与画布分辨率无关:
   - **画布分辨率不是原因**:进程只声明 per-monitor-v2 DPI 感知——`gui/win/stub.c`——但全仓**从不读取 DPI 数值**——没有 `wm_dpi`/`wm_scale` 出口,Linux 也不读 `Xft.dpi`/`GDK_SCALE`——帧画布按物理像素 1:1 开——`gui/core/app.mbt` 的 `paint_frame`——`StretchDIBits` 源/目标尺寸相同。本机 `AppliedDPI = 96`——100%——既没有 DWM 拉伸也没有缩放丢样。**待办**:高缩放屏——125%/150%——上这套口径会让整窗 UI 偏小,需要另批按缩放因子布局。
-  - **待办已收口——混合 DPI 动态缩放批，2026-11-21**:三处口径统一,定案见 proposals/mixed-dpi-scaling.md。MoonBit 层与 C 桩账本统一**逻辑单位**——窗口尺寸、事件坐标、样式与布局、IME/拖放/子件/读屏矩形出口全按逻辑语义——帧位图与上屏恒**物理像素**,两套口径由窗级因子连接:mac `backingScaleFactor`、win `GetDpiForWindow` 动态取、GTK `gtk_widget_get_scale_factor`,经 `Window::scale` 每帧现读、不缓存不广播——因子一变位图复用判据自动失配重建、Painter 全局 CTM 自动取新值,跨屏拖动无需新增事件。win 桩建窗外框按 96 档撑、`WM_CREATE` 里按真因子校准。高缩放档下样式按逻辑值 × 因子放大,界面不再偏小;文本离屏与字号乘设备倍率光栅真字形,拒绝插值放大。
+  - **待办已收口——混合 DPI 动态缩放批，2026-11-21**:三处口径统一。MoonBit 层与 C 桩账本统一**逻辑单位**——窗口尺寸、事件坐标、样式与布局、IME/拖放/子件/读屏矩形出口全按逻辑语义——帧位图与上屏恒**物理像素**,两套口径由窗级因子连接:mac `backingScaleFactor`、win `GetDpiForWindow` 动态取、GTK `gtk_widget_get_scale_factor`,经 `Window::scale` 每帧现读、不缓存不广播——因子一变位图复用判据自动失配重建、Painter 全局 CTM 自动取新值,跨屏拖动无需新增事件。win 桩建窗外框按 96 档撑、`WM_CREATE` 里按真因子校准。高缩放档下样式按逻辑值 × 因子放大,界面不再偏小;文本离屏与字号乘设备倍率光栅真字形,拒绝插值放大。
   - **`stroke_polys` 的 miter 交点符号反了**:两条偏移线求交解的是 `s·prev − t·cur = n − pn`,叉乘 `cur` 应得 `s = cross(r, cur) / det`,代码写成 `cross(cur, r) / det`——**反号**——→ 外角 mitter 点跑到内角、内角点跑到外角,轮廓在每个接头自交,折线/弧/切边的转角处各咬掉一块。`git log` 里那条「勾的右上臂顶到框角」也是它的表现。
   - **闭合折线描边缝成单条轮廓**:侧 A 正向 + 侧 B 反向缝成一条闭合轮廓,缝合处两圈环绕相消,环沿线留下空洞;整圆 `arc(0..2π)` 虽未 `close_path`,首末点重合却被当开放折线处理,又加了两个 butt 端帽。
   - **`Raster::fill_round_rect` 把矩形取整到整数格**:直边一格 AA 都没有——分数原点的面板四条边整段错位半格——只有角部按到弧心距离算覆盖——圆角看着像像素画的主因;同一条快路径还让同心的标记——环/心/滑珠——各自被取整到不同格,视觉上偏心。
@@ -1703,6 +1704,14 @@
 - **为什么长期没暴露**：GitHub 通的时候一切正常，404 的镜像只是被静默跳过；而文档里「两处刻意各留一份」这句写得越肯定，越没人会去数第三份。
 - **做法**：改 vendor 的镜像或超时口径时，先用 `grep -rn "releases/download/vendor-v1" --include=prebuild.py .` 点清份数，别信文档里的「两处/三处」。三处已统一为：Gitee 用户名 `noahliu0911`、单源 socket 20 秒 + 总预算 60 秒——ffmpeg 的大归档另按体积放宽到 360 秒。
 - **实测**：把 `modules/gui-media/media/miniaudio.h` 移走后用 `NATIVE_GUI_VENDOR_BASE=<gitee>` 跑 `ensure_miniaudio()`，命中 Gitee、sha256 通过、4 MB 落位。
+
+## prebuild 下载升级为流式测速快切：慢镜像 8 秒弃、快源接管——2026-12-09
+
+- **动机**：Windows 真机直连 GitHub release 资产实测只有 48KB/s，64MB 归档按旧口径「串行 + 满预算」要先吃满一个预算才换镜像，用户视角就是「构建卡死、没有任何输出」。
+- **做法**：四个 prebuild（ffmpeg-mbt / gui-media / gui-webview / gui-gpu）的 fetch 统一改 moonhttp 流式——`Client::stream` + `StreamResponse::read_some` 分块读，`Buffer.write_bytesview` 累积、`to_bytes` 收口；每 4MB 或每 5 秒向 stderr 打一行「got / speed」；8 秒观察期（TCP 爬坡与 TLS 握手不计入）后平均速度低于 128KB/s 即判这条链路不可用，返回 None 换下一个镜像——总预算只做全败兜底。速度换算全走 Int64，`got * 1000 / elapsed` 用 Int32 会溢出。
+- **实测**：本地限速源（53KB/s）+ GitHub 真实慢源（48KB/s）双双被 8 秒切掉，gitee 接管，全链约 20 秒——旧口径同样场景 122 秒起步；落盘 sha256 与原件逐字节一致，缓存命中路径回归正常。
+- **API 坑**：`Bytes.view()` 已弃用换 `exact_view()`；`@buffer.new()` 已弃用换 prelude `Buffer()`；Content-Length 从 `StreamResponse.headers.get` 取，格式容错自写 `parse_uint`；`moon check` 对 `.mbtx` 变更报 no work to do，验证要直接 `moon run` 跑 prebuild。
+- **口径差异挂账**：`NATIVE_GUI_VENDOR_BASE` 两版语义不同——gui-media 是「自定义源追加在内置双镜像前」，ffmpeg-mbt 是「只走自定义源」；历史行为，本次未动，统一时别只改一处。
 
 ## 授权文件只有一份，且必须是 `docs/` 下的页面——2026-10-22
 
@@ -2334,3 +2343,10 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **时序**：模板树改为挂载时构建，`mount_window` 先挂树再启动唤醒泵，补丁不会早于挂载到达。
 - **归口**：与 `bind_node` 同一套机制，`index_of` / `remove_child` / `move_child` 直接复用。
 - **测试**：白盒用例的页名必须一例一名。登记表按页存数组后，同名页的旧挂载点会跨用例累积，多实例替换会把前一个用例的树一起换掉。
+
+## 中央动画登记表的活性判定教训：「本帧没画到」≠「离屏」——2026-12-08 真机抓出、12-09 收口
+
+- **坑**：登记表以「控件本帧被画到（paint_epoch 等于当前轮次）」当活性判据，文件注释的假设是「没画到 = 被祖先隐藏或视口外」。真机两处打脸：①GIF 页鼠标悬停侧栏，悬停高亮触发**脏区局部重绘**，裁剪区只有侧栏，视口剔除段把不在脏区的 GIF 直接跳过遍历（不写 epoch），心跳拍把它当离屏摘表——摘后不再置脏 → 永不重画 → 永不喂表，死锁停止，切页才复活；②图表页**滚动**走「已有内容搬像素、只画新露条带」，涟漪属已显示内容滚动中不重画，同路误摘，鼠标路过触发覆盖它的重绘才「若干秒后」恢复。
+- **根因一层**：「没轮到它画」≠「不在屏上」——「本帧被画到」这个代理判据只在整窗重绘下与可见性等价；局部重绘与条带重绘是它的反例。凡是「用绘制遍历的副产品当可见性判据」的设计都要过这两类反例。
+- **修法**：`is_painted` 不过时做几何复核——`Widget::still_on_screen(root)` 从最近上屏窗的根向下反查（控件无父引用，反着走），路径全可见且每块与全窗视口相交（`transform_expanded_rect` 判交，与绘制剔除同口径，旋转缩放不误判）才续表；真离屏 / 被藏 / 离树照摘，`anim_clock_beat` 摘表与 `reschedule` 顺手清账两处同口径。复核只在 `is_painted` 为假时发生，常态零开销，「表空即停」的空闲零唤醒收益原样保留。
+- **验证纪律**：回归要先断言 bug 真复现（悬停案先断 `is_painted == false`）再断言修复——否则测试可能根本没踩进错误路径。四段回归见 `gui/ui/anim_clock_wbtest.mbt`；mac 真机三判据（悬停 GIF 不停、滚动涟漪不停、切离动画页 CPU 仍回空闲档——复核不得把真离屏误判成续表）2026-12-09 收口。

@@ -1,55 +1,153 @@
 # Windows 运行期 ffmpeg dll 归档制作(手动触发,不在常规 CI 路径上)
 #
-# 产物: ffmpeg-windows-x64-<版本>-lgpl-shared.zip —— 只含运行期 dll 与 LGPL 文本,
-# 不含 exe/头/导入库(导入库已在仓库 vendor/ 里,头也入库)。打好后直接
-# gh release upload 到 vendor-v1,与 mac 归档、miniaudio.h、WebView2 同处一档。
+# 自编无编码器口径(2026-12-09 起):此前是下载 BtbN lgpl-shared 归档重打包
+# (全功能含编码器),与本库「解码器全量、编码器已移除」口径不符;改为
+# actions runner 上 msvc 工具链自编——configure --toolchain=msvc + 统一裁剪
+# 参数,与 mac/linux vendor 脚本同源。av1 软解自编 dav1d 静态链。
 #
-# 回填: 日志与 step summary 里的 sha256 写进 modules/ffmpeg-mbt/scripts/prebuild.mbtx 的
-# WIN_VENDOR_ARCHIVE,之后免装 ffmpeg 的 Windows 机器构建时按它下载校验。
+# 产物两份:
+#   ffmpeg-windows-x64-<版本>-lgpl-shared.zip —— bin/ 5 支 dll + LICENSE.txt
+#     (运行期归档,上传 vendor-v1 --clobber;prebuild 的 win_vendor_archive_sha
+#     需随新归档回填,覆盖旧 Release 的过渡窗口构建会退 BtbN 上游,stderr 有
+#     口径提示)
+#   dev 内容(include/ + 5 支 .lib)—— artifact 供维护者替换入库的 vendor/
+#     include 与 vendor/*.lib(旧 BtbN dev 内容与新 dll ABI 兼容,替换属清洁
+#     度改进,不阻塞)
+#
+# 回填: 日志与 step summary 里的 sha256 写进 modules/ffmpeg-mbt/scripts/prebuild.mbtx
+# 的 win_vendor_archive_sha,之后免装 ffmpeg 的 Windows 机器构建时按它下载校验。
+#
+# 首次调通预期:mvc 工具链 + msys2 + dav1d(meson)的编排首轮可能要修——
+# ffmpeg 官方文档的 msvc 构建路线是本 workflow 的骨架。
 name: win-ffmpeg-vendor
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: ffmpeg 版本(BtbN 的 n9.0 分支)
-        default: "9.0"
+        description: ffmpeg 版本
+        default: "9.0.2"
 
 jobs:
   build:
     runs-on: windows-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v7
 
-      - name: 取 BtbN lgpl-shared 归档
+      # vcvars 进 PATH:configure --toolchain=msvc 探测 cl/link/lib
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      # meson/ninja(python 生态)与 nasm 进外层 PATH,msys2 shell 继承
+      - name: 安装 meson/ninja/nasm
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade meson ninja
+          choco install nasm -y --no-progress
+          echo "$env:PROGRAMFILES\NASM" >> $env:GITHUB_PATH
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          install: make pkgconf diffutils
+
+      - name: 自编 dav1d（静态库，av1 软解）
+        shell: pwsh
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
+          # CC=cl：绕开 runner PATH 上 Strawberry Perl 自带的 ccache 包装（首跑实测它会顶替 cl 被 meson 选中）
+          CC: cl
+          # cl.exe 自动把 CL 变量内容前置进命令行（探测与 ninja 编译全局生效）。
+          # 不用 meson 的 -Dc_args：实测它不按逗号拆分，多 flag 会粘成一个参数，cl 只认出 /std:c11。
+          #   /experimental:c11atomics —— VS 的 C11 atomics（stdatomic.h）挂在此开关后，缺它探针报
+          #   "C atomic support is not enabled"（第四跑 meson-log 实证）；
+          #   /Zc:preprocessor —— 兜底，一致预处理器支持 __has_include_next，万一仍走 compat shim 也能编。
+          CL: /std:c11 /experimental:c11atomics /Zc:preprocessor
+        run: |
+          $v = "1.5.4"
+          Invoke-WebRequest -Uri "https://code.videolan.org/videolan/dav1d/-/archive/$v/dav1d-$v.tar.gz" -OutFile dav1d.tar.gz
+          tar -xzf dav1d.tar.gz
+          # -Dc_std=c11：dav1d 默认 c99，cl 在 C99 模式下没有 stdatomic.h，会走 compat/msvc shim 并在 __has_include_next 处报 C7780；c11 下用真头
+          # -Db_vscrt=mt：meson 默认给 MSVC 上 /MD（动态 CRT），ffmpeg 的 msvc 工具链不设 CRT flag、cl 默认 /MT（静态）——
+          #   两边形态不一致时 dav1d.lib 链接报 __imp__aligned_malloc 等未解析（第八跑实证）；统一静态 CRT 后 dll 自包含
+          meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP/dav1d-prefix" `
+            --default-library=static --buildtype=release -Dc_std=c11 -Db_vscrt=mt `
+            -Denable_asm=false -Denable_tests=false -Denable_tools=false `
+            -Denable_examples=false -Denable_docs=false
+          ninja -C "dav1d-$v/build" install
+          # meson 的 MSVC 后端静态库输出名是 libdav1d.a（GNU 命名惯例，内容是 lib.exe 打的标准归档），
+          # ffmpeg 的 msvc 链接路按 -ldav1d 找 dav1d.lib——补一份 MSVC 命名副本（第六跑 LNK1181 实证）
+          Get-ChildItem "$env:RUNNERTEMP\dav1d-prefix\lib" | Format-Table Name, Length
+          Copy-Item "$env:RUNNERTEMP\dav1d-prefix\lib\libdav1d.a" "$env:RUNNERTEMP\dav1d-prefix\lib\dav1d.lib"
+          # 诊断：探测读数有疑时这里直接给出探针原始命令与编译器输出（meson-log.txt）
+          $log = "dav1d-$v/build/meson-logs/meson-log.txt"
+          if (Test-Path $log) {
+            Select-String -Path $log -Pattern "stdatomic" -Context 2,10 | ForEach-Object {
+              $_.Context.PreContext + $_.Line + $_.Context.PostContext
+            } | Write-Host
+          }
+
+      - name: 下载 ffmpeg 源码并 configure（msvc，无编码器）
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
+        run: |
+          v="${{ inputs.version }}"
+          curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$v.tar.xz" -o src.tar.xz \
+            || curl -fsSL "https://github.com/ffmpeg/ffmpeg/releases/download/n$v/ffmpeg-$v.tar.xz" -o src.tar.xz
+          tar -xJf src.tar.xz
+          cd "ffmpeg-$v"
+          # msys2 风格路径：pkgconf 按冒号切搜索路径，"D:\..." 的盘符冒号会被切碎
+          tmp=$(cygpath -u "$RUNNERTEMP")
+          # msys2 的 /usr/bin/link(coreutils 硬链接工具) 排在 PATH 前列，会顶掉 MSVC 链接器 link.exe，
+          # 编译器自检直接挂（cl.exe is unable to create an executable）——把 MSVC bin 前置
+          export PATH="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/HostX64/x64:$PATH"
+          # choco 的 nasm 装在 C:\Program Files\NASM，走 GITHUB_PATH 进的 Windows PATH 在 msys2 shell 重组时会丢——显式前置
+          export PATH="$(cygpath -u "${ProgramFiles:-C:\\Program Files}")/NASM:$PATH"
+          export PKG_CONFIG_PATH="$tmp/dav1d-prefix/lib/pkgconfig"
+          # 不开 --enable-zlib：--disable-autodetect 下 runner 无 zlib 头，configure 必挂；zlib 只影响容器内压缩流等边角
+          ./configure --toolchain=msvc --prefix="$tmp/prefix" \
+            --enable-shared --disable-static \
+            --enable-version3 --disable-nonfree \
+            --disable-programs --disable-doc --disable-debug \
+            --disable-autodetect \
+            --disable-encoders --disable-muxers \
+            --disable-avdevice --disable-avfilter \
+            --enable-libdav1d \
+          || { echo "=== configure 失败，config.log 尾部如下 ==="; tail -80 ffbuild/config.log; exit 1; }
+          # 注:--disable-postproc 在 ffmpeg 8.1+ 已失效(libpostproc 上游移除)
+          make -j"$NUMBER_OF_PROCESSORS"
+          make install
+          # ffmpeg 的 msvc shared 构建不把导入库装进 prefix/lib（第九跑实证：产出在编译树
+          # 子目录 libavutil/avutil.lib 等，install 规则只装 dll/头/pc）——手动补齐，
+          # 打包 step 从 prefix\lib 取 .lib 出 dev artifact
+          cp -f libavutil/avutil.lib libavformat/avformat.lib libavcodec/avcodec.lib \
+            libswresample/swresample.lib libswscale/swscale.lib "$tmp/prefix/lib/"
+
+      - name: 上传 config.log（configure 失败时诊断用）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-config-log
+          path: ffmpeg-*/ffbuild/config.log
+          if-no-files-found: ignore
+
+      - name: 打包运行期归档并算 sha256
         shell: pwsh
         run: |
           $v = "${{ inputs.version }}"
-          $zip = "$env:RUNNER_TEMP\btb.zip"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n$v-latest-win64-lgpl-shared-$v.zip" -OutFile $zip
-          Expand-Archive $zip "$env:RUNNER_TEMP\btb"
-          # 归档内有 static/shared 多个 bin,按「含 avcodec-*.dll」挑 shared 那个
-          $bin = Get-ChildItem "$env:RUNNER_TEMP\btb" -Recurse -Directory -Filter bin |
-            Where-Object { (Get-ChildItem $_.FullName -Filter "avcodec-*.dll").Count -gt 0 } |
-            Select-Object -First 1
-          if ($null -eq $bin) { throw "ffmpeg bin 目录未找到" }
           $root = "$env:RUNNER_TEMP\out\ffmpeg-windows-x64-$v-lgpl-shared"
           New-Item -ItemType Directory -Force "$root\bin" | Out-Null
-          Copy-Item "$($bin.FullName)\av*.dll" "$root\bin"
-          Copy-Item "$($bin.FullName)\sw*.dll" "$root\bin"
+          Copy-Item "$env:RUNNER_TEMP\prefix\bin\*.dll" "$root\bin"
           Copy-Item "modules/ffmpeg-mbt/vendor/FFMPEG-LICENSE.txt" "$root\LICENSE.txt"
           Get-ChildItem "$root\bin" | Select-Object Name, Length | Format-Table
-
-      - name: 打包并算 sha256
-        shell: pwsh
-        run: |
-          $v = "${{ inputs.version }}"
-          $root = "$env:RUNNER_TEMP\out\ffmpeg-windows-x64-$v-lgpl-shared"
+          $zipName = "ffmpeg-windows-x64-$v-lgpl-shared.zip"
           $dist = "$env:RUNNER_TEMP\dist"
           New-Item -ItemType Directory -Force $dist | Out-Null
-          $zipName = "ffmpeg-windows-x64-$v-lgpl-shared.zip"
           Compress-Archive -Path $root -DestinationPath "$dist\$zipName" -CompressionLevel Optimal
           $hash = (Get-FileHash "$dist\$zipName" -Algorithm SHA256).Hash.ToLower()
           # 行尾写 LF：CRLF 会让 macOS/Linux 的 `shasum -c` 把 \r 算进文件名而报找不到文件
@@ -57,6 +155,13 @@ jobs:
           Get-ChildItem $dist | Select-Object Name, Length | Format-Table
           Write-Host "sha256: $hash"
           Add-Content $env:GITHUB_STEP_SUMMARY "sha256: ``$hash``"
+          # dev 内容(头 + 导入库)一并出 artifact,供维护者替换入库的 vendor/
+          New-Item -ItemType Directory -Force "$dist\dev" | Out-Null
+          Copy-Item -Recurse "$env:RUNNER_TEMP\prefix\include" "$dist\dev\include"
+          New-Item -ItemType Directory -Force "$dist\dev\lib" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\prefix\lib\*.lib" "$dist\dev\lib"
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,6 +169,7 @@ jobs:
           path: |
             ${{ runner.temp }}/dist/*.zip
             ${{ runner.temp }}/dist/*.sha256
+            ${{ runner.temp }}/dist/dev/
           if-no-files-found: error
 
       - name: 上传到 vendor-v1 Release
@@ -96,7 +202,12 @@ jobs:
               Invoke-RestMethod -Method Delete "$repo/releases/$rid/attach_files/$($a.id)?access_token=$env:GITEE_TOKEN"
             }
           }
-          Get-ChildItem "$env:RUNNER_TEMP\dist" | ForEach-Object {
+          Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *.zip | ForEach-Object {
+            Write-Host "上传 $($_.Name)"
+            curl.exe -sS -X POST "$repo/releases/$rid/attach_files?access_token=$env:GITEE_TOKEN" -F "file=@$($_.FullName)"
+            if ($LASTEXITCODE -ne 0) { throw "gitee 上传失败：$($_.Name)" }
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *.sha256 | ForEach-Object {
             Write-Host "上传 $($_.Name)"
             curl.exe -sS -X POST "$repo/releases/$rid/attach_files?access_token=$env:GITEE_TOKEN" -F "file=@$($_.FullName)"
             if ($LASTEXITCODE -ne 0) { throw "gitee 上传失败：$($_.Name)" }

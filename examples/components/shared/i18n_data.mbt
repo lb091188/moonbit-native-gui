@@ -813,7 +813,7 @@ pub const EN_CATALOG : String =
   "\"换自绘图标\" = \"Use drawn icon\"\n" +
   "\"回内置图标\" = \"Back to built-in\"\n" +
   "\"图标已换成自绘琥珀圆\" = \"Icon switched to the drawn amber disc\"\n" +
-  "\"图标已回库内置月牙\" = \"Icon back to the built-in crescent\"\n" +
+  "\"图标已回库内置月兔剪影\" = \"Icon back to the built-in rabbit silhouette\"\n" +
   "\"各语言的行首方向\" = \"Line start by script\"\n" +
   "\"desc§各语言的行首方向\" = \"Every line spans the full width, so Chinese and Latin start at the left edge while Arabic, Persian, Hebrew and Urdu sit flush right — alignment comes from the text's own `align=End`, direction from `direction=Rtl`. Digits and Latin runs still flow LTR inside bidi and are never mirrored. Fonts fall back per platform: a missing glyph shows as a box, which is the system font set, not a layout error.\"\n" +
   "\"gui.ui.datepicker.cancel\" = \"Cancel\"\n" +

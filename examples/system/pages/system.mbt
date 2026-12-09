@@ -619,7 +619,7 @@ pub fn system_sections(app : @shared.App) -> Array[@shared.Section] {
     @shared.section(
       "托盘",
       "系统托盘",
-      "托盘是应用级单例：由 main 在挂载期建好、默认挂上右键菜单并接左键计数，这一页只做「换提示 / 换图标」这类操作。句柄放页里不行——切语言会原地重挂本页，页内 Ref 每挂一次换一个新的，旧图标就成孤儿。提示语与菜单都登记在语言口上，换语言随广播重算；派发表也归 main（200ms 一拍，起表时宿主已就绪）。图标不传就是库内置月牙，三平台同一张脸。",
+      "托盘是应用级单例：由 main 在挂载期建好、默认挂上右键菜单并接左键计数，这一页只做「换提示 / 换图标」这类操作。句柄放页里不行——切语言会原地重挂本页，页内 Ref 每挂一次换一个新的，旧图标就成孤儿。提示语与菜单都登记在语言口上，换语言随广播重算；派发表也归 main（200ms 一拍，起表时宿主已就绪）。图标不传就是库内置月兔剪影，三平台同一张脸。",
       [
         @ui.row(
           [
@@ -662,7 +662,7 @@ pub fn system_sections(app : @shared.App) -> Array[@shared.Section] {
               match app.tray.val {
                 Some(t) => {
                   t.set_icon_builtin()
-                  app.tray_note.set(@shared.tx("图标已回库内置月牙"))
+                  app.tray_note.set(@shared.tx("图标已回库内置月兔剪影"))
                 }
                 None =>
                   app.tray_note.set(@shared.tx("本平台没有托盘后端"))
@@ -681,12 +681,12 @@ pub fn system_sections(app : @shared.App) -> Array[@shared.Section] {
         }),
       ],
       code=[
-        "// 建托盘（main 挂载期，应用级单例）：不传 icon = 库内置月牙",
+        "// 建托盘（main 挂载期，应用级单例）：不传 icon = 库内置月兔剪影",
         "match @shell.Tray::new(\"libyue-showcase-tray\") {", "  Ok(t) => {", "    // 提示语/右键菜单登记进语言口：换语言随广播重算",
         "    t.set_tooltip_localized(", "      fn() { \"libyue 演示板\" },", "      fn() { \"左键计数 · W 族门面\" },",
         "    )", "    t.set_menu_localized(fn() { menu })", "    t.on_click(fn() { clicks.update(fn(n) { n + 1 }) })",
         "  }", "  Err(e) => ...", "}", "// 换图标：大端 ARGB 自绘位图（Win/mac 内部转 BGRA 预乘）",
-        "t.set_icon_pixmap(32, 32, argb_bytes)", "t.set_icon_builtin() // 回库内置月牙",
+        "t.set_icon_pixmap(32, 32, argb_bytes)", "t.set_icon_builtin() // 回库内置月兔剪影",
         "// 派发表：宿主循环没有每帧钩子，200ms 一拍", "let _ = @shell.dispatch_tray_event()",
       ],
     ),

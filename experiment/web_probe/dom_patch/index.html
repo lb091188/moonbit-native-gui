@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>web_probe · DOM patch 原型</title>
+<!-- 跑法:
+     1. moon build experiment/web_probe/dom_patch --target js
+     2. cp _build/js/debug/build/NoahLiu/native-gui-experiment/web_probe/dom_patch/dom_patch.js 本目录 main.js
+     3. 本目录起 http 服务(python3 -m http.server 8619),浏览器开 http://127.0.0.1:8619/
+        ——file:// 会被浏览器安全策略拒,必须走 http。
+     页面自证:三次程序化真点击后 pre=「PATCH-OK:3 次真点击闭环、增量属性存活(节点未重建)」。
+     结构约束:必须显式 <body> 且脚本放 body 内——极简 HTML 无 body 内容元素时
+     解析器把 script 全归 head,执行时 document.body 为 null,挂载直接 TypeError
+     (2026-12-09 实测)。 -->
+<body>
+<!-- 诊断钩子:主世界执行、报错写 DOM 属性(eval 隔离 world 读不到主世界 window) -->
+<script>window.onerror=function(m){document.body.setAttribute('data-err',String(m));return false}</script>
+<script src="main.js"></script>
+</body>

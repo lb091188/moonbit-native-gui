@@ -1,5 +1,7 @@
 # 移动端移植·Android / iOS / 鸿蒙
 
+> **联动修订(2026-12-09)**:web 端定位收窄为**纯浏览器交付端**(无原生环境时的交付面 + 开发热更载体),**移动端不考虑 WebView 壳**——下文自绘移植路线是移动端的**唯一路线**,探针清单(FreeType/HarfBuzz/IME 桩)全部有效。移动端与 web 端共享同一套 UI Core(mbt-core,渲染方向见 `渲染架构演进建议.md`),但交付形态互不相干;方向细节见 `脚本执行层与web前端换轨.md`。
+
 把现有这一套复用到移动平台的可行性与落地路径。平台差异全部收敛进既有「单一 stub.c 多分支 + prebuild 宏」的桩层，主体代码零改动。
 - 范围：widget / ui / render / text / theme / router / yoga 主体。
 - stub.c：C 桩文件，MoonBit 外部函数调到平台 C API 的胶水层，按平台分多分支。

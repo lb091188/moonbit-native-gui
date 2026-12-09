@@ -23,13 +23,13 @@
 - **decoder**：h264/hevc/vp8/vp9/av1/mpeg4/mjpeg + aac/opus/mp3/vorbis/flac/pcm_s16le
 - **保留**：swscale；hwaccel 三档，videotoolbox/d3d11va/vaapi 属 avcodec 内部、与硬解线共存；协议 file/https 按需
   - swscale：ffmpeg 的像素格式转换与缩放库，下行 RGBA 靠它。
-- **许可**：保持 LGPL——白名单全取 LGPL 解码器，不进 GPL 编码器 x264/x265，与现 lgpl-shared 口径一致
+- **许可**：保持 LGPL——不进 GPL 编码器 x264/x265，归档口径与 lgpl-shared 一致；av1 软解内嵌 dav1d（BSD-2，静态链进 libavcodec）不改变 LGPL 口径
   - LGPL/GPL：两类开源许可证，LGPL 允许以动态链接方式随闭源软件分发，GPL 要求衍生作品整体开源。
 
 ## 不做·边界
 
-- **编码器整档不做**：编辑/导出属批处理形态，归「ffmpeg CLI 独立进程」另一档，未立项——进程外形态不传染 GPL、也不随基座分发。
-- Linux 腿不动；`ffmpeg.mbt` 与 stub 的 API 面零改动，只换链接到的库。
+- **编码器整档移除（2026-12-09 口径升级，取代本提案旧定案「编码器整档不做」）**：本库定位解码，encoders/muxers/avdevice/avfilter 三平台统一裁掉（不用 --disable-everything，decoders/demuxers/parsers/protocols 全量保留），比旧「白名单按码流裁」更稳、解码面不打折。编辑/导出属批处理形态，归「ffmpeg CLI 独立进程」另一档，未立项——进程外形态不传染 GPL、也不随基座分发。
+- **Linux 也 vendor 化（同批升级，取代「Linux 腿不动」）**：系统 pkg-config 优先（发行版库是正路），vendor 归档兜系统依赖不完善的地方（裸容器、没拆 dev 包的机器）；老 glibc 发行版加载不动新 vendor so 时回退系统路。`ffmpeg.mbt` 与 stub 的 API 面零改动，只换链接到的库。
 - 格式边界，10bit 等，归硬解线管。
   - 依据：media-hwdecode.md 定案 3。
 

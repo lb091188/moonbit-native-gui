@@ -860,3 +860,243 @@ double vf_sub_pts_s(VfSDec *d) {
 double vf_sub_end_s(VfSDec *d) {
     return d ? d->last_end : -1.0;
 }
+
+/* -------------------------------------------------------------------------
+ * 裸码流视频解码器（无容器，包由调用方喂——scrcpy 式 socket 流的消费面）
+ *
+ * 与 VfDec 的本质区别：没有 AVFormatContext，demux 在调用方（socket 按
+ * 包头切包）。首包 config（SPS/PPS 或 AV1 sequence header）按普通包喂，
+ * 解码器从包内自解析，不要求调用方拆 extradata。
+ * ------------------------------------------------------------------------- */
+
+typedef struct VfRawDec {
+    AVCodecContext *codec;     // NULL = 哑句柄（open 失败，原因见 err）
+    AVPacket *pkt;
+    AVFrame *frame;            // 最近解出的帧，take 前一直持有
+    AVFrame *tmp;              // receive 用，成功后 move 进 frame
+    struct SwsContext *sws;
+    int width, height;         // frame 的尺寸
+    int src_w, src_h, src_fmt; // sws 重建判据（源侧）
+    int dst_w, dst_h;          // sws 重建判据（目标侧）
+    int fresh;                 // 有新帧未被 take
+    char err[160];             // 最近一次异常的原因（可读错误）
+} VfRawDec;
+
+void vf_raw_close(VfRawDec *d);
+
+static void vf_raw_set_err(VfRawDec *d, const char *msg) {
+    if (d) {
+        snprintf(d->err, sizeof d->err, "%s", msg);
+    }
+}
+
+/* 打开裸流视频解码器。失败不返回 NULL：哑句柄（codec=NULL）+ vf_raw_ok 探测。 */
+VfRawDec *vf_raw_open(const char *codec_name) {
+    vf_quiet_logs();
+    VfRawDec *d = (VfRawDec *)calloc(1, sizeof(VfRawDec));
+    d->codec = NULL;
+    const char *name = codec_name;
+    if (name && strcmp(name, "h265") == 0) {
+        name = "hevc"; // ffmpeg 的注册名是 hevc，h265 是调用方口径的别名
+    }
+    const AVCodec *codec = NULL;
+    if (name && strcmp(name, "av1") == 0) {
+        // av1 的软解只有 libdav1d：ffmpeg 原生 av1 解码器是硬件加速包装，
+        // 无硬件平台直接「Failed to get pixel format」。软解优先（跨平台
+        // 一致），缺失再试原生 hwaccel 兜底
+        codec = avcodec_find_decoder_by_name("libdav1d");
+    }
+    if (!codec) {
+        codec = name ? avcodec_find_decoder_by_name(name) : NULL;
+    }
+    if (!codec) {
+        vf_raw_set_err(d, "未找到解码器（支持：h264 / h265 / hevc / av1）");
+        return d;
+    }
+    d->codec = avcodec_alloc_context3(codec);
+    if (!d->codec) {
+        vf_raw_set_err(d, "解码器上下文分配失败");
+        return d;
+    }
+    // 低延迟口径：单线程 + LOW_DELAY（解出一帧立刻交出、不攒重排缓冲）+ FAST；
+    // 裸流没有流时间基可依，time_base 显式给微秒（与 scrcpy 的 8 字节 pts 对齐）
+    d->codec->thread_count = 1;
+    d->codec->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    d->codec->flags2 |= AV_CODEC_FLAG2_FAST;
+    d->codec->time_base = (AVRational){1, 1000000};
+    if (avcodec_open2(d->codec, codec, NULL) < 0) {
+        avcodec_free_context(&d->codec);
+        d->codec = NULL;
+        vf_raw_set_err(d, "解码器打开失败");
+        return d;
+    }
+    d->pkt = av_packet_alloc();
+    d->frame = av_frame_alloc();
+    d->tmp = av_frame_alloc();
+    if (!d->pkt || !d->frame || !d->tmp) {
+        vf_raw_close(d);
+        VfRawDec *stub = (VfRawDec *)calloc(1, sizeof(VfRawDec));
+        stub->codec = NULL;
+        vf_raw_set_err(stub, "解码器资源分配失败");
+        return stub;
+    }
+    return d;
+}
+
+/* 打开是否成功（codec 有效） */
+int32_t vf_raw_ok(VfRawDec *d) {
+    return d && d->codec ? 1 : 0;
+}
+
+/* close 后的哑句柄（NULL）：RawVideoDecoder 字段占位，重复 close 直通 */
+VfRawDec *vf_raw_no_decoder(void) {
+    return NULL;
+}
+
+/* 原因缓冲读出（返回写入长度；没有原因给 0） */
+int32_t vf_raw_err(VfRawDec *d, char *out, int32_t cap) {
+    if (!d || cap <= 1 || d->err[0] == 0) {
+        return 0;
+    }
+    int n = (int)strlen(d->err);
+    if (n > cap - 1) {
+        n = cap - 1;
+    }
+    memcpy(out, d->err, (size_t)n);
+    out[n] = 0;
+    return n;
+}
+
+/* 释放；重复 close 安全（close 后 MoonBit 侧把句柄换成 NULL 哑值直通） */
+void vf_raw_close(VfRawDec *d) {
+    if (d) {
+        if (d->sws) {
+            sws_freeContext(d->sws);
+        }
+        if (d->tmp) {
+            av_frame_free(&d->tmp);
+        }
+        if (d->frame) {
+            av_frame_free(&d->frame);
+        }
+        if (d->pkt) {
+            av_packet_free(&d->pkt);
+        }
+        if (d->codec) {
+            avcodec_free_context(&d->codec);
+        }
+        free(d);
+    }
+}
+
+/* 喂一个完整 access unit。坏包丢弃、流继续（低延迟流不重传不重试）。 */
+void vf_raw_feed(VfRawDec *d, const uint8_t *data, int32_t len, int64_t pts) {
+    if (!d || !d->codec || !data || len <= 0) {
+        return;
+    }
+    if (av_new_packet(d->pkt, (int)len) < 0) {
+        vf_raw_set_err(d, "packet 分配失败");
+        return;
+    }
+    // 不能把调用方缓冲直接交给解码器（解码器可能持有引用），memcpy 进
+    // av_new_packet 的独立缓冲再 send
+    memcpy(d->pkt->data, data, (size_t)len);
+    d->pkt->pts = pts;
+    int ret = avcodec_send_packet(d->codec, d->pkt);
+    av_packet_unref(d->pkt);
+    if (ret < 0) {
+        char why[96] = {0};
+        av_strerror(ret, why, sizeof why - 1);
+        snprintf(d->err, sizeof d->err, "send_packet 失败：%s", why);
+        return;
+    }
+    // send 后循环 receive 只保留最后一帧（旧帧 unref 丢弃），避免积压延迟
+    while (avcodec_receive_frame(d->codec, d->tmp) == 0) {
+        if (d->tmp->width <= 0 || d->tmp->height <= 0) {
+            snprintf(d->err, sizeof d->err, "解码出 %dx%d 异常帧，已丢弃",
+                     d->tmp->width, d->tmp->height);
+            av_frame_unref(d->tmp);
+            continue;
+        }
+        av_frame_unref(d->frame);
+        av_frame_move_ref(d->frame, d->tmp);
+        d->width = d->frame->width;
+        d->height = d->frame->height;
+        d->fresh = 1;
+        d->err[0] = 0;
+    }
+}
+
+/* 有无 take 未取的新帧 */
+int32_t vf_raw_fresh(VfRawDec *d) {
+    return d && d->fresh ? 1 : 0;
+}
+
+/* 最近帧源宽（无帧 0） */
+int32_t vf_raw_width(VfRawDec *d) {
+    return d ? d->width : 0;
+}
+
+/* 最近帧源高（无帧 0） */
+int32_t vf_raw_height(VfRawDec *d) {
+    return d ? d->height : 0;
+}
+
+/* 取走新帧转 BGRA 写进 out（容量须 >= out_w*out_h*4）。
+ * 返回：1=拿到帧（take 后清 fresh）；0=无新帧；-1=错误。 */
+int32_t vf_raw_take(VfRawDec *d, uint8_t *out, int32_t out_len,
+                    int32_t out_w, int32_t out_h) {
+    if (!d || !d->codec) {
+        return -1;
+    }
+    if (!d->fresh || d->width <= 0 || d->height <= 0) {
+        return 0;
+    }
+    if (out_w <= 0 || out_h <= 0 ||
+        (int64_t)out_w * out_h * 4 > (int64_t)out_len) {
+        vf_raw_set_err(d, "输出缓冲与目标尺寸不符");
+        return -1;
+    }
+    // sws 懒建；源尺寸/像素格式或目标尺寸任一变化时重建
+    if (d->sws &&
+        (d->frame->width != d->src_w || d->frame->height != d->src_h ||
+         d->frame->format != d->src_fmt || out_w != d->dst_w ||
+         out_h != d->dst_h)) {
+        sws_freeContext(d->sws);
+        d->sws = NULL;
+    }
+    if (!d->sws) {
+        d->sws = sws_getContext(
+            d->frame->width, d->frame->height, d->frame->format,
+            out_w, out_h, AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL);
+        if (!d->sws) {
+            vf_raw_set_err(d, "sws 上下文创建失败");
+            return -1;
+        }
+        d->src_w = d->frame->width;
+        d->src_h = d->frame->height;
+        d->src_fmt = d->frame->format;
+        d->dst_w = out_w;
+        d->dst_h = out_h;
+    }
+    uint8_t *dst[4] = {out, NULL, NULL, NULL};
+    int dst_linesize[4] = {out_w * 4, 0, 0, 0};
+    sws_scale(d->sws, (const uint8_t *const *)d->frame->data,
+              d->frame->linesize, 0, d->frame->height, dst, dst_linesize);
+    d->fresh = 0;
+    return 1;
+}
+
+/* 读裸码流文件进 out（素材加载与 dump 回放用）。返回字节数；0=失败。 */
+int32_t vf_raw_load_file(const char *path, uint8_t *out, int32_t cap) {
+    if (!path || !out || cap <= 0) {
+        return 0;
+    }
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        return 0;
+    }
+    size_t n = fread(out, 1, (size_t)cap, fp);
+    fclose(fp);
+    return (int32_t)n;
+}

@@ -18,6 +18,7 @@ Then check `moon version --all`: moon / moonc / core must come from the same ins
 The library draws its own pixels over native FFI, so a build needs three things: **a C toolchain, pkg-config and — on Linux — the GTK3 / Pango / FontConfig / X11 development packages**. The link prebuild has been a MoonBit script since 2026-11-11, and since 2026-11-13 the prebuilds of `gui`, `gui-media`, `gui-gpu`, `gui-webview`, `ffmpeg-mbt` and the probe module are all mbtx — builds **do not need Python** (it was a hard dependency in the prebuild.py era).
 
 - Newer moon builds print a "Legacy stdin JSON ... deprecated" migration warning for every workspace member that declares a prebuild: our scripts already take all input through `MOON_*` environment variables and never read stdin. The warning is moon's uniform notice for prebuild-declaring workspace members, does not affect the build, and disappears once moon removes the stdin compatibility channel; downstream consumers of the library never see it.
+- Since moon 0.1.20261207, a manifest that configures `link` without declaring `pkgtype` gets Warning 0027: `ffmpeg-mbt` now declares `pkgtype(kind: "library")` explicitly; the registry's older archive still shows that warning to downstream projects until the next `ffmpeg-mbt` release ships the fix.
 
 ### Linux (Debian / Ubuntu family)
 
@@ -32,16 +33,16 @@ Add only what you use: `libwebkit2gtk-4.1-dev` for the embedded WebView (`@web`)
 
 (Historical, resolved.) While the prebuild was a Python script, machines whose `python` pointed at 2.7 failed every native build before it started; the prebuild is now MoonBit and this is kept for the record.
 
-### Older distributions (deepin 20 / Debian 10 base) — not a supported target
+### Older distributions (deepin 20.9 / Debian 10 base) — supported tier, one self-rescue patch for the build
 
-We neither test nor guarantee this tier (the wall is the last bullet), but the field notes are here for anyone who lands on it:
+This tier is a support target (reinstated 2026-12-08 — the build chain was verified end to end on the reporting machine after three rounds of fixes), but the build needs the self-rescue patch in the last bullet; field notes kept for reference:
 
 - **Interpreter**: ~~if `python` points at 2.7, apply the first row of §6~~ resolved by the MoonBit prebuild; builds no longer invoke Python.
 - **A C++ compiler is mandatory**: `gui/text/dwrite_text.cpp` is compiled on all platforms; without g++ you get `cc1plus`.
 - **Development packages**: the apt list above uses the same package names on a Debian 10 base (GTK 3.24 / Pango 1.42).
-- **Two capabilities degrade**: the WebView probes for `webkit2gtk-4.1`, and Debian 10 only ships 4.0 → the prebuild emits a placeholder archive (a dedicated `-DWB_PLACEHOLDER` compile) instead, so linking succeeds and the capability reports unavailable. The media module supports system **FFmpeg from 4.x onward** — the stub splits on `LIBAVCODEC_VERSION_MAJOR`: 4.x uses `channel_layout`/`swr_alloc_set_opts`, 5.0+ uses `ch_layout`/`swr_alloc_set_opts2`; measured compiling on deepin 20.9 (FFmpeg 4.x), real decoding awaits on-device testing.
+- **Two capabilities degrade**: the WebView probes for `webkit2gtk-4.1`, and Debian 10 only ships 4.0 → the prebuild emits a placeholder archive (a dedicated `-DWB_PLACEHOLDER` compile) instead, so linking succeeds and the capability reports unavailable. The media module supports system **FFmpeg from 4.x onward** — the stub splits on `LIBAVCODEC_VERSION_MAJOR`: 4.x uses `channel_layout`/`swr_alloc_set_opts`, 5.0+ uses `ch_layout`/`swr_alloc_set_opts2`; measured on deepin 20.9 (FFmpeg 4.x) on 2026-12-07: compiles, audio decodes with sound and video plays.
 - **The pthread wall for non-GUI executables is fixed in this library**: the MoonBit runtime (mimalloc) references the `pthread_setspecific` family; before glibc 2.34 pthread is a separate library that must be linked explicitly with `-lpthread`. The GUI chain's prebuild system-library tail has always carried it; non-GUI executables (envprobe, yoga bench, i18n_cli, icon_convert and their consumers) carry it in their own `moon.pkg` since 2026-11-22.
-- **One toolchain floor remains**: `~/.moon/lib/runtime/thread_pool.c` uses `posix_spawn_file_actions_addchdir_np` (a glibc 2.29+ symbol); on 2.28 it compiles with a warning only, and at link time only executables that actually use the MoonBit runtime thread pool hit an `undefined reference`. The `SYS_pidfd_open` wall reported in the previous round is gone with moon 0.1.20261119 (measured compiling the runtime C on the same box and version, 2026-11-22). Self-rescue: add one line `#define posix_spawn_file_actions_addchdir_np(...) ENOSYS` to `~/.moon/lib/runtime/thread_pool.c` — that file is a user-space copy installed by moon; a moon upgrade overwrites it, just re-apply; untested.
+- **One toolchain floor remains**: `~/.moon/lib/runtime/thread_pool.c` uses `posix_spawn_file_actions_addchdir_np` (a glibc 2.29+ symbol); on 2.28 it compiles with a warning only, and at link time only executables that actually use the MoonBit runtime thread pool hit an `undefined reference`. The `SYS_pidfd_open` wall reported in the previous round is gone with moon 0.1.20261119 (measured compiling the runtime C on the same box and version, 2026-11-22). Self-rescue: add one line `#define posix_spawn_file_actions_addchdir_np(...) ENOSYS` to `~/.moon/lib/runtime/thread_pool.c` — that file is a user-space copy installed by moon; a moon upgrade overwrites it, just re-apply. Verified 2026-12-07: the full workspace links with the patch on the reporting machine; the root fix is tracked upstream as [moonbitlang/moon#2737](https://github.com/moonbitlang/moon/issues/2737).
 
 ### macOS
 

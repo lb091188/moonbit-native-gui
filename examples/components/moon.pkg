@@ -18,6 +18,11 @@ import {
   "NoahLiu/native-gui-examples-components/pages",
 }
 
+// v-for 行为回归（vfor_wbtest）走无头门面
+import {
+  "NoahLiu/native-gui/uitest",
+} for "wbtest"
+
 pkgtype(kind: "executable")
 
 supported_targets = "native"

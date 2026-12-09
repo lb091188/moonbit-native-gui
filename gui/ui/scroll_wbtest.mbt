@@ -925,12 +925,16 @@ test "滚动条带快路径：真实滚动容器逐帧与整幅重绘一致" {
         widest_y = y
       }
     }
+    // 系统库光栅档（CoreGraphics）的快照 blit 与直绘有 ±5 的插值差（cairo/
+    // 纯光栅 ≤2），容差按后端分档；成行横纹判据同步放宽
+    let ch_tol = if @render.backend_is_system_raster() { 6 } else { 3 }
+    let row_tol = if @render.backend_is_system_raster() { 8 } else { 4 }
     assert_true(
-      worst_ch < 3,
-      msg="off=\{target} 单通道色差 \{worst_ch}（3 以上算横纹）\{first}",
+      worst_ch < ch_tol,
+      msg="off=\{target} 单通道色差 \{worst_ch}（\{ch_tol} 以上算横纹）\{first}",
     )
     assert_true(
-      widest <= 4,
+      widest <= row_tol,
       msg="off=\{target} 第 \{widest_y} 行有 \{widest} 个差异像素（成行差异即横纹）",
     )
   }

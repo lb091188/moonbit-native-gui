@@ -18,5 +18,5 @@ import {
 supported_targets = "native"
 
 options(
-  "native-stub": [ "stub.c" ],
+  "native-stub": [ "stub.c", "d2d_render.cpp" ],
 )

@@ -25,7 +25,7 @@
   - S2：Windows 11 上系统 backdrop 与无边框、分层窗、GPU 上屏档是否兼容。
   - 门槛：S1 与 S2 过了才立项；S3 Windows 10 与 S4 KDE 是加分项，S5 Wayland 只记录。
 
-## 待拍板与悬件
+## 空闲动画与内存治理·真机复验·用户执行
 
 - [ ] **GPU 档契约线**：win10 排障会话里两组请示均未拍板——做哪几件待定
   - 三个动作：「env 库单源 + 全窗 3D 直出 + 三档降级」写进 roadmap「已规划」；真机测 B 排进真机清单，已排见开发待办；VM 检测代码迁进 native-env。
@@ -35,62 +35,42 @@
   - 全窗 3D 直出：整个窗口画面由 GPU 的 3D 管线直接绘制，不再 CPU 光栅合成；独立小批，不必等 L2。
     - L2：控件级 GPU 渲染档，比只管上屏的 L1 更进一步。
   - 附带可选项：`NATIVEGUI_GPU_FORCE=1` 逃生开关——让 VM 也能强制开 GPU 档测重配，随真机测 B 结果一起定。
-- [ ] **native-env 是否发 mooncakes**：独立成库的成立前提是对外发布，至今未正式拍板——发布前需定
+- [ ] **native-env 是否发 mooncakes**：已在发版链里定案——gui 的 `moon.mod` 已声明 `NoahLiu/native-env@0.1.0` 依赖，且 GPU 档环境闸已单源接入（见下条），native-gui 发布前必须先发 native-env
   - mooncakes：MoonBit 的官方包仓库，别人用 moon 命令从这里装依赖。
+  - 发布顺序：native-env 0.1.0 → 其余依赖库 → native-gui
+- [ ] **GPU 档环境闸单源化**：判定只在 native-env 留一份——首个窗口挂载前 `@env.gpu_tier()` 经 `@win.gpu_env_gate_install()` 交给窗口层 C 桩（`wm_gpu_env_gate`），C 侧 `l1_probe` 只在库未接入（-1）时回落内联判定
+  - 已合入：`gui/win/gpu_env.mbt` + `gui/win/stub.c` 的 `g_gpu_env_gate`
+  - 待收紧：真机复验（GPU 档在三端开/关与 native-env 读数一致）后删掉 C 侧内联判定与关键词表，彻底单源
+  - 背景：C 桩 Windows / Linux 两段内联检测与 native-env 两套并存，company VM 第一版关键词漏判就是漂移教训
 - [ ] **窗口状态记忆的 roadmap 口径**：标 ✅ 却挂着「待验：真机清单」，用例文档没有对应条目，示例也没接 `remember_geometry`——没有真机入口
   - 窗口状态记忆：关窗前记下位置、尺寸与最大化档，下次开窗恢复。
   - 待定：补一个示例入口后写真机清单验收，或改 ⏳ 并进「mng new 脚手架接会话恢复」那条一起做。
 - [ ] **文档台账待收口**：三件都不是功能开发，定口径后一次做完
   - roadmap「组件文档与教程」：教程已可运行、11-04 起组件页已改按家族分页、13 个组件页配图为 0——待定拆条（教程收账、配图降 ⏳）还是整条标 ✅。
   - roadmap「检查器 GUI 工具」：描述仍是旧设计——自动刷新无频率、样式分组、缺组件视图与附窗，且与「inspector 服务化」「组件树统一口径」两条重复——待定重写指向 HL-5.x 用例，或并入服务化条；英文站无路线图，不用同步。
-  - 两个提案未入库：`proposals/inspector-service.md` 状态头仍写「未动工」，需改「已合入待真机」并补真机清单指针；`proposals/window-material.md` 原样入库。
-- [ ] **D:\ 那台 Windows 机工具链升级**：执行者：用户执行——该机 moon 低于 0.1.20261117，构建报 StringBuilder capacity 错
-  1. `moon upgrade -f` 后 `moon version` 确认到 0.1.20261117 或更新
-  2. `git pull` 后 `moon check` 不再报 StringBuilder capacity 错即闭环
-  - 坑：非交互终端升级可能只换 moon.exe 不换 core，仍报错就重跑一次升级。
-
-## CI 与门禁
-
-- [ ] **gui-media video_wbtest mac 本机失败**：用例「VideoPlayer 时钟同轴：回退 fps 不影响时间轴」——回拨 500ms 后位置 0.613 / 0.633，稳定复现；Windows CI 每轮跑且过，Linux / mac 腿不跑 gui-media test 故从未暴露
-  - 范围：CI 未覆盖的组合。
-  - 边界：期望窗 0.45–0.55，即期望位置区间。
-- [ ] **ui 动图组件 wbtest 在 linux 容器稳定红、mac 全绿**：`basic_wbtest.mbt:533` 断言 `h.play()` 后帧数续走（611 行）失败；中央动画登记表批合入后出现（合入前同容器 1524/1524 全过），怀疑登记表可见性/离屏停表在无显示环境判停——play 排不上拍
-  - 范围：他人批次的既有缺口，非当批引入。
-  - 复现：natigui-linux 容器 `dbus-run-session -- moon test ui`，两次同点稳定红。
-- [ ] **local_ci.sh sync 的 win10 删除清单改对副本实况算**：现算法对公司 Linux 副本 diff（刚被 `--delete` 同步过，恒为空），win10 上本地已删文件永不清——坟场积累到让门禁假红（`apps\airtype\ui.mbt` 双定义一例），2026-11-27 已手工重建副本救火，坑见 `experience/adaptation/windows.md`
-  - 修法：ssh 列 win10 副本文件清单（排除同步 exclude 项）与 mac 清单 diff 出删除集，逐条远端 Remove-Item。
-  - 顺带：副本陈货清理后留了 `C:\natigui\repo.old-graveyard` 留底，确认无丢失可删。
+  - 提案收纳(2026-12-09):`inspector-service.md` 已删——检查器服务化已合入,待验面在 roadmap「检查器 GUI 工具」与 HL-5.x 用例;`window-material.md` 原样保留。
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
-- [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入，按 SC-0.4 / SC-0.5 复验
+- [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / SC-0.5 / GPU 画布直验页），剩 win 同口径复验
   - 根因：eff_chart_t 构造期起 50ms 自续涟漪链且不看可见性，离树控件的 invalidate_id 回退整窗，演示板空闲即 21fps 全窗重绘；wgpu L1 present 每帧 swapchain texture / command encoder / render pass encoder 三对象缺失 Release，mac 实测逐帧泄露
   - 改动：gui/ui 新增中央动画登记表，表空即停、离屏停表、on_draw 喂表复活；eff_chart_t / gif / carousel 三组件迁入；stub.c L1 补三处 Release 与 loader 两个符号；gui-gpu canvas.c 的 cv_pass、draw_texture、finish 三条命令 encoder 与 render pass 补 Release——2026-11-29 读码补齐，见 experience/adaptation/common.md
   - mac 本机读数：空闲 CPU 21–28% 降到约 0.1%，原生泄露 40 秒 2356 个对象归零，100 秒 RSS 仅 +48KB 走平
+  - mac 真机读数 2026-12-08：静置 CPU 到 0、2 分钟内存 +0.7 MB 噪声级走平；切页动画正常走、离页 CPU 即回 0、切回续帧不跳变、停转钮生效；GPU 画布页静置 CPU 1–2%、内存波动非单调（166.9 回落 161.9）
   - 边界：sysmonitor 真机另有一条残余泄漏与本案不同源，读数勿混判——见开发待办 sysmonitor 条
-  - 验证·用户执行：
-    1. `cd gui && moon check` 零警告零错误，`moon test chart ui widget shell style render` 零失败
-    2. mac 起演示板静置 1 分钟：活动监视器 CPU 个位数百分比、内存无持续上涨
-    3. 切「过渡与效果」「数据展示」「图表」页：GIF / 轮播 / 涟漪动画正常，离开后 CPU 回落到静置档
-    4. win 同口径复验：静置 CPU 接近空闲档，无持续占用
-    5. components「GPU 画布」页开着静置 1 分钟：内存无持续上涨——本页每帧走 GpuCanvas 2D 原语与读回，是 canvas.c 补放的直验页
+  - 验证·用户执行（剩 win 腿）：
+    4. win 同口径复验：静置 CPU 接近空闲档，无持续占用——无头 ssh 预读数（2026-12-09）：内存 48.5→48.6 MB 走平 ✅；CPU 单核忙等（100%）判无头会话口径失真不作数，真机桌面复验留晚上
+  - 真机抓出的登记表误摘 bug 已修复并 mac 真机收口（2026-12-09），教训回写 `experience/adaptation/common.md`
 
 ## mng 工具链复验·用户执行
 
-- [ ] **热更组件全覆盖真机复验**：执行者：用户执行——先重装 mng 并重载编辑器窗口，再 `cd examples/showcase && mng dev` 起应用，按 `测试文档/测试用例.md` 第 12 节 SH-1.1～1.7 走
-  - 前置：`moon install ./tools/native-gui-tools/mng`——`mng dev` 跑的是已安装的二进制，不是仓里刚改的源码；编辑器常驻的语言服务器要随窗口重载才换新档。
-  1. 样式值 / 容器 children / 值控件参数 / options 数组字面量保存均 `[HOT]` 亚秒生效不重启
-  2. 滑杆拖到 70 再改结构：滑杆仍 70、下拉与输入框内容不丢——状态保活
-  3. 改按钮文案后点按钮：回调仍生效
-  4. script 段加新函数保存：`[HOT→COLD]` 重启并回 combo 页
-  - 用例：SH-1.1～SH-1.7。
-- [ ] **dev 页无壳复验**：执行者：用户执行——`cd examples/hello && mng dev` 起应用，与 `moon run .` 的生产形态对照
-  1. 按 ⌘⌥I——mac——或 F12——Windows/Linux 开检查器附窗：组件树里 `ui-scroll-content` 下直接是模板根 `ui-col`，没有 `mng-page` 行
-  2. 两形态对照 hello 声明式页：卡片宽度、内边距、与下方「基本窗口示例」的间距一致
-  3. 改 `hello.mng` 标题文字保存：热更后布局不跳，下方区块位置不动
-  4. 给模板根加 `flex: 1` 一类样式改动保存：dev 表现与生产构建一致
-     - flex: 1：让控件占满父容器剩余空间的样式写法。
-  - 用例：HL-1.4、HL-1.5、HL-5.9
+> 自动化分层（2026-12-09）：进程级链路已进 `local_ci.sh` mac 腿门禁，跑门禁即验，不再占真机清单——
+> - `scripts/mng_scenario.sh`：mng new 脚手架文件与 dev 形态生成码、dev 热更与重启编排（HOT / 受限表达式 HOT / script 与新符号 HOT→COLD / COLD 重启回改动页 / watch 的 NEW·GONE·SRC）、mng build 生产形态与生成码双形态、showcase 18 标签热更全覆盖
+> - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行）、HL-5.2（style 五字段 / shot PNG）、HL-5.3～5.4（mcp stdio 三行全链）、HL-5.8（tree --full 对照）
+> - 编辑器逻辑面在 CI 三腿：类型门禁、TextMate 离线分词、真 mng lsp 协议会话、linux 腿真 VS Code
+> 下表条目只写真机残余。
+
+- [ ] **dev 页无壳复验·真机残余**：HL-1.4 / HL-1.5 热更与日志链路已被 mng_scenario 门禁覆盖；剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行、两形态卡片宽度与间距观感一致——执行者：用户执行（HL-1.5、HL-5.9）
 
 - [ ] **mngui 向导壳**：`moon install ./tools/native-gui-tools/mng && moon install ./tools/native-gui-tools/mngui` 后裸 `mng`：
   - mng：本仓的开发者工具命令行，管新建工程、dev 热更、体检与打包发布。
@@ -103,14 +83,10 @@
      - 场景：SSH 远程这类没有图形界面的环境。
   5. 观感三件：任意页步骤条整体撑满窗宽；点数字方块换内容但高亮不动、顶部出预览提示条；「返回当前步」回进度页
      - 步骤条判据：连线随窗拉伸不缩成点。
-- [ ] **mng run / check / test**：
-  - 范围：任一工程。
-  1. `mng run`：build 后前台起应用，Ctrl-C 退出码透传
-  2. `mng check -p <包>`：参数透传
-  3. `mng test`：故意改挂一个测试，退出码非零
-- [ ] **mng icons**：`mng icons <任一 1024 PNG> -o /tmp/ic`——mac 出 `.ico` + `.icns` + `.iconset` 十档；linux / win 只出 ico 并提示 icns 跳过
+- [ ] **mng run / check / test**：包装逻辑有单测（mng 包 project wbtest）；剩真进程面——`mng run` build 后前台起应用、Ctrl-C 退出码透传、`mng check -p <包>` 参数透传、`mng test` 挂一个测试退出码非零——执行者：用户执行
+- [ ] **mng icons**：`mng icons <任一 1024 PNG> -o /tmp/ic`——mac 出 `.ico` + `.icns` + `.iconset` 十档；linux / win 只出 ico 并提示 icns 跳过；取证 `file` 应识别 MS Windows icon resource
   - .ico / .icns / .iconset：Windows 图标、macOS 图标、macOS 图标集三种图标文件形态。
-  - 取证：mac 的 `.ico` 用 `file` 命令验，应识别为 MS Windows icon resource。
+  - 自动化候选：产物档数与 `file` 判据可进 mac 腿脚本，未落地。
 - [ ] **mng ffmpeg-dll**：`mng ffmpeg-dll --dry-run` 打印计划不落盘；去 `--dry-run` 后 audio / video exe 旁应齐 5 支 dll；`--run` 起示例
   - 平台：Windows。
 - [ ] **工程面板**：已有工程裸 `mng` 应开「mng 工程面板」窗：
@@ -123,21 +99,11 @@
   4. 无 `mng.toml` / `moon.mod` 目录裸 `mng` 仍进新建向导
   5. dev 形态不跳向导
      - 界定：dev 形态指 `_build` 起的。
-- [ ] **mng new 脚手架冒烟**：
-  1. 仓库内 `mng new demo1`
-     - 裸名即建工程。
-     - demo1 需加进 `moon.work` members，否则按注册表解析。
-  2. `cd demo1 && moon run .` 起窗
-  3. 改 `pages/home.mng` 保存，`mng dev` 看热更
-  4. `mng new page pages/about`；VS Code 命令面板「MNG: 新建页面」
-     - 行为：父目录现建。
-  5. 仓外腿：gui 0.3.4 已发布，仓库外 `mng new demo && mng dev` 走全链
-     - 发布内容：含 mngdev 与 prebuild.mbtx。
-     - mngdev：承载 dev 热更的库包，应用一行 import 即接入。
+- [ ] **mng new 脚手架·真机残余**：文件齐全 / dev 形态生成码 / moon.work 注册 / `moon run .` 起窗已被 mng_scenario 门禁覆盖；剩 `mng new page pages/about` 父目录现建、VS Code 命令面板「MNG: 新建页面」——执行者：用户执行
 - [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径
   - LSP：语言服务器协议，编辑器与编译器之间传补全、跳转、诊断的标准通道。
   - 范围：含 hover 的 `moon ide` 桥。
-- [ ] **mng LSP 令牌与跳转批**：`moon install ./tools/native-gui-tools/mng` 重建后 VS Code Reload Window，逐项验
+- [ ] **mng LSP 令牌与跳转批·真机残余**：协议面已被 CI 真 mng lsp 会话腿覆盖；剩 VS Code 装载后（`moon install ./tools/native-gui-tools/mng` 重建 + Reload Window）——
   1. class 跳转：模板里 class 条目跳到 `<style>` 定义行
   2. `var(--` 令牌补全：候选带中英文档说明、选中整段替换，不再吐坏 JSON 致提示全失
   3. 令牌 hover 与语义高亮
@@ -146,25 +112,14 @@
   - 补充：真机执行。
   - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——`mng dev` 在 Windows `run` 留空也应直起，不再报「sh 起不来」与「写不出 source map」。
   - 状态：已合入待真机。
-- [ ] **握手与折层**：
+- [ ] **握手与折层·真机残余**：握手不符日志 `[HOT→COLD]` → `[COLD] 应用已重启` 回改动页与正常 HOT 日志已被 mng_scenario 门禁覆盖；剩 components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
   - HOT：热更新，小改动不重启应用、原位生效。
   - COLD：改动超出热更范围时走重启生效。
-  1. `examples/hello` 起 `mng dev`，改 `hello.mng` script 加新 Store 保存 → 该改本应 COLD；若工具侧先推了 HOT 补丁，日志应出 `[HOT→COLD] 握手不符：注册表键集落后…` 随后 `[COLD] … 应用已重启`、应用回首页
-     - 回归判据：不再出现「补丁失败」后界面停在旧树。
-  2. 正常 HOT 日志 `[HOT] 补丁已应用`，应用日志同步
-     - 范围：只改字面量。
-  3. components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走
-     - 优先级：散参数 < class。
-- [ ] **检查器真机清单**：按 `测试文档/测试用例.md` 1.5 节 HL-5.1～5.4、5.6～5.9 与 A11Y-9 走，HL-5.5 已撤销
-  - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务，与 mngui 向导壳同一可执行，mng 二进制不链 GUI 库。
-  - HL-5.1～5.2：`mng dev` 起 hello 后 `mng inspect tree` / `shot` / `style <id>` 三命令取数；不经 `mng dev` 起的应用 inspect 连不上——未注入零监听。
-    - TSV：制表符分隔的行文本，一行一条记录。
-  - HL-5.3～5.4：`mng mcp` 的 initialize / tools/list / tools/call 三行 stdio 全链，含 `--run` 自拉起应用。
-    - MCP：让 AI 助手调外部工具的标准协议；stdio 即走标准输入输出。
-  - HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡。
-  - HL-5.8：默认树每个模板标签一行、自定义组件也是一行；「内部实现」开关与 `tree --full` 行数对照。
-  - HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效。
-  - A11Y-9：读屏听 hello 模板页，组件根朗读为组节点、名字报模板标签——三平台读屏器各跑一遍。
+- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
+  - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务。
+  1. HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
+  2. HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效
+  3. A11Y-9：读屏听 hello 模板页，组件根朗读为组节点、名字报模板标签——三平台读屏器各跑一遍
   - 附：Windows 管道臂由 CI Windows 腿回证。
 
 ## 示例与控件复验·用户执行
@@ -175,29 +130,17 @@
   3. 复选「启用功能」与开关 ON / OFF 同步联动（共用一个 Store）
 - [ ] **示例矩阵真机冒烟**：`examples/components`、`examples/system`、`examples/canvas`、`examples/hello` 四示例各起一次，侧栏页逐页点开——起得来、不空白、不崩
   - 背景：showcase 收拢改名为 components，新增 system 与 canvas，hello 改 mng 单文件入门样例；roadmap 该条挂「待验：真机冒烟」。
-- [ ] **布局缺省对齐 web**：窗根竖排顶层撑满窗宽、行容器子项缺省撑满行高，按 TP-1.2 与 SC-6.5 走
-  - Stretch：flexbox 交叉轴拉齐——子项沿垂直于排列方向的轴撑满容器。
-  1. `moon run examples/theme-playground` 起窗拖宽再缩回——四张卡左右随窗拉伸铺满内容区，不留右侧空白带
-     - 用例：TP-1.2。
-  2. `moon run examples/components` 进「代码文档」页 Markdown 段看三处——列表序号 / 圆点贴首行顶、表格单行格与多行格上缘对齐、引用竖条与整块内容等高
-     - 用例：SC-6.5。
-  3. `moon run examples/hello` 起窗拖宽——整页卡片随窗宽铺满，高度仍按内容
-  4. 抽查原先行内居中的段落没有走样——工具行、面包屑、sysmonitor 顶栏的图标文字不被拉变形
+- [ ] **布局缺省对齐 web·真机残余**：几何面已进 `gui/ui/layout_default_wbtest.mbt` 无头回归（窗根竖排撑满窗宽 / 高度按内容 / grow 占满 / 定尺寸优先于 Stretch / 行容器子项撑满行高 / 居中显式传 / 列容器撑满列宽）；剩观感三处与抽查——执行者：用户执行
+  1. `moon run examples/components` 进「代码文档」页 Markdown 段看三处——列表序号 / 圆点贴首行顶、表格单行格与多行格上缘对齐、引用竖条与整块内容等高（SC-6.5）
+  2. 抽查原先行内居中的段落没有走样——工具行、面包屑、sysmonitor 顶栏的图标文字不被拉变形
      - 需居中的容器显式传 `align_items=Center`。
 - [ ] **新窗首帧**：`cd examples/hello` 依次开三档子窗，**不动鼠标**每扇窗内容立即可见
   - 回归判据：不再白屏等鼠标。
-- [ ] **托盘图标与右键菜单**：hello 按 HL-3.1～3.3、system 按 SC-11.6 走，三平台各一遍
+- [ ] **托盘图标与右键菜单**：hello 按 HL-3.1～3.3、system 按 SC-11.6 走——mac 腿已验 2026-12-08，剩 Windows / Linux 两腿
   - 托盘：系统桌面上通知区域的小图标，点它弹菜单。
   - 图标：纯月兔剪影——只有兔子头脸、不带窗口；浅色 / 深色模式下纯黑 / 纯白剪影，Windows / Linux 跟随系统明暗换黑白。
-    - mac 模板图：颜色由系统按菜单栏实际明暗自动反色。
   - 右键菜单 hello：右键托盘弹「关于窗 / 分隔线 / 退出」；「关于窗」开一次关于窗再点收一次；「退出」整应用退出、托盘图标不残留。
   - 右键菜单 system：右键菜单默认已挂且选中项回调跑到——「冒个提示 / 退出」。
-  - 背景：右键菜单此前全仓没有任何示例真挂过——库能力在、示例层从未接线，hello 与 system 两处补挂已合入。
-- [ ] **品牌图标透明底**：图标导出管线换掉后全档重导，三处肉眼看一遍
-  1. 无痕窗口打开文档站：标签页图标周围无白块，16px 小图是实心蓝窗加粉兔脸
-  2. GitHub 仓库页 README 头图：白底上无白框，窗口轮廓清楚
-  3. 文档站导航栏 logo：浅色 / 深色模式各看一眼
-  - 背景：旧导出管线把透明区压成不透明白底，icns / ico / png / favicon 全档都带白框；验证透明要看像素 alpha，不能只看文件带不带 alpha 通道。
 - [ ] **hello 开关窗**：同一档按钮「打开 → 关闭」单例；子窗标题栏关闭后 ≤200ms 按钮回「打开」；提示语为单页组件与开发工具说明、无热更字样
   - 判据：重复点不叠加。
 - [ ] **sysmonitor 改版**：按 `测试文档/测试用例.md` 第 9 节 SM-1.1～1.7、SM-2.1～2.6、SM-3.1～3.7 走
@@ -211,28 +154,13 @@
   - 透明度段无「背景穿透」按钮，主窗不提供。
   - 透出判据：mac 透明档已拦 GPU 档。
   - 侧栏变化：少一项、其余页照常。
-- [ ] **模板 v-for**：components「数据展示」页「模板列表」段按 SC-4.11 走——加 / 删首 / 清空、行序一致、无残影；`mng dev` 下改 `vfor_demo` 行模板应 `[HOT→COLD]` 带原因重启
-- [ ] **项目级 build 与 dev watch**：
-  1. `cd examples/components && moon run ../../tools/native-gui-tools/mng -- build`：应列全部模板 OK 且 `moon check` 过
-     - 生成码会被覆盖成生产形态；CI 对账认 dev / 生产两种形态任一，直接提交也过，要回 dev 形态跑一轮 `mng dev`。
-  2. `mng dev` 跑着时新建 `.mng` → 日志 `[NEW]` 并自动重启；删除 → `[GONE]` 清生成码；改 `main.mbt` → `[SRC]` 并重启
-  3. 双形态提交：把生产形态生成码推一次，CI 生成物对账腿应过
-     - 执行者：CI。
-     - 双形态：同一份生成码文件，`mng dev` 写热更形态、`mng build` 写生产形态。
-- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置；同目录 `mng dev` 改 `hello.mng` 保存看声明页热更
+- [ ] **模板 v-for·真机残余**：SC-4.11 数据面已进 `examples/components/vfor_wbtest.mbt` 无头回归（加三条按序 / 删首前移 / 清空归零续号）；剩拖动滚动无残影观感——执行者：用户执行
+- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置；同目录 `mng dev` 改 `hello.mng` 保存看声明页热更——执行者：用户执行
   - 用例：HL-1.4。
-- [ ] **热更真机复验**：
+- [ ] **热更真机复验·真机残余**：HOT / 受限表达式 / script 与新符号 COLD 重启回页 / watch 已被 mng_scenario 门禁覆盖；剩状态保活与 Linux 真机——执行者：用户执行
+  1. 状态保活：`examples/hello` 起 dev，stepper 调到 7 再只改字面量走 HOT，值仍 7；COLD 后回 0
+  2. Linux 真机：`<style>` 段布局属性样式化（字号 / 颜色值随保存热更）另走一遍
   - 环境：`cd examples/hello`，`mng.toml` 已提交。
-  - 平台：下列步骤走 mac；`<style>` 段布局属性样式化另需 Linux 真机走一遍。
-  1. `moon run ../../tools/native-gui-tools/mng -- dev` 起应用
-  2. 改 `hello.mng` 标题 / 提示字面量保存 → HOT
-     - 读数：mng 日志 `[HOT] 补丁已推送`、应用日志 `HELLO-DEV: 模板补丁已应用`；`<style>` 类规则的字号 / 颜色值随保存热更
-  3. 改插值与按钮回调里的受限表达式 → 受限文法内 HOT；新函数 / 新符号 → `[HOT→COLD]` 带原因
-  4. 改 script 状态声明 → COLD，重启后自动回首页
-  5. stepper 调到 7 再只改字面量走 HOT，值仍 7；COLD 后回 0
-     - 判据：状态保活。
-  6. v-for 面：`cd examples/components` 起 `mng dev`，改 `pages/vfor_demo.mng` 行模板应 `[HOT→COLD]` 带原因重启
-     - 用例：SC-6.6。
 - [ ] **编辑器真机复验**：`cd tools/vscode-mng && npx @vscode/vsce package` 打 0.2.15 vsix 安装 → Reload Window，按 `tools/vscode-mng/README.md` 清单走——语义着色、TextMate 着色、snippets、补全、Problems 诊断、hover、跳转、命令面板「MNG: 新建页面」
   - vsix：VS Code 插件安装包格式。
   - 覆盖安装加 `--force`。
@@ -257,11 +185,9 @@
   - 平台：mac。
   - 缺省：`urgent=true` 为缺省档。
   - 其余平台读数：Linux 报 `dbus`、Windows 报 `win-balloon`。
-- [ ] **终端控件真机验收**：控件已合入但没挂进任何示例，没有真机入口——先在 components 挂一页，挂完按下列面验
+- [ ] **终端控件真机验收·真机残余**：模型 / ANSI / 绘制 / 输入四面已有 `gui/ui` 四个 wbtest 无头守护；真机入口已开——components 侧栏新「终端」页（`examples/components/pages/terminal_demo.mbt`：16 / 256 / truecolor 三档喂色样本、OSC·DCS 清洗样本、键入回显、清空），`moon run examples/components` 进页按下列面验——执行者：用户执行
   - 终端控件：库里的 `terminal`，等宽网格显示命令行文字，喂文本即可用。
-  - 验收面：16 / 256 / truecolor 三档着色；转义控制串清洗后不花屏；回看缓冲、滚动条与拖选；键入经 `on_input` 出口回显。
-    - truecolor：一千六百多万色的完整彩色。
-    - 回看缓冲：滚上去还能看到的历史输出行。
+  - 验收面：三档着色观感（点三个喂色按钮）；清洗样本后不花屏、标题串与 DCS 串不出现；回看缓冲、滚动条与拖选；终端内键入出「回显> 」行。
 
 ## 发布与更新复验·用户执行
 
@@ -272,7 +198,7 @@
 > - deb：Debian 系 Linux 的软件包格式。
 > - AppImage：Linux 的单文件免安装应用格式。
 
-- [ ] **A1 mac 打包**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package`——`.mng/dist/` 应出 `Native GUI Showcase.app` + `showcase-0.1.0-darwin-aarch64.dmg/.zip` 三件；挂 DMG 拖装运行；看 Dock 图标与资源
+- [ ] **A1 mac 打包·真机残余**：三件产物与版本已进 `scripts/release_check.sh` 自动核对（`local_ci.sh release`）；剩挂 DMG 拖装运行、Gatekeeper 放行、Dock 图标观感——执行者：用户执行
   - 已知现象：adhoc 首启 Gatekeeper 右键放行。
   - adhoc 签名：没有开发者证书的临时签名。
   - Gatekeeper：macOS 的应用安全门，拦未核验的应用，右键打开可放行。
@@ -284,9 +210,11 @@
   2. 应用内检查下载替换重启：版本变新、自动弹新窗、`.mng-old` 清理、不再报更新
 - [ ] **A2 更新器·CI 真实清单腿**：mac 装 0.1.0 → CI 发 0.2.0 draft → 应用内走检查下载替换重启全链
   - 依赖：release-app 首跑。
-- [ ] **A2 mng publish**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package && moon run ../../tools/native-gui-tools/mng -- publish --no-upload --repo <owner>/<repo>`——`.mng/dist/update.json` 应含 darwin-aarch64 的 zip 条目；真上传档核 draft Release 产物清单后删
+- [ ] **A2 mng publish 真上传档**：`--no-upload` 的 update.json 对账已自动化（下条）；真上传档核 draft Release 产物清单后删——执行者：用户执行
   - 前置：装 gh 并 `gh auth login`。
-  - zip 条目：url 指 releases/download、sha256 与 `shasum -a 256` 一致。
+- [ ] **三件发版产物自动化**：✅ 已落地（2026-12-10）——`scripts/release_check.sh`：mng icons 产物档数与格式签名（ico `file` 判据 / icns / iconset 十档）、mng package 三件（.app + .dmg + .zip 且版本对得上 mng.toml）、mng publish --no-upload 的 update.json 对账（darwin 载体条目 / url 指 releases/download / sha256 实算一致 / 版本一致）
+  - 入口：`bash scripts/local_ci.sh release`（全跑）与 `release-fast`（复用已有 dist，跳过重打包）
+  - 实测：12 断言全绿（mac）
 - [ ] **release-app CI 首跑**：推 tag `app-v0.1.0` 触发——打包腿出 DMG / zip、汇总腿出 `update.json` 并发 draft Release；win / linux job 骨架已注释预置，对应腿合入后取消注释启用
   - 执行者：用户执行。
   - update.json：只含 darwin-aarch64 的 zip 条目。
@@ -304,29 +232,29 @@
 
 ## 品牌与插画
 
-- [ ] **库内置托盘图标**：system「系统集成」托盘段点「回库内置」——托盘图标应为新版，三平台各看一眼；发 0.4.0 与否用户定
-  - 新版样式：纯月兔剪影——只有兔子头脸，窗口撤出，与单色定案一致；图标观感详见「示例与控件复验」的「托盘图标与右键菜单」条。
 - [ ] **情景插画**：README 头图 / 文档站首页「兔子坐在电脑前」叙事版
   - 批次：第二批。
 
 ## 开发待办
 
-- [ ] **airtype mac 打包产物复验**：执行者：用户执行——11-22 全链过验当晚又合入 mng 模板化改版与十余笔修复，打包形态未再验
-  1. `mng package` 出 .app，按 `docs/guide/airtype.md` 重置辅助功能授权——删旧授权条目、装固定位置、去隔离属性，2 秒内刷「已授权」
-     - TCC：macOS 的隐私授权数据库，辅助功能授权记在里面；重打包换了可执行路径旧授权不认。
-  2. 首页 / 设置页内容超高时页签内可滚——条件显示的宿主壳会顶断高度收缩链，去壳后才能滚
-     - 宿主壳：条件显示给内容包的一层容器；它按内容自然撑高、不收缩，滚动视口就拿到完整内容高、永远不裁剪。
-  3. 首启未授权自动弹引导卡；手机连上后状态、地址、已连接数实时刷新
-  4. 手机操作条回车 / 发送 / 快捷指令 / 全屏键与键盘保持——AT-2.11、AT-2.12
-  - 范围：同批还有 tabs 面板放开最小高、滚动容器 class 的排布属性自动落内容壳、页面壳宽高钉满三笔库级改动，对所有 mng 应用生效——components 顺带过一遍页签切换与滚动容器留白
-  - 收尾：工作区里未提交的 `apps/airtype/mng.toml` `[package]` 段与 `appmeta/` 生成码，验完定是否入库
+- [ ] **系统原生渲染后端（mac CoreGraphics / win Direct2D）· 在途**：`cr_*` 一族三后端同构——会话槽 16、目标位图归 MoonBit、用户空间为内存行坐标；后端细档 0 纯光栅 / 1 cairo / 2 CoreGraphics / 3 Direct2D，无系统库环境退纯光栅兜底
+  - 已验证 2026-12-09：mac 本机 gui 全名单 1553 全绿；Linux 容器 ui 包 355 全绿；六桩语法门禁过；`inspect_scenario` 12 断言全绿——无头 shot 已走 CoreGraphics 出图
+  - 跟改·绘制记账：系统后端不做视口剔除（`raster()` 为 None），`paint_epoch` 会从「真画到」退化成「访问过」，中央动画登记表的摘表守卫失去判据——修前 mac / linux 同一条动画用例红。改法 `Painter::rect_in_clip` 按 painter 裁剪框判交记账，不动剔除策略、零视觉与性能影响
+  - 待收紧的差异项：D2D `cr_clip` 退路径 bbox 轴对齐、`cr_arc` 折线展开（弦高 <0.3%r）、混合模式只有 SetPrimitiveBlend 四档（copy / plusLighter 可对，其余退 SourceOver，画布级 blend 用例按后端分档）、圆角精确 mask 未做、WIC 读回路径
+  - 自持缓冲语义与三处修复：会话开始 Clear + DrawBitmap 播种（直接写 WIC 不被 surface 认）、D2D 裁剪栈跨会话保留要按记账清空、`backdrop_blur` / 滚动条带中途改位图后 `reseed`；`is_painted` 改 `Painter::rect_in_clip` 判交记账
+  - 已知 v1 像素差（测试按 `backend_kind() >= 3` 分档，真机观感复验后再收紧）：毛玻璃就地糊的口径、滚动条带快路径首帧与平移记账
+  - 待验：Windows release 链接档（已过 mng --release 链接）；三端真机观感与性能读数对照（纯光栅 → 系统后端）
+  - 定位：纯光栅退为无系统库环境的兜底占位，系统后端成为 mac / win 缺省
 
-- [ ] **airtype linux / Windows 真机复验**：执行者：用户执行——mac 已验过（2026-11-22，AT-1.1～3.2 全过）；注入三臂已合入并升级为全键位模拟，各平台跑 AT-2.2/2.3/2.7 上屏面
-  - airtype：手机扫码进网页打字、发送后打进电脑聚焦框的本仓独立应用。
-  - 出处：提交 aa818f71、6427c9da。
-  - 关键面：辅助功能授权引导、扫码连通、中文/emoji/长文上屏、token 门禁、断线重连、密码框边界
-  - 本批新增（2026-11-22）：回车键与发送键两步分立、快捷指令 chips——配置落 `~/.config/airtype/shortcuts.tsv`、亮屏即连与心跳探活——AT-2.6、AT-2.8～2.10；手机页三段式、全屏键与键盘保持——AT-2.11、AT-2.12
-  - linux 限 X11 会话（Wayland 只有 XWayland 应用收得到）；Windows 提权目标窗口不收注入
+- [ ] **0.4.0 发版 + master 合并（B 批）**：版本号与全仓钉版已升好（2026-12-10），三端门禁全绿；剩发布与合并
+  - 发布链先上游后下游：yoga-mbt 0.1.3 → mdparse 0.1.2 → native-gui 0.4.0 → gui-gpu 0.1.1 / gui-media 0.2.1 / gui-webview 0.2.1 → native-gui-tools 0.1.1
+  - 已在册：native-env 0.1.0（dry-run 409，早前已发）、ffmpeg-mbt 0.3.0（已发）
+  - 已 dry-run 验证版本未占：yoga-mbt 0.1.3 / mdparse 0.1.2 均 202 Accepted；扩展模块要等 native-gui 0.4.0 上了才能过校验
+  - 已同批：examples/experiment 钉版、脚手架兜底版本、roadmap 当前版本、依赖钉（yoga / mdparse）
+  - 发版动作：逐包 `moon publish`（native-env 必须最先）
+  - dev → master 走 PR 预跑（ci.yml 只在 push master/mac 与 pull_request 触发）：PR 上 CI 与 size-gate 全绿再 merge，merge 后 `gh run watch` 收口
+  - size-gate 注意：系统原生后端（CG / D2D）会抬高 mac / win 体积，若超 max(5%, 128KB) 需同批更新基线
+  - 主分支验收口径：master 上 CI 与 size-gate 最新运行均 success
 
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
@@ -358,10 +286,11 @@
     - RssAnon：常驻内存里的匿名部分，持续线性增长即泄漏信号。
   - mac 残余约 +1.2 MB/分钟量级小，随本案一并收口
 
-- [ ] **win sysmon 桩三小修**：`sysmon.c` 两处 DLL 加载器引用漏释放、PDH 查询对象每采样漏一个、nvidia-smi 缓存条件永真致读数不刷新
+- [ ] **win sysmon 桩三小修**：修复已合入（2026-12-09）——dxgi.dll 局部加载改进程级句柄缓存（GPU 枚举与显存读数两处反复 LoadLibrary 句柄泄漏）、ntdll 改 GetModuleHandleA 取已加载句柄不增引用、GPU Engine PDH 查询计数器挂不上时补 close_query、nvidia-smi 缓存条件永真（||）改 TTL 判定（&&）温度读数恢复 500ms 刷新且换新前释放旧缓存
   - DLL 加载器引用：Windows 每加载一次系统库记一笔引用，用完要还，不还会攒句柄。
   - PDH：Windows 的性能计数器接口，查一次拿一个对象要还。
   - 验证·用户执行：win 真机跑 sysmonitor 30 分钟，任务管理器看句柄数不增、显卡读数随时间会刷新
+  - 平台：Windows 分支语法由 CI windows 腿回证，句柄读数归真机
 
 - [ ] **GPU 上屏档加固与 Windows 帧节奏·五批落地**：Windows 真机 GPU 档没挂上（任务管理器应用名下无 GPU 引擎）、动画全在 CPU、帧间隔被 15.6ms 系统定时器量化成 44fps 整——五批修复，原「Windows 真机 GPU 档行为」条目并入此处
   1. 批 1 探测改按显卡判：适配器型号含硬件显卡名放行，CPU hypervisor 位——物理机开 Hyper-V 或内核隔离也会置位、`modules/native-env/env/vm.mbt` 已记「裸机误报头号来源」——降为兜底

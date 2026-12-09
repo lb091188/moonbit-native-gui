@@ -563,10 +563,10 @@ async fn link_configs() -> Array[Entry] {
       entry(pkg=win_package, link_flags="user32.lib gdi32.lib imm32.lib advapi32.lib windowscodecs.lib ole32.lib shell32.lib uuid.lib uiautomationcore.lib oleaut32.lib",
       ),
     )
-    // render：图片解码（W9）走 WIC + COM 初始化；光栅部分是纯 MoonBit
-    // 光栅器，不需要 gdi32/d2d
+    // render:Direct2D 光栅（cr_* 一族住 d2d_render.cpp，由 native-stub 编）+
+    // 图片解码（W9）走 WIC + COM 初始化；uuid 提供 D2D 接口的 GUID
     entries.push(
-      entry(pkg=render_package, link_flags="windowscodecs.lib ole32.lib user32.lib"),
+      entry(pkg=render_package, link_flags="d2d1.lib uuid.lib windowscodecs.lib ole32.lib user32.lib"),
     )
     // sys：IFileDialog（ole32+shell32）、GUID 常量链 uuid.lib、自启动
     // advapi32、电源 powrprof、WMI 兜底 oleaut32+wbemuuid、夜间色温 gdi32

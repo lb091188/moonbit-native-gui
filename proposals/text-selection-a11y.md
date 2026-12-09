@@ -58,9 +58,9 @@ TextLayout {
 
 ### Widget 语义字段：name / role / enabled + 值回调
 
-- `Widget` 是 `pub(all) struct`，见 gui/widget/widget.mbt:80-198，现无语义字段。落 `mut name : String` / `mut role : String`——headless-tester P1 已定，proposals/headless-tester.md:116-117——**另加 `mut enabled : Bool`，缺省 true**——组件的禁用判定在闭包私有，即 `enabled_cell`，gui/ui/form.mbt:64，桥拿不到，而禁用是三平台都必报的属性；超出 uitest「两个字段」口径，但属 a11y 批自加字段，不阻塞 uitest P1。
+- `Widget` 是 `pub(all) struct`，见 gui/widget/widget.mbt:80-198，现无语义字段。落 `mut name : String` / `mut role : String`——headless-tester P1 已定（方案档已收，git 历史 2026-11-03）——**另加 `mut enabled : Bool`，缺省 true**——组件的禁用判定在闭包私有，即 `enabled_cell`，gui/ui/form.mbt:64，桥拿不到，而禁用是三平台都必报的属性；超出 uitest「两个字段」口径，但属 a11y 批自加字段，不阻塞 uitest P1。
   - a11y：无障碍，accessibility 的缩写，读屏等辅助功能的统称。
-- **role 的单一事实源是字符串**；`widget` 包另立 `pub(all) enum ARole` + `parse`/`to_string` 作桥的解析视图——uitest 消费字符串、桥内部消费枚举，避免「测试一套 role、读屏一套 role」的双源。`Node::named` 包装器写 `name`，headless-tester.md:121-128，a11y 不另起包装器。
+- **role 的单一事实源是字符串**；`widget` 包另立 `pub(all) enum ARole` + `parse`/`to_string` 作桥的解析视图——uitest 消费字符串、桥内部消费枚举，避免「测试一套 role、读屏一套 role」的双源。`Node::named` 包装器写 `name`，a11y 不另起包装器。
 - 值回调仿 `im_cursor` 形态——回调首参控件本身、不捕控件进闭包，widget.mbt:150——`mut a11y_state : Option[(Widget) -> (String, String)?]` 与 `mut a11y_text : Option[(Widget) -> String?]`，首批组件各自在构造处挂。
   - `a11y_state` 回调：语义状态串 + 值串。
   - `a11y_text` 回调：文本内容。

@@ -98,7 +98,7 @@ fn main {
       }
       (pump.val)()
       // 托盘：应用级单例，main 挂载期建（不进段：页面装配重建会另造托盘句柄，
-      // 旧图标成孤儿）。不传图标 = 库内置月牙，三平台同一张脸。
+      // 旧图标成孤儿）。不传图标 = 库内置月兔剪影，三平台同一张脸。
       match @shell.Tray::new("libyue-sysdemo-tray") {
         Ok(t) => {
           t.set_tooltip_localized(

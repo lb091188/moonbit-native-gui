@@ -661,9 +661,19 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **vswhere 查 Build Tools 必须带 `-products`**：默认只查 VS IDE 版产品，Build Tools 装着也返回空——`vswhere -products Microsoft.VisualStudio.Product.BuildTools -latest -property installationPath` 才找得到，或直接 `Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat"` 探。曾因漏参数误判「没装 VS」白发起一场静默安装。
 - **Windows 上 moon check 把警告当失败**：exit 1 且 `Failed with N warnings, 0 errors`——与 mac/Linux 的「警告不挡退出」不同，Windows 腿零警告是硬门禁，弃用警告清零口径见 common.md。
 - **win10 门禁副本的 ffmpeg dll 维护**：CI Windows job 自行下载 BtbN dll 放 PATH，本地 win10 副本 `C:\natigui\repo` 不入库 vendor dll——从工程副本 `C:\natigui\wb\modules\ffmpeg-mbt\vendor\win\bin` 复制 7 个 dll 到副本同路径，`gate-test.ps1` / `gate-build.ps1` 把该目录加进 PATH 即可跑媒体真解码测试。同步脚本 local_ci.sh 用 `--exclude='*.dll'` 保护副本 dll 不被 mac 侧同步覆盖或 `--delete` 删掉。判据：`gui-media media` 42/42 含视频循环重播 + 音频冒烟。
-- **win10 副本是「坟场」——tar 同步只增不删，陈年旧文件留着就能让门禁假红**，2026-11-27 实测：win 腿 check 突然报 `apps/airtype` 的 `perm_text` 双定义、`qr_canvas` 未绑定——本机同文件干净。根因：win10 无 rsync，同步走 tar 覆盖 + 删除清单兜底，而删除清单是**对公司 Linux 副本**算的（刚被 `--delete` 同步过，恒为空），于是本地历史上删掉的文件在 win10 永远留着——连仓库重构前 gui 模块还在仓库根时代的 `base/`、`chart/`、`dbus/` 整层都在，累计一千一百多个陈货；`apps\airtype\ui.mbt`（重构前旧文件）与现 `ui_state.mbt` 同包双定义即炸。
+- **win10 副本是「坟场」——tar 同步只增不删，陈年旧文件留着就能让门禁假红**，2026-11-27 实测：win 腿 check 突然报某应用的 `perm_text` 双定义、`qr_canvas` 未绑定——本机同文件干净。根因：win10 无 rsync，同步走 tar 覆盖 + 删除清单兜底，而删除清单是**对公司 Linux 副本**算的（刚被 `--delete` 同步过，恒为空），于是本地历史上删掉的文件在 win10 永远留着——连仓库重构前 gui 模块还在仓库根时代的 `base/`、`chart/`、`dbus/` 整层都在，累计一千一百多个陈货；某应用重构前的旧文件与现文件同包双定义即炸。
   - 对齐法：win10 上 dll 目录（`modules\ffmpeg-mbt\vendor\win\bin`）先挪走 → 旧树整体改名留底 → mac 重推 sync tar 解到全新 `repo\` → dll 归位 → 重跑 win 腿。
-  - 系统修法待落：删除清单应改对 win10 副本实况算（ssh 列文件与 mac 清单 diff），而不是对公司副本算。
+  - 修法已落地（2026-12-08）并于 2026-12-09 首次实机闭环（删除项对齐 151 条，中文目录与今日新推文件完好）：删除清单改对 win10 副本实况算——`find` 列 mac 清单、PowerShell 列副本清单，`comm -13` 出删除集逐条远端删。三道保险：
+    - dll 与排除目录拦在删除集外——win 清单按目录段滤 `_build` / `.mooncakes` / `.git` / `node_modules` / `target` 与 `*.dll`，副本里单独维护的 ffmpeg dll 不会误列成「mac 没有」被整包删光。
+    - 中文文件名编码：清单显式 `[Console]::OutputEncoding=UTF8`（PowerShell stdout 缺省按控制台代码页 GBK 出，「测试文档」对不齐清单）；删除清单 scp 成文件由 `Get-Content -Encoding UTF8` 读——不走 ssh 参数通道。
+    - 超阈值不盲删（闸在推送前）：删除集超 200 条视为副本结构性漂移，**连 tgz 都不推**，只报前 10 条；清单为空（VM 没开机/列取失败）当轮跳过删除项对齐，不会把空清单算成「全删」。
+  - **2026-12-09 首跑连环踩出四个坑，终形态三条铁律**：
+    - **win10 sshd 默认 shell 是 powershell**——`ssh win10 "powershell -Command \"...\\$_...\""` 的 `$_` 会被**外层** powershell 双引号展开成空（顶层管道对象），内层收到 `.FullName` 直接 CommandNotFoundException；手工单发同一命令看似可行与否取决于段里有没有 `$`。铁律一：远端 powershell 一律 `-File` 化（`scripts/win/sync_list.ps1` / `sync_apply.ps1`，gate-*.ps1 同范式），文件内容零转义。
+    - **ps1 必须带 UTF-8 BOM**——中文注释的无 BOM 文件被 powershell 5.1 按 ANSI(GBK) 读，注释行尾中文字节与 `\n` 组成 GBK 双字节把换行吞掉，**下一行代码整行并进注释**（实测 `tar -xzf` 整行消失、删除段全空转），与 ffmpeg-mbt rational.h 的 C4819 同机理。铁律二：`printf '\xEF\xBB\xBF'` 加 BOM，或 ps1 内容纯 ASCII。
+    - **powershell 5.1 的 `Get-Content` 不把孤立 LF 当行尾**——mac 侧 LF 行尾的 delete-list.txt 整读成一行，拼接路径含 `\n` 全部 `SilentlyContinue` 静默失败（硬编码路径的语句反而成功，症状极具迷惑性）。铁律三：mac 写删除清单用 `sed 's/$/\r/'` 转 CRLF。
+    - 附带：mac 的 BSD `tr` 在 UTF-8 locale 遇非法字节序列**中止输出**（`Illegal byte sequence`），win 清单被截到 176/4878 行、删除集失真——`LC_ALL=C tr` 单字节模式。
+  - dll 缺失另案：11-27 重建副本的 dll 归位实际没成，`copy-dll.ps1` 的源（WorkBuddy 副本 `vendor\win\bin`）也不存在——win10 两个副本都从未下载过 win dll。sync 对齐面被过滤不碰 dll、无损失；下次 win 腿构建 ffmpeg-mbt 时 prebuild 自动从 Release 归档下载自愈，失败再手工。
+  - **无头读数边界**：ssh 会话起 GUI 应用（非交互会话）CPU 单核忙等 100%（components 实测），空闲 CPU 判据不适用无头口径——内存（WorkingSet）走平读数可用。GUI 的 CPU 判据必须真机桌面会话。
 - **win10 VM 升工具链走官方安装脚本**，2026-11-27 实测：`moon upgrade -f` 非交互 ssh 会话直接 `IO error: not a terminal`（配 `-tt` 伪终端也卡死不吐字）；改跑官方 `irm https://cli.moonbitlang.com/install/powershell.ps1 | iex` 装成同版。远端腿工具链必须与 mac 同代——旧 moonc 带的 core 缺新方法时，拉到的新版依赖包在 check 就炸（`http.Server.local_addr` 一例），且症状与代码缺陷一模一样，先 `moon version` 对版本再排查代码。
 
 ## 仓库放太深触发 moonc 内部崩溃：构建产物路径顶到 260 字符上限，`\\?\` 长路径前缀让 moonc 自己崩 · 2026-11-20 win10 VM
@@ -785,3 +795,20 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **现象**：win10 VM 上 hello 在 125% / 175% 档文字「有点发虚」，对照 100% 档观察。
 - **判别法**：对比 100% 档同一份代码的窗口物理尺寸——**变大了对应倍数**即是本库在管缩放（per-monitor v2 已声明，系统 DPI 虚拟化不参与），此时发虚来源是逻辑坐标 Int32 取整丢半像素精度：字形边缘轻微发灰、命中可能 1 物理像素抖动，属提案 mixed-dpi-scaling.md §4.3 如实记录的已知边界，非插值放大。**窗口尺寸没变、整体发糊**才是系统拉伸在兜底，要查 awareness 声明链（`SetProcessDpiAwarenessContext` 声明失败会静默降级）。
 - **读数**：125% / 150% 窗口逻辑尺寸与 100% 一致、命中不偏，HL-4.5 判过；175% 因子更碎、虚感比 125% 更明显，符合取整误差随因子放大——不在判据档内，备注记录。
+
+## Direct2D 光栅接入的四类坑：clang 宽松掩盖的 C++ 面、DWrite 布局缓存悬垂、会话复用不播种、混合模式无逐像素 API · 2026-12-09 MSVC 首编
+- 背景：`cr_*` 一族在 win 由 `gui/render/d2d_render.cpp`（C++ TU）实现，mac/linux 上整文件被 `#if defined(_WIN32)` 编成空翻译单元——**接入后第一次 MSVC 编译才暴露全部问题**，本地 mac/linux 门禁与 clang 语法检查都看不见。
+- 坑 1 · 导出符号无 C 链接：文件里 42 个 `cr_*` 定义是 C++ 链接，MoonBit 的 `extern "c"` 与 `stub.c` 按 C 符号取，链接必错。修法：每个导出函数前缀 `extern "C"`。同源：`dwrite_text.cpp` 在**函数体内**写 `extern "C" void *cr_session_context(...)` 声明，MSVC 报 C2598（链接规范必须在全局范围），clang 接受——声明一律提到文件作用域。
+- 坑 2 · DWrite 布局缓存悬垂：`ptw_cached_layout` 插入缓存时不 `AddRef`，缓存返回裸指针，而绘制调用方结尾 `Release()`——第二次命中拿到已释放布局，`GetMetrics` 里 0xC0000005。修法：缓存自持一份引用（插入 `AddRef`、命中再 `AddRef` 给调用方），淘汰/清表时释放缓存那份；顺带补 `pt_measure_font` 漏掉的 `Release`（它原来靠「漏」活着，正好掩盖了悬垂）。
+- 坑 3 · WIC 目标会话复用不播种：cairo/CG 直接在调用方缓冲上画，起始态就是缓冲现状；D2D 目标是自持 WIC 位图，`cr_begin` 不灌入调用方缓冲内容就保留上一会话旧像素——图表悬停「离开后复原」断言残 40 像素。修法：`cr_begin` 里 `Lock(WICBitmapLockWrite)` 逐行 memcpy 播种（与 `cr_end` 的读回对称）。
+- 坑 4 · 混合模式能力边界：Direct2D 没有逐像素 Porter-Duff 复合 API（`SetPrimitiveComposite` 不存在；`ID2D1DeviceContext` 只有 `SetPrimitiveBlend` 四档），25 式对控件同帧的语义在 CG/cairo 有、D2D 没有——v1 只对 copy / plusLighter，其余退 SourceOver，`blend_wbtest` 按 `backend_kind() >= 3` 分档。
+- 坑 5 · 其它 API 面：`FillPath`/`DrawPath` 只在 `ID2D1DeviceContext` 上，RenderTarget 面用 `FillGeometry`/`DrawGeometry`（描边宽与虚线样式显式传）；`DrawBitmap` 实参序是（位图, 目标矩形, 不透明度, 插值档, 源矩形*）且插值档类型是 `D2D1_BITMAP_INTERPOLATION_MODE`；`D2D1_MATRIX_3X2_F` 字段是 `_11/_12/_21/_22/_31/_32`（没有 a/b/c/d/tx/ty）；`D2D1_BITMAP_PROPERTIES` 要 `D2D1::BitmapProperties(D2D1::PixelFormat(...))` 包一层。
+- 门禁价值：这批全部由 `scripts/local_ci.sh win` 抓出（编译 3 轮 + 崩溃定位 2 轮 + 断言 1 轮）；`gate-*.ps1` 已收进仓库每轮下发，避免 VM 旧副本漂移。
+
+## Direct2D 画布目标是自持缓冲：会话中读像素要 flush、MoonBit 侧改位图要 reseed · 2026-12-09
+- 语义差：cairo 的 image surface 与 CoreGraphics 的 bitmap context 都**直接画在调用方缓冲**上，任何时刻 `Bitmap.pixel()` 读到的都是当前画面；Direct2D 的 WIC 目标是一张自持位图，只有 `EndDraw` 才把内容读回调用方缓冲。
+- 后果 1 · 会话中读：`Painter.pixel_at` 早已先 `flush()` 再读，但白盒用例直接读 `p.bitmap` 就拿到会话开始时的空内容（painter / cairo / blend 白盒在 win 上大面积「没落墨」）。诊断口径：断言里实际值恒为 `(0,0,0,0)` 且 `EndDraw` 无错误。
+- 后果 2 · 会话中写：生产代码有两处会直接改位图——`backdrop_blur`（`box_blur_region` 就地糊）与滚动条带快路径（`shift_rows` 搬行）。D2D 看不见这些改动，收笔回写还会把结果覆盖掉。修法：读前 `flush()`、改后 `reseed()`（新加 `cr_reseed`：EndDraw → 灌入调用方缓冲 → BeginDraw），cairo / CG / 纯光栅档 `cr_reseed` 为空操作。
+- 会话开始也要播种：`cr_begin` 先把调用方缓冲 memcpy 进 WIC 目标，否则复用槽保留上一会话旧像素（图表「离开悬停复原」断言残 40 像素即此）。
+- 成本：`flush`/`reseed` 各一次全位图拷贝；只在毛玻璃帧与滚动条带帧触发，普通帧仍是一次 `EndDraw` 读回。
+- 后续可收紧：条带帧改由 C 侧在锁内搬行、毛玻璃改 D2D effect，省掉这两次全拷贝。
