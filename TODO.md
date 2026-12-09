@@ -280,11 +280,11 @@
 
 ## 开发待办
 
-- [ ] **ffmpeg-mbt 裸流解码 + 无编码器构建（A 批，代码已合入 2026-12-09，待 publish 0.3.0）**：moonscrcpy 急用，ffmpeg-mbt 零依赖、就地 `moon publish` 不等 master 合并
+- [ ] **ffmpeg-mbt 裸流解码 + 无编码器构建（A 批，✅ 已发布 0.3.0，2026-12-09）**：moonscrcpy 急用，ffmpeg-mbt 零依赖、就地 `moon publish` 不等 master 合并
   - 任务一 RawVideoDecoder：C 桩 vf_raw_* + MoonBit 面 + wbtest（h264/h265/av1 三素材按 AU 拆包喂）+ 素材入 src/testdata——mac 实测 12/12 全绿（h264 12 帧 / h265 别名 10 帧 / av1 libdav1d 软解 9 帧）
   - 任务二构建裁剪：三平台统一 `--disable-encoders --disable-muxers --disable-avdevice --disable-avfilter`（postproc 已随 ffmpeg 8.1 上游移除，选项写上反而构建失败）；av1 走 libdav1d（原生 av1 解码器是 hwaccel 包装无硬件直接失败）；av1 软解在 vendor 归档实证（mac C 探针 + Linux 容器探针 + 搬家后 $ORIGIN 零配置互认）
   - mac 归档 7.9MB 无编码器版已产 vendor-v1 Release 并回填 sha；Linux 归档 x86_64 9.9MB 同批；Windows workflow 已改自编形态、**首跑待触发**（msvc + msys2 + dav1d 编排首轮可能要修）——首跑成功后回填 win_vendor_archive_sha 并替换入库 vendor/*.lib（旧 BtbN dev 内容与新 dll ABI 兼容，替换属清洁度改进）
-  - 发布：`cd modules/ffmpeg-mbt && moon package` 预演核对后 `moon publish`（用户按）；发布后干净工程 `moon add NoahLiu/ffmpeg-mbt@0.3.0` 双用例验证回执到本条
+  - **发布与回执（2026-12-09）**：`moon publish` 200 OK；干净工程 `moon add NoahLiu/ffmpeg-mbt@0.3.0` 实装 `.mooncakes` 核实 version=0.3.0，双用例真解通过——Demuxer 容器路 96x64 出 24576 字节、RawVideoDecoder 裸流路 max_width=160 缩放出 160x120 共 76800 字节，`ffmpeg_version()=4129126`（63.1.102 = ffmpeg 9.0.2）；用户窗口冒烟 audio/video 通过
   - gui-media 依赖钉已升 @0.3.0（moon.work 按名+版本匹配，漏改本地解析直接失败）；gui-media 本体版本号不动、不发版
 - [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
   - 发布链先上游后下游：yoga-mbt 0.1.3、mdparse 0.1.2、native-gui 0.3.5、gui-gpu 0.1.1、gui-media 0.2.1（随钉 ffmpeg-mbt@0.3.0）、gui-webview 0.2.1、native-gui-tools 0.1.1；native-env 零改动不发
