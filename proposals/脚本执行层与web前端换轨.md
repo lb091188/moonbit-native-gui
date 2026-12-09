@@ -4,7 +4,7 @@
 
 - mbt 子集:dev 热更用的受限 MoonBit 表达式文法——字面量 / Store / 算术比较 / if / `tx`·`tr` / 插值,由 `gui/mngdev/mng_eval.mbt` 的 AST 求值器解释执行。
 - wasm / js 后端:把同一份源码编译成浏览器虚拟机可执行的模块(wasm)或 JavaScript,而不是原生机器码。
-- web 前端(组件渲染):组件树不在桌面原生窗口里自绘,改为在浏览器 / WebView 里渲染的一套落点。
+- web 前端(组件渲染):组件树不在桌面原生窗口里自绘,改为在**纯浏览器**里渲染的一套落点。
 
 ## 2026-12-08 用户取舍(当日讨论定档)
 
@@ -12,11 +12,12 @@
 - 倾向:**浏览器 + DOM,定位为第三交付端**(不是 dev 专用载体)——桌面 native 与 web DOM 两端各自「端内 dev/release 同环境」,红线两端都不破;热更满血体验由 web 端天然承载(Vite/HMR 一类),桌面端 mngdev 照旧。
 - 一致性档位:**网页级一致性**——同一页面在各浏览器间的差异形态:布局结构与控件行为零显著差异(设门禁),绘制细节允许「浏览器形」(如 Chrome 与 Safari 的字体渲染之差)。门禁用语义快照对拍(native 与 DOM 各出一份 `a11y_last_frame()` 树读数,对快照不对像素);逐像素对拍器只管 native 内部,两层对拍不打架。
 
-## 2026-12-09 用户终裁(热更线定死)
+## 2026-12-09 用户终裁(热更线定死 + web 端定位收窄)
 
 - **上游 native hot reload 判死**:大概率不会有,「等上游」前提作废——A 档关闭。
 - **自建 mbt 子集弃**:`mng_eval.mbt` 受限求值器与文法检查不再投入,后续批随桌面热更一起移除代码。
 - **桌面热更降档**:不再测试(SH 批停测),后续批移除代码;**以后热更只在 web 端**。热更的定位是**界面调试**,不是功能测试——功能测试照旧走 `moon check` / `moon test` 与真机清单。
+- **web 端定位收窄**:只做**纯浏览器交付端**——用途仅两个:①没有原生环境时的交付面(浏览器直达)②开发时的界面热更载体。**桌面与移动全部原生自绘,不考虑 WebView 壳**(不用 WebView 包出「web 版桌面/移动应用」);`gui-webview` 模块的定位不变——它是「应用内嵌网页」的库能力,与「用 web 渲染应用界面」无关。
 - **模板语法长期共存**:`.mng` 模板(生产形态)与手写声明式 API 长期共存,如 Vue 的 `.vue` 文件与 render 函数——模板是生产能力,不是热更机器的一部分;`mng new` / `mng build` / LSP / VSIX 生产链照常推进。
 - 构建隔离原则(自被删的 mngdev 架构宪法收编一句):**发布产物不带 dev 依赖**——`mng package` 只收生产运行时与生成码,热更专用模块不进发布面。
 
@@ -96,14 +97,14 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
 1. 热更线(原方向文档 B1 冻结线,文档已删):**2026-12-09 终裁替换**——上游判死、自建子集弃、桌面热更降档收尾(停测 + 后续批移代码),热更只在 web 端;web 端是 B2 落点的一部分,桌面端无热更机器。
 2. 主战略「让原生 DX 与 web 持平」:B2 兼容且增益(在线 playground);桌面原生差异化全保留。
 3. 模板语法与声明式 API **长期共存**(2026-12-09 终裁):如 Vue 的 `.vue` 与 render 函数——模板是生产能力,`mng new` / `mng build` / LSP / VSIX 生产链照常推进,不随热更降档而废弃。
-4. `mobile-port.md`:DOM 落点若立项,移动端第一站优先级重估——WebView 壳路线(薄壳包 WebView,几乎零移植,web 端验证过的直接跑)先吃到「已经能跑」,自绘移植路线(libapp.so 薄壳交画布)退为性能/体验需要时才做;原探针清单(FreeType/HarfBuzz/IME)属自绘路线,不因 WebView 先行而作废。
+4. `mobile-port.md`(2026-12-09 同步):**移动端不考虑 WebView 壳**,自绘移植路线是唯一路线(原探针清单 FreeType/HarfBuzz/IME 全部有效);web 端(纯浏览器)与移动端(自绘)共享同一套 UI Core 但交付形态互不相干。
 5. `渲染架构演进建议.md` 是渲染方向唯一准绳(2026-12-09 定案:mbt-core 定义组件、各环境对接层渲染);GPU 显示列表是 native 环境内部的事,web 环境走 DOM 映射;对拍基建两用(native GPU vs CPU、native vs web)。
 
 ## 拍板前尽调点(全部不改代码)
 
 1. **MoonBit wasm-gc / js 后端成熟度**(地基)——**✅ 已验(2026-12-09,探针 `experiment/web_probe/`)**:三目标构建全通,core_check 10/10(字符串含 emoji 的 UTF-16 双码元口径、Map 字面量、StringBuilder、Option/Result、parse 族 raise 语义、10 万数组 GC、struct mut 字段);js FFI 4/4;wasm-gc host import 通道通。详见下文「尽调点 1 读数」。
 2. **DOM 映射最小原型**:一个按钮 + 一段滚动文本,验证「状态变更 → DOM patch」协议的最小闭环,读出 patch 协议的真实形态。
-3. **gui-webview 模块复用度**:桌面 WebView 壳与既有 gui-webview(WebKitGTK / WebView2 / WKWebView)的复用面——web 端验证过的东西桌面 WebView 壳直接吃。
+3. **gui-webview 定位核对**(2026-12-09 收口):web 端定位收窄为纯浏览器、桌面与移动不考虑 WebView 壳——`gui-webview` 模块(WebKitGTK / WebView2 / WKWebView)是「应用内嵌网页」的库能力,与「用 web 渲染应用界面」无关,**B2 不依赖它**,本条尽调不再需要。
 4. **dev 全链耗时**:改 .mng → 编 js/wasm → 浏览器生效的端到端时间,要对齐「亚秒」体感,超了就要拆分编译面(script 段独立编)。
 5. **语义快照对拍可行性**:DOM 端能否产出与 `a11y_last_frame()` 同构的树读数(id/父/角色/几何),两端对拍门禁的取数通道。
 
