@@ -100,6 +100,8 @@ jobs:
           # msys2 的 /usr/bin/link(coreutils 硬链接工具) 排在 PATH 前列，会顶掉 MSVC 链接器 link.exe，
           # 编译器自检直接挂（cl.exe is unable to create an executable）——把 MSVC bin 前置
           export PATH="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/HostX64/x64:$PATH"
+          # choco 的 nasm 装在 C:\Program Files\NASM，走 GITHUB_PATH 进的 Windows PATH 在 msys2 shell 重组时会丢——显式前置
+          export PATH="$(cygpath -u "${ProgramFiles:-C:\\Program Files}")/NASM:$PATH"
           export PKG_CONFIG_PATH="$tmp/dav1d-prefix/lib/pkgconfig"
           # 不开 --enable-zlib：--disable-autodetect 下 runner 无 zlib 头，configure 必挂；zlib 只影响容器内压缩流等边角
           ./configure --toolchain=msvc --prefix="$tmp/prefix" \
