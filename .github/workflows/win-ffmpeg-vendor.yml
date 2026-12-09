@@ -78,6 +78,10 @@ jobs:
             -Denable_asm=false -Denable_tests=false -Denable_tools=false `
             -Denable_examples=false -Denable_docs=false
           ninja -C "dav1d-$v/build" install
+          # meson 的 MSVC 后端静态库输出名是 libdav1d.a（GNU 命名惯例，内容是 lib.exe 打的标准归档），
+          # ffmpeg 的 msvc 链接路按 -ldav1d 找 dav1d.lib——补一份 MSVC 命名副本（第六跑 LNK1181 实证）
+          Get-ChildItem "$env:RUNNERTEMP\dav1d-prefix\lib" | Format-Table Name, Length
+          Copy-Item "$env:RUNNERTEMP\dav1d-prefix\lib\libdav1d.a" "$env:RUNNERTEMP\dav1d-prefix\lib\dav1d.lib"
           # 诊断：探测读数有疑时这里直接给出探针原始命令与编译器输出（meson-log.txt）
           $log = "dav1d-$v/build/meson-logs/meson-log.txt"
           if (Test-Path $log) {
