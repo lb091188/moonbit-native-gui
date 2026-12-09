@@ -247,7 +247,9 @@
   - 定位：纯光栅退为无系统库环境的兜底占位，系统后端成为 mac / win 缺省
 
 - [ ] **0.4.0 发版 + master 合并（B 批）**：版本号与全仓钉版已升好（2026-12-10），三端门禁全绿；剩发布与合并
-  - 发布链先上游后下游：native-env 0.1.0（首次发，native-gui 依赖它）、yoga-mbt 0.1.3、mdparse 0.1.2、ffmpeg-mbt 0.3.0（已发）、gui-gpu 0.1.1、gui-media 0.2.1、gui-webview 0.2.1、native-gui-tools 0.1.1、native-gui 0.4.0
+  - 发布链先上游后下游：yoga-mbt 0.1.3 → mdparse 0.1.2 → native-gui 0.4.0 → gui-gpu 0.1.1 / gui-media 0.2.1 / gui-webview 0.2.1 → native-gui-tools 0.1.1
+  - 已在册：native-env 0.1.0（dry-run 409，早前已发）、ffmpeg-mbt 0.3.0（已发）
+  - 已 dry-run 验证版本未占：yoga-mbt 0.1.3 / mdparse 0.1.2 均 202 Accepted；扩展模块要等 native-gui 0.4.0 上了才能过校验
   - 已同批：examples/experiment 钉版、脚手架兜底版本、roadmap 当前版本、依赖钉（yoga / mdparse）
   - 发版动作：逐包 `moon publish`（native-env 必须最先）
   - dev → master 走 PR 预跑（ci.yml 只在 push master/mac 与 pull_request 触发）：PR 上 CI 与 size-gate 全绿再 merge，merge 后 `gh run watch` 收口
