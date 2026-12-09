@@ -67,14 +67,10 @@ jobs:
           repo="https://gitee.com/api/v5/repos/noahliu0911/moonbit-native-gui"
           rel=$(curl -sS "$repo/releases/tags/vendor-v1?access_token=$GITEE_TOKEN")
           rid=$(echo "$rel" | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
-          # 同名附件先删（gitee 的附件接口没有 --clobber 这种覆盖语义）
-          echo "$rel" | python3 -c "
-import json, sys
-rel = json.load(sys.stdin)
-for a in rel.get('attach_files', []):
-    if a['name'].startswith('ffmpeg-linux-'):
-        print(a['id'])
-" | while read -r aid; do
+          # 同名附件先删（gitee 的附件接口没有 --clobber 这种覆盖语义）。
+          # Python 用单行写：块标量里多行 python 必须顶格，会把 YAML 截断。
+          aids=$(echo "$rel" | python3 -c "import json,sys; print(' '.join(str(a['id']) for a in json.load(sys.stdin).get('attach_files',[]) if a['name'].startswith('ffmpeg-linux-')))")
+          for aid in $aids; do
             echo "删除旧附件 $aid"
             curl -sS -X DELETE "$repo/releases/$rid/attach_files/$aid?access_token=$GITEE_TOKEN"
           done
