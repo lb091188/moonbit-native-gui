@@ -103,7 +103,7 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
 ## 拍板前尽调点(全部不改代码)
 
 1. **MoonBit wasm-gc / js 后端成熟度**(地基)——**✅ 已验(2026-12-09,探针 `experiment/web_probe/`)**:三目标构建全通,core_check 10/10(字符串含 emoji 的 UTF-16 双码元口径、Map 字面量、StringBuilder、Option/Result、parse 族 raise 语义、10 万数组 GC、struct mut 字段);js FFI 4/4;wasm-gc host import 通道通。详见下文「尽调点 1 读数」。
-2. **DOM 映射最小原型**:一个按钮 + 一段滚动文本,验证「状态变更 → DOM patch」协议的最小闭环,读出 patch 协议的真实形态。
+2. **DOM 映射最小原型**——**✅ 已验(2026-12-09,探针 `experiment/web_probe/dom_patch/`,真浏览器)**:真 document 建树一次挂载 → MoonBit 闭包注册进 js 事件系统 → 程序化三次真 click → 状态变更只对绑定节点 `set_text` → 文本「点击 3 次」正确;patch 前打的 `data-probe` 属性三次点击后存活——**patch 是原位更新、节点未重建,增量闭环成立**。详见下文「尽调点 2 读数」。
 3. **gui-webview 定位核对**(2026-12-09 收口):web 端定位收窄为纯浏览器、桌面与移动不考虑 WebView 壳——`gui-webview` 模块(WebKitGTK / WebView2 / WKWebView)是「应用内嵌网页」的库能力,与「用 web 渲染应用界面」无关,**B2 不依赖它**,本条尽调不再需要。
 4. **dev 全链耗时**:改 .mng → 编 js/wasm → 浏览器生效的端到端时间,要对齐「亚秒」体感,超了就要拆分编译面(script 段独立编)。
 5. **语义快照对拍可行性**:DOM 端能否产出与 `a11y_last_frame()` 同构的树读数(id/父/角色/几何),两端对拍门禁的取数通道。
@@ -118,6 +118,14 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
    - 性能口径(2026-12-09 用户问定):js 目标丢的是**计算性能上限**(纯计算场景 wasm 才是主场),不是能力;GUI 界面层的瓶颈在浏览器排版与 DOM 操作次数,MoonBit 侧只剩轻逻辑,两目标差距感知不到。js 与 wasm-gc 是同一份 UI Core 的两种 `--target` 构建参数——web 端将来要扛重计算时切 wasm-gc 补字符串桥即可,上层零改动,不构成架构锁定。
 6. **体积( debug 档)**:js 8.5 KB / wasm-gc 10.4 KB——量级健康;release 档与含 UI Core 的真实面另测。
 7. **core API 口径备忘**:`Map` 字面量 `{ "a": 1 }`(无 `Map::from`);`derive(Show)` 已废,用 `#derive(Debug)`;`StringBuilder()` 非 `::new`;parse 族全 `raise`(`@str.parse_int` 在 `moonbitlang/core/string`),函数带 `raise`、调用方 `try` 包裹。
+
+## 尽调点 2 读数(2026-12-09,探针 `experiment/web_probe/dom_patch/`,真浏览器)
+
+1. **闭环成立**:真 `document` 建树一次挂载 → MoonBit 闭包注册进 js 事件系统(`addEventListener`)→ 程序化三次真 `click()` → 闭包捕获的 mut 状态跨边界递增 → patch 只对绑定节点 `set_text` → 文本「点击 3 次」正确。事件回调过界与 patch 闭环由同一读数证明。
+2. **增量证据**:patch 前给文本节点打 `data-probe="keep-me"` 属性,三次点击后属性存活——**patch 是原位更新、节点未重建**。
+3. **patch 协议初读**:最小面(单绑定)节点级 `set_text` 即够,无需 diff;children / v-for 的结构 patch 粒度留到 DOM 映射器设计时定。
+4. **工程形态**:`moon build --target js` 产物 9.2 KB 自包含单文件,html 一行 `<script>` 引入即用;`file://` 被浏览器安全策略拒,本地 http 服务即可(探针 index.html 头部注释有完整跑法)。
+5. **验证形态备注**:真浏览器验证用 browse 工具驱动本机 Chrome 完成(navigate + eval 读 DOM 断言),属技术可行性尽调;应用级视觉与交互验收仍归用户真机,不变。
 
 ## 成本模型终版(2026-12-09 终裁后)
 
