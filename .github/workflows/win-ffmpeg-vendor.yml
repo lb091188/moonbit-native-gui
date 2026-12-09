@@ -95,8 +95,11 @@ jobs:
             || curl -fsSL "https://github.com/ffmpeg/ffmpeg/releases/download/n$v/ffmpeg-$v.tar.xz" -o src.tar.xz
           tar -xJf src.tar.xz
           cd "ffmpeg-$v"
-          # msys 风格路径：pkgconf 按冒号切搜索路径，"D:\..." 的盘符冒号会被切碎
+          # msys2 风格路径：pkgconf 按冒号切搜索路径，"D:\..." 的盘符冒号会被切碎
           tmp=$(cygpath -u "$RUNNERTEMP")
+          # msys2 的 /usr/bin/link(coreutils 硬链接工具) 排在 PATH 前列，会顶掉 MSVC 链接器 link.exe，
+          # 编译器自检直接挂（cl.exe is unable to create an executable）——把 MSVC bin 前置
+          export PATH="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/HostX64/x64:$PATH"
           export PKG_CONFIG_PATH="$tmp/dav1d-prefix/lib/pkgconfig"
           # 不开 --enable-zlib：--disable-autodetect 下 runner 无 zlib 头，configure 必挂；zlib 只影响容器内压缩流等边角
           ./configure --toolchain=msvc --prefix="$tmp/prefix" \
@@ -106,10 +109,19 @@ jobs:
             --disable-autodetect \
             --disable-encoders --disable-muxers \
             --disable-avdevice --disable-avfilter \
-            --enable-libdav1d
+            --enable-libdav1d \
+          || { echo "=== configure 失败，config.log 尾部如下 ==="; tail -80 ffbuild/config.log; exit 1; }
           # 注:--disable-postproc 在 ffmpeg 8.1+ 已失效(libpostproc 上游移除)
           make -j"$NUMBER_OF_PROCESSORS"
           make install
+
+      - name: 上传 config.log（configure 失败时诊断用）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-config-log
+          path: ffmpeg-*/ffbuild/config.log
+          if-no-files-found: ignore
 
       - name: 打包运行期归档并算 sha256
         shell: pwsh
