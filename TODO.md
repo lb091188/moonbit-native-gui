@@ -59,13 +59,13 @@
 
 ## mng 工具链复验·用户执行
 
-- [ ] **dev 页无壳复验**：执行者：用户执行——`cd examples/hello && mng dev` 起应用，与 `moon run .` 的生产形态对照
-  1. 按 ⌘⌥I——mac——或 F12——Windows/Linux 开检查器附窗：组件树里 `ui-scroll-content` 下直接是模板根 `ui-col`，没有 `mng-page` 行
-  2. 两形态对照 hello 声明式页：卡片宽度、内边距、与下方「基本窗口示例」的间距一致
-  3. 改 `hello.mng` 标题文字保存：热更后布局不跳，下方区块位置不动
-  4. 给模板根加 `flex: 1` 一类样式改动保存：dev 表现与生产构建一致
-     - flex: 1：让控件占满父容器剩余空间的样式写法。
-  - 用例：HL-1.4、HL-1.5、HL-5.9
+> 自动化分层（2026-12-09）：进程级链路已进 `local_ci.sh` mac 腿门禁，跑门禁即验，不再占真机清单——
+> - `scripts/mng_scenario.sh`：mng new 脚手架文件与 dev 形态生成码、dev 热更与重启编排（HOT / 受限表达式 HOT / script 与新符号 HOT→COLD / COLD 重启回改动页 / watch 的 NEW·GONE·SRC）、mng build 生产形态与生成码双形态、showcase 18 标签热更全覆盖
+> - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行）、HL-5.2（style 五字段 / shot PNG）、HL-5.3～5.4（mcp stdio 三行全链）、HL-5.8（tree --full 对照）
+> - 编辑器逻辑面在 CI 三腿：类型门禁、TextMate 离线分词、真 mng lsp 协议会话、linux 腿真 VS Code
+> 下表条目只写真机残余。
+
+- [ ] **dev 页无壳复验·真机残余**：HL-1.4 / HL-1.5 热更与日志链路已被 mng_scenario 门禁覆盖；剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行、两形态卡片宽度与间距观感一致——执行者：用户执行（HL-1.5、HL-5.9）
 
 - [ ] **mngui 向导壳**：`moon install ./tools/native-gui-tools/mng && moon install ./tools/native-gui-tools/mngui` 后裸 `mng`：
   - mng：本仓的开发者工具命令行，管新建工程、dev 热更、体检与打包发布。
@@ -78,14 +78,10 @@
      - 场景：SSH 远程这类没有图形界面的环境。
   5. 观感三件：任意页步骤条整体撑满窗宽；点数字方块换内容但高亮不动、顶部出预览提示条；「返回当前步」回进度页
      - 步骤条判据：连线随窗拉伸不缩成点。
-- [ ] **mng run / check / test**：
-  - 范围：任一工程。
-  1. `mng run`：build 后前台起应用，Ctrl-C 退出码透传
-  2. `mng check -p <包>`：参数透传
-  3. `mng test`：故意改挂一个测试，退出码非零
-- [ ] **mng icons**：`mng icons <任一 1024 PNG> -o /tmp/ic`——mac 出 `.ico` + `.icns` + `.iconset` 十档；linux / win 只出 ico 并提示 icns 跳过
+- [ ] **mng run / check / test**：包装逻辑有单测（mng 包 project wbtest）；剩真进程面——`mng run` build 后前台起应用、Ctrl-C 退出码透传、`mng check -p <包>` 参数透传、`mng test` 挂一个测试退出码非零——执行者：用户执行
+- [ ] **mng icons**：`mng icons <任一 1024 PNG> -o /tmp/ic`——mac 出 `.ico` + `.icns` + `.iconset` 十档；linux / win 只出 ico 并提示 icns 跳过；取证 `file` 应识别 MS Windows icon resource
   - .ico / .icns / .iconset：Windows 图标、macOS 图标、macOS 图标集三种图标文件形态。
-  - 取证：mac 的 `.ico` 用 `file` 命令验，应识别为 MS Windows icon resource。
+  - 自动化候选：产物档数与 `file` 判据可进 mac 腿脚本，未落地。
 - [ ] **mng ffmpeg-dll**：`mng ffmpeg-dll --dry-run` 打印计划不落盘；去 `--dry-run` 后 audio / video exe 旁应齐 5 支 dll；`--run` 起示例
   - 平台：Windows。
 - [ ] **工程面板**：已有工程裸 `mng` 应开「mng 工程面板」窗：
@@ -98,18 +94,11 @@
   4. 无 `mng.toml` / `moon.mod` 目录裸 `mng` 仍进新建向导
   5. dev 形态不跳向导
      - 界定：dev 形态指 `_build` 起的。
-- [ ] **mng new 脚手架冒烟**：
-  1. 仓库内 `mng new demo1`
-     - 裸名即建工程。
-     - demo1 需加进 `moon.work` members，否则按注册表解析。
-  2. `cd demo1 && moon run .` 起窗
-  3. `mng new page pages/about`；VS Code 命令面板「MNG: 新建页面」
-     - 行为：父目录现建。
-  - 热更步（原第 3 步）2026-12-09 随桌面热更降档删除——热更只在 web 端。
+- [ ] **mng new 脚手架·真机残余**：文件齐全 / dev 形态生成码 / moon.work 注册 / `moon run .` 起窗已被 mng_scenario 门禁覆盖；剩 `mng new page pages/about` 父目录现建、VS Code 命令面板「MNG: 新建页面」——执行者：用户执行
 - [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径
   - LSP：语言服务器协议，编辑器与编译器之间传补全、跳转、诊断的标准通道。
   - 范围：含 hover 的 `moon ide` 桥。
-- [ ] **mng LSP 令牌与跳转批**：`moon install ./tools/native-gui-tools/mng` 重建后 VS Code Reload Window，逐项验
+- [ ] **mng LSP 令牌与跳转批·真机残余**：协议面已被 CI 真 mng lsp 会话腿覆盖；剩 VS Code 装载后（`moon install ./tools/native-gui-tools/mng` 重建 + Reload Window）——
   1. class 跳转：模板里 class 条目跳到 `<style>` 定义行
   2. `var(--` 令牌补全：候选带中英文档说明、选中整段替换，不再吐坏 JSON 致提示全失
   3. 令牌 hover 与语义高亮
@@ -118,25 +107,14 @@
   - 补充：真机执行。
   - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——`mng dev` 在 Windows `run` 留空也应直起，不再报「sh 起不来」与「写不出 source map」。
   - 状态：已合入待真机。
-- [ ] **握手与折层**：
+- [ ] **握手与折层·真机残余**：握手不符日志 `[HOT→COLD]` → `[COLD] 应用已重启` 回改动页与正常 HOT 日志已被 mng_scenario 门禁覆盖；剩 components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
   - HOT：热更新，小改动不重启应用、原位生效。
   - COLD：改动超出热更范围时走重启生效。
-  1. `examples/hello` 起 `mng dev`，改 `hello.mng` script 加新 Store 保存 → 该改本应 COLD；若工具侧先推了 HOT 补丁，日志应出 `[HOT→COLD] 握手不符：注册表键集落后…` 随后 `[COLD] … 应用已重启`、应用回首页
-     - 回归判据：不再出现「补丁失败」后界面停在旧树。
-  2. 正常 HOT 日志 `[HOT] 补丁已应用`，应用日志同步
-     - 范围：只改字面量。
-  3. components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走
-     - 优先级：散参数 < class。
-- [ ] **检查器真机清单**：按 `测试文档/测试用例.md` 1.5 节 HL-5.1～5.4、5.6～5.9 与 A11Y-9 走，HL-5.5 已撤销
-  - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务，与 mngui 向导壳同一可执行，mng 二进制不链 GUI 库。
-  - HL-5.1～5.2：`mng dev` 起 hello 后 `mng inspect tree` / `shot` / `style <id>` 三命令取数；不经 `mng dev` 起的应用 inspect 连不上——未注入零监听。
-    - TSV：制表符分隔的行文本，一行一条记录。
-  - HL-5.3～5.4：`mng mcp` 的 initialize / tools/list / tools/call 三行 stdio 全链，含 `--run` 自拉起应用。
-    - MCP：让 AI 助手调外部工具的标准协议；stdio 即走标准输入输出。
-  - HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡。
-  - HL-5.8：默认树每个模板标签一行、自定义组件也是一行；「内部实现」开关与 `tree --full` 行数对照。
-  - HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效。
-  - A11Y-9：读屏听 hello 模板页，组件根朗读为组节点、名字报模板标签——三平台读屏器各跑一遍。
+- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
+  - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务。
+  1. HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
+  2. HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效
+  3. A11Y-9：读屏听 hello 模板页，组件根朗读为组节点、名字报模板标签——三平台读屏器各跑一遍
   - 附：Windows 管道臂由 CI Windows 腿回证。
 
 ## 示例与控件复验·用户执行
@@ -147,14 +125,9 @@
   3. 复选「启用功能」与开关 ON / OFF 同步联动（共用一个 Store）
 - [ ] **示例矩阵真机冒烟**：`examples/components`、`examples/system`、`examples/canvas`、`examples/hello` 四示例各起一次，侧栏页逐页点开——起得来、不空白、不崩
   - 背景：showcase 收拢改名为 components，新增 system 与 canvas，hello 改 mng 单文件入门样例；roadmap 该条挂「待验：真机冒烟」。
-- [ ] **布局缺省对齐 web**：窗根竖排顶层撑满窗宽、行容器子项缺省撑满行高，按 TP-1.2 与 SC-6.5 走
-  - Stretch：flexbox 交叉轴拉齐——子项沿垂直于排列方向的轴撑满容器。
-  1. `moon run examples/theme-playground` 起窗拖宽再缩回——四张卡左右随窗拉伸铺满内容区，不留右侧空白带
-     - 用例：TP-1.2。
-  2. `moon run examples/components` 进「代码文档」页 Markdown 段看三处——列表序号 / 圆点贴首行顶、表格单行格与多行格上缘对齐、引用竖条与整块内容等高
-     - 用例：SC-6.5。
-  3. `moon run examples/hello` 起窗拖宽——整页卡片随窗宽铺满，高度仍按内容
-  4. 抽查原先行内居中的段落没有走样——工具行、面包屑、sysmonitor 顶栏的图标文字不被拉变形
+- [ ] **布局缺省对齐 web·真机残余**：几何面已进 `gui/ui/layout_default_wbtest.mbt` 无头回归（窗根竖排撑满窗宽 / 高度按内容 / grow 占满 / 定尺寸优先于 Stretch / 行容器子项撑满行高 / 居中显式传 / 列容器撑满列宽）；剩观感三处与抽查——执行者：用户执行
+  1. `moon run examples/components` 进「代码文档」页 Markdown 段看三处——列表序号 / 圆点贴首行顶、表格单行格与多行格上缘对齐、引用竖条与整块内容等高（SC-6.5）
+  2. 抽查原先行内居中的段落没有走样——工具行、面包屑、sysmonitor 顶栏的图标文字不被拉变形
      - 需居中的容器显式传 `align_items=Center`。
 - [ ] **新窗首帧**：`cd examples/hello` 依次开三档子窗，**不动鼠标**每扇窗内容立即可见
   - 回归判据：不再白屏等鼠标。
@@ -176,28 +149,13 @@
   - 透明度段无「背景穿透」按钮，主窗不提供。
   - 透出判据：mac 透明档已拦 GPU 档。
   - 侧栏变化：少一项、其余页照常。
-- [ ] **模板 v-for**：components「数据展示」页「模板列表」段按 SC-4.11 走——加 / 删首 / 清空、行序一致、无残影；`mng dev` 下改 `vfor_demo` 行模板应 `[HOT→COLD]` 带原因重启
-- [ ] **项目级 build 与 dev watch**：
-  1. `cd examples/components && moon run ../../tools/native-gui-tools/mng -- build`：应列全部模板 OK 且 `moon check` 过
-     - 生成码会被覆盖成生产形态；CI 对账认 dev / 生产两种形态任一，直接提交也过，要回 dev 形态跑一轮 `mng dev`。
-  2. `mng dev` 跑着时新建 `.mng` → 日志 `[NEW]` 并自动重启；删除 → `[GONE]` 清生成码；改 `main.mbt` → `[SRC]` 并重启
-  3. 双形态提交：把生产形态生成码推一次，CI 生成物对账腿应过
-     - 执行者：CI。
-     - 双形态：同一份生成码文件，`mng dev` 写热更形态、`mng build` 写生产形态。
-- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置；同目录 `mng dev` 改 `hello.mng` 保存看声明页热更
+- [ ] **模板 v-for·真机残余**：SC-4.11 数据面已进 `examples/components/vfor_wbtest.mbt` 无头回归（加三条按序 / 删首前移 / 清空归零续号）；剩拖动滚动无残影观感——执行者：用户执行
+- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置；同目录 `mng dev` 改 `hello.mng` 保存看声明页热更——执行者：用户执行
   - 用例：HL-1.4。
-- [ ] **热更真机复验**：
+- [ ] **热更真机复验·真机残余**：HOT / 受限表达式 / script 与新符号 COLD 重启回页 / watch 已被 mng_scenario 门禁覆盖；剩状态保活与 Linux 真机——执行者：用户执行
+  1. 状态保活：`examples/hello` 起 dev，stepper 调到 7 再只改字面量走 HOT，值仍 7；COLD 后回 0
+  2. Linux 真机：`<style>` 段布局属性样式化（字号 / 颜色值随保存热更）另走一遍
   - 环境：`cd examples/hello`，`mng.toml` 已提交。
-  - 平台：下列步骤走 mac；`<style>` 段布局属性样式化另需 Linux 真机走一遍。
-  1. `moon run ../../tools/native-gui-tools/mng -- dev` 起应用
-  2. 改 `hello.mng` 标题 / 提示字面量保存 → HOT
-     - 读数：mng 日志 `[HOT] 补丁已推送`、应用日志 `HELLO-DEV: 模板补丁已应用`；`<style>` 类规则的字号 / 颜色值随保存热更
-  3. 改插值与按钮回调里的受限表达式 → 受限文法内 HOT；新函数 / 新符号 → `[HOT→COLD]` 带原因
-  4. 改 script 状态声明 → COLD，重启后自动回首页
-  5. stepper 调到 7 再只改字面量走 HOT，值仍 7；COLD 后回 0
-     - 判据：状态保活。
-  6. v-for 面：`cd examples/components` 起 `mng dev`，改 `pages/vfor_demo.mng` 行模板应 `[HOT→COLD]` 带原因重启
-     - 用例：SC-6.6。
 - [ ] **编辑器真机复验**：`cd tools/vscode-mng && npx @vscode/vsce package` 打 0.2.15 vsix 安装 → Reload Window，按 `tools/vscode-mng/README.md` 清单走——语义着色、TextMate 着色、snippets、补全、Problems 诊断、hover、跳转、命令面板「MNG: 新建页面」
   - vsix：VS Code 插件安装包格式。
   - 覆盖安装加 `--force`。
@@ -222,9 +180,9 @@
   - 平台：mac。
   - 缺省：`urgent=true` 为缺省档。
   - 其余平台读数：Linux 报 `dbus`、Windows 报 `win-balloon`。
-- [ ] **终端控件真机验收**：控件已合入但没挂进任何示例，没有真机入口——先在 components 挂一页，挂完按下列面验
+- [ ] **终端控件真机验收·真机残余**：模型 / ANSI / 绘制 / 输入四面已有 `gui/ui` 四个 wbtest 无头守护；剩真机入口与观感——先把控件挂进 components 开一页（开发项），挂完按下列面验——执行者：用户执行
   - 终端控件：库里的 `terminal`，等宽网格显示命令行文字，喂文本即可用。
-  - 验收面：16 / 256 / truecolor 三档着色；转义控制串清洗后不花屏；回看缓冲、滚动条与拖选；键入经 `on_input` 出口回显。
+  - 验收面：16 / 256 / truecolor 三档着色观感；转义控制串清洗后不花屏；回看缓冲、滚动条与拖选；键入经 `on_input` 出口回显。
     - truecolor：一千六百多万色的完整彩色。
     - 回看缓冲：滚上去还能看到的历史输出行。
 
@@ -237,7 +195,8 @@
 > - deb：Debian 系 Linux 的软件包格式。
 > - AppImage：Linux 的单文件免安装应用格式。
 
-- [ ] **A1 mac 打包**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package`——`.mng/dist/` 应出 `Native GUI Showcase.app` + `showcase-0.1.0-darwin-aarch64.dmg/.zip` 三件；挂 DMG 拖装运行；看 Dock 图标与资源
+- [ ] **A1 mac 打包**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package`——`.mng/dist/` 应出 `Native GUI Showcase.app` + `showcase-0.1.0-darwin-aarch64.dmg/.zip` 三件；挂 DMG 拖装运行；看 Dock 图标与资源——执行者：用户执行
+  - 自动化候选：产物三件存在与 `file` 判据可进 mac 腿脚本；DMG 拖装 / Gatekeeper / Dock 图标归真机。
   - 已知现象：adhoc 首启 Gatekeeper 右键放行。
   - adhoc 签名：没有开发者证书的临时签名。
   - Gatekeeper：macOS 的应用安全门，拦未核验的应用，右键打开可放行。
@@ -249,9 +208,10 @@
   2. 应用内检查下载替换重启：版本变新、自动弹新窗、`.mng-old` 清理、不再报更新
 - [ ] **A2 更新器·CI 真实清单腿**：mac 装 0.1.0 → CI 发 0.2.0 draft → 应用内走检查下载替换重启全链
   - 依赖：release-app 首跑。
-- [ ] **A2 mng publish**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package && moon run ../../tools/native-gui-tools/mng -- publish --no-upload --repo <owner>/<repo>`——`.mng/dist/update.json` 应含 darwin-aarch64 的 zip 条目；真上传档核 draft Release 产物清单后删
+- [ ] **A2 mng publish**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package && moon run ../../tools/native-gui-tools/mng -- publish --no-upload --repo <owner>/<repo>`——`.mng/dist/update.json` 应含 darwin-aarch64 的 zip 条目；真上传档核 draft Release 产物清单后删——执行者：用户执行
   - 前置：装 gh 并 `gh auth login`。
   - zip 条目：url 指 releases/download、sha256 与 `shasum -a 256` 一致。
+  - 自动化候选：update.json 条目结构与 sha256 对账可进 mac 腿脚本；真上传归用户。
 - [ ] **release-app CI 首跑**：推 tag `app-v0.1.0` 触发——打包腿出 DMG / zip、汇总腿出 `update.json` 并发 draft Release；win / linux job 骨架已注释预置，对应腿合入后取消注释启用
   - 执行者：用户执行。
   - update.json：只含 darwin-aarch64 的 zip 条目。
