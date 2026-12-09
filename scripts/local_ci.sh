@@ -43,7 +43,10 @@ do_sync() {
   note "sync:同步工作树到远端"
   # dll 是运行期资源、不入库:win10 副本的 vendor/win/bin 单独维护一份 ffmpeg dll,
   # 同步时排除所有 dll——既不被 mac 侧的缺失覆盖,也不被 --delete 删掉。
-  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude='._*' --exclude='*.dll')
+  # docs/.vitepress/dist 与 .mng 是本地构建产物(文档站 build / mng package 出):
+  # hash 命名的产物每构建一次就换名,同步进副本后下轮全算「删除项」,几百条直接
+  # 闸住删除保护——两侧清单一律排除。
+  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude='._*' --exclude='*.dll' --exclude=docs/.vitepress/dist --exclude=.mng)
   rsync -a --delete "${excludes[@]}" \
     "$ROOT/" "$COMPANY_HOST:natigui/repo/" >/dev/null \
     && ok "sync:company Linux 挂载点" || bad "sync:company Linux 挂载点"
@@ -64,7 +67,7 @@ do_sync() {
   # 里的 $_ 会被外层 powershell 展开成空(2026-12-09 实测 \$ 传到内层只剩
   # .FullName),命令行形态一律 -File 化,gate-*.ps1 同范式。
   ( cd "$ROOT" && find . \
-      \( -name _build -o -name .mooncakes -o -name .git -o -name node_modules -o -name target \) -prune \
+      \( -name _build -o -name .mooncakes -o -name .git -o -name node_modules -o -name target -o -name .mng -o -path ./docs/.vitepress/dist \) -prune \
       -o -type f -not -name '._*' -not -name '*.dll' -print | sed 's|^\./||' | sort ) \
     > /tmp/natigui-mac-files.txt
   scp -q scripts/win/sync_list.ps1 "$WIN_HOST:C:/natigui/sync_list.ps1" \
@@ -74,7 +77,7 @@ do_sync() {
   : > /tmp/natigui-win-files.txt
   if [ -s /tmp/natigui-win-raw.txt ]; then
     LC_ALL=C tr -d '\r' < /tmp/natigui-win-raw.txt \
-      | grep -vE '(^|/)(\._[^/]*|_build|\.mooncakes|\.git|node_modules|target)/|(^|/)\._[^/]*$|\.dll$' \
+      | grep -vE '(^|/)(\._[^/]*|_build|\.mooncakes|\.git|node_modules|target|\.mng|\.vitepress/dist)/|(^|/)\._[^/]*$|\.dll$' \
       | sort > /tmp/natigui-win-files.txt
     comm -13 /tmp/natigui-mac-files.txt /tmp/natigui-win-files.txt > /tmp/natigui-deleted.txt
   else
@@ -213,6 +216,12 @@ do_win() {
     "virsh --connect qemu:///system domstate win10 | grep -q running || virsh --connect qemu:///system start win10 >/dev/null" \
     || { bad "win:VM 启动"; return; }
   sleep 8
+
+  # 门禁脚本以仓库为唯一事实源,每轮下发——VM 上的旧副本曾引用已移出的
+  # apps/airtype,构建腿假红;脚本只活在 VM 上就必然漂移。
+  for g in gate-check gate-test gate-build; do
+    scp -q "scripts/win/$g.ps1" "$WIN_HOST:C:/natigui/$g.ps1" || bad "win:$g.ps1 下发"
+  done
 
   ssh -o BatchMode=yes "$WIN_HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/gate-check.ps1" \
     > /tmp/lc-win-check.log 2>&1 && grep -q "check exit: 0" /tmp/lc-win-check.log \
