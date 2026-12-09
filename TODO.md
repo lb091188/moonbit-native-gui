@@ -246,11 +246,12 @@
   - 待验：Windows release 链接档（已过 mng --release 链接）；三端真机观感与性能读数对照（纯光栅 → 系统后端）
   - 定位：纯光栅退为无系统库环境的兜底占位，系统后端成为 mac / win 缺省
 
-- [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
-  - 发布链先上游后下游：yoga-mbt 0.1.3、mdparse 0.1.2、native-gui 0.3.5、gui-gpu 0.1.1、gui-media 0.2.1（随钉 ffmpeg-mbt@0.3.0）、gui-webview 0.2.1、native-gui-tools 0.1.1；native-env 零改动不发
-  - 全仓钉版批照 f5426909（0.3.4 发版提交）形态：examples/experiment 钉版 + 脚手架兜底版本 + roadmap/TODO 仓外腿说明同批
-  - dev → master 走 PR 预跑（ci.yml 只在 push master/mac 与 pull_request 触发，dev 的 358 提交从未过远端 CI）——PR 上 CI 与 size-gate 全绿再 merge，merge 后 `gh run watch` 收口
-  - ci.yml Windows 缓存 key 随新归档升级（归档先 `gh release upload` 再改 key，顺序颠倒 Windows 腿 404）
+- [ ] **0.4.0 发版 + master 合并（B 批）**：版本号与全仓钉版已升好（2026-12-10），三端门禁全绿；剩发布与合并
+  - 发布链先上游后下游：native-env 0.1.0（首次发，native-gui 依赖它）、yoga-mbt 0.1.3、mdparse 0.1.2、ffmpeg-mbt 0.3.0（已发）、gui-gpu 0.1.1、gui-media 0.2.1、gui-webview 0.2.1、native-gui-tools 0.1.1、native-gui 0.4.0
+  - 已同批：examples/experiment 钉版、脚手架兜底版本、roadmap 当前版本、依赖钉（yoga / mdparse）
+  - 发版动作：逐包 `moon publish`（native-env 必须最先）
+  - dev → master 走 PR 预跑（ci.yml 只在 push master/mac 与 pull_request 触发）：PR 上 CI 与 size-gate 全绿再 merge，merge 后 `gh run watch` 收口
+  - size-gate 注意：系统原生后端（CG / D2D）会抬高 mac / win 体积，若超 max(5%, 128KB) 需同批更新基线
   - 主分支验收口径：master 上 CI 与 size-gate 最新运行均 success
 
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
