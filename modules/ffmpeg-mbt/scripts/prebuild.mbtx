@@ -67,13 +67,14 @@ let win_dll_url : String =
   "ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip"
 
 ///|
-/// 本仓 vendor-v1 Release 的 Windows 归档（win-ffmpeg-vendor workflow 产物）。
+/// 本仓 vendor-v1 Release 的 Windows 归档（win-ffmpeg-vendor workflow 产物，
+/// 2026-12-09 起为 runner 内 msvc 自编的无编码器口径）。
 /// sha256 回填后这一路优先于上游 BtbN；sha 空串表示尚未上传，直接走上游。
-let win_vendor_archive_name : String = "ffmpeg-windows-x64-9.0-lgpl-shared.zip"
+let win_vendor_archive_name : String = "ffmpeg-windows-x64-9.0.2-lgpl-shared.zip"
 
 ///|
 let win_vendor_archive_sha : String =
-  "8e14b2ae384982830d60a98cfc5c66d6bfcaf59d17f42170ca914edc1be38516"
+  "3cfe742f8c30e100789c4b4188bdade9a63bc1cf6eb12cd3acda4c858c22767d"
 
 ///|
 /// 单个 dll 的体积下限：用来判掉残缺/半截文件，不是精确校验。
@@ -88,12 +89,13 @@ let vendor_bases : Array[String] = [
 ]
 
 ///|
-/// mac 归档 10MB 量级；Windows 归档是 dll（64MB 量级）：按 800KB/s 的慢网也要
-/// 90 秒以上，总预算按体积给足，否则「数据还在流、预算先到」会把这一路判死。
+/// mac 归档 8MB 量级；Windows 归档同量级（无编码器口径自编，5 支 dll）：
+/// 按 800KB/s 的慢网也要 90 秒以上，总预算按体积给足，否则「数据还在流、
+/// 预算先到」会把这一路判死。
 let mac_vendor_budget_ms : Int32 = 240_000
 
 ///|
-let win_vendor_budget_ms : Int32 = 480_000
+let win_vendor_budget_ms : Int32 = 240_000
 
 ///|
 /// Linux 归档 10MB 量级，预算与 mac 同档。

@@ -41,7 +41,7 @@ so 互引用 `$ORIGIN`）；归档按构建机 glibc 版本链接，显著更老
 头路径经 prebuild 的 `vars.FFMPEG_INC` 注入 stub 编译）。**运行期 dll 不在
 仓库里**：构建时 prebuild 会把它们取到 `vendor/win/bin/`（与 macOS 的
 `vendor/mac` 对称，不入库；缺失则取 `vendor-v1` Release 的
-`ffmpeg-windows-x64-9.0-lgpl-shared.zip`——GitHub/gitee 双镜像 + sha256
+`ffmpeg-windows-x64-9.0.2-lgpl-shared.zip`——GitHub/gitee 双镜像 + sha256
 校验，都拿不到才退 BtbN 上游；上游是全功能构建、含编码器，与无编码器口径
 不同，prebuild 会出声提示；离线可用 `NATIVE_GUI_FFMPEG_ZIP` 指本地 zip，
 `NATIVE_GUI_SKIP_VENDOR=1` 跳过）。**开发期不必把 dll 复制到 exe 旁**：这 5 个

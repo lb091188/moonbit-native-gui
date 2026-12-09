@@ -122,6 +122,11 @@ jobs:
           # 注:--disable-postproc 在 ffmpeg 8.1+ 已失效(libpostproc 上游移除)
           make -j"$NUMBER_OF_PROCESSORS"
           make install
+          # ffmpeg 的 msvc shared 构建不把导入库装进 prefix/lib（第九跑实证：产出在编译树
+          # 子目录 libavutil/avutil.lib 等，install 规则只装 dll/头/pc）——手动补齐，
+          # 打包 step 从 prefix\lib 取 .lib 出 dev artifact
+          cp -f libavutil/avutil.lib libavformat/avformat.lib libavcodec/avcodec.lib \
+            libswresample/swresample.lib libswscale/swscale.lib "$tmp/prefix/lib/"
 
       - name: 上传 config.log（configure 失败时诊断用）
         if: failure()

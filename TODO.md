@@ -283,7 +283,8 @@
 - [ ] **ffmpeg-mbt 裸流解码 + 无编码器构建（A 批，✅ 已发布 0.3.0，2026-12-09）**：moonscrcpy 急用，ffmpeg-mbt 零依赖、就地 `moon publish` 不等 master 合并
   - 任务一 RawVideoDecoder：C 桩 vf_raw_* + MoonBit 面 + wbtest（h264/h265/av1 三素材按 AU 拆包喂）+ 素材入 src/testdata——mac 实测 12/12 全绿（h264 12 帧 / h265 别名 10 帧 / av1 libdav1d 软解 9 帧）
   - 任务二构建裁剪：三平台统一 `--disable-encoders --disable-muxers --disable-avdevice --disable-avfilter`（postproc 已随 ffmpeg 8.1 上游移除，选项写上反而构建失败）；av1 走 libdav1d（原生 av1 解码器是 hwaccel 包装无硬件直接失败）；av1 软解在 vendor 归档实证（mac C 探针 + Linux 容器探针 + 搬家后 $ORIGIN 零配置互认）
-  - mac 归档 7.9MB 无编码器版已产 vendor-v1 Release 并回填 sha；Linux 归档 x86_64 9.9MB 同批；Windows workflow 已改自编形态、**首跑待触发**（msvc + msys2 + dav1d 编排首轮可能要修）——首跑成功后回填 win_vendor_archive_sha 并替换入库 vendor/*.lib（旧 BtbN dev 内容与新 dll ABI 兼容，替换属清洁度改进）
+  - mac 归档 7.9MB 无编码器版已产 vendor-v1 Release 并回填 sha；Linux 归档 x86_64 9.9MB 同批；**Windows 归档 8.0MB 自编版已产 vendor-v1 Release 并回填 sha（2026-12-09 workflow 首跑成功，9 轮编排修复：dav1d C11 atomics 三坑 + msys2 link 冲突 + nasm PATH + meson 库名 + CRT 形态，见 workflow 文件内注释）**；vendor/include 已替换为自编 9.0.2 头（5 目录无编码器口径）
+  - 挂账（不阻塞）：vendor/*.lib 仍为旧 BtbN 内容（与新 dll ABI 兼容）——workflow 已补「导入库复制进 prefix/lib」修复（ffmpeg msvc 构建不自动装 .lib），下次触发 workflow（如 ffmpeg 升级）时 artifact 会带上，届时替换并删 avdevice.lib/avfilter.lib
   - **发布与回执（2026-12-09）**：`moon publish` 200 OK；干净工程 `moon add NoahLiu/ffmpeg-mbt@0.3.0` 实装 `.mooncakes` 核实 version=0.3.0，双用例真解通过——Demuxer 容器路 96x64 出 24576 字节、RawVideoDecoder 裸流路 max_width=160 缩放出 160x120 共 76800 字节，`ffmpeg_version()=4129126`（63.1.102 = ffmpeg 9.0.2）；用户窗口冒烟 audio/video 通过
   - gui-media 依赖钉已升 @0.3.0（moon.work 按名+版本匹配，漏改本地解析直接失败）；gui-media 本体版本号不动、不发版
 - [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
