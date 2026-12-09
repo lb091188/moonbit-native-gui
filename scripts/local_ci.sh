@@ -3,7 +3,7 @@
 #
 # 用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]
 #   sync  同步工作树到两个远端(company Linux 容器挂载点 + win10 C:\natigui\repo)
-#   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/文档站
+#   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/mng 场景/文档站
 #   linux company 容器腿:CI linux job 同款(check/test/build/xvfb 冒烟)
 #   bare  company 裸容器腿:CI linux-bare job 同款(占位降级三判定)
 #   win   company win10 VM 腿:CI windows job 同款(check/test/媒体真解码/build --release)
@@ -152,6 +152,16 @@ do_mac() {
     done < <(find examples -type f -name "*.mng" -not -path "*/.mooncakes/*" -not -path "*/_build/*" -not -path "*/target/*")
     exit $rc ) > /tmp/lc-mac-gen.log 2>&1 \
     && ok "mac:生成物新鲜度对账" || { bad "mac:生成物新鲜度对账"; tail -6 /tmp/lc-mac-gen.log; }
+
+  # mng 应用侧场景(进程级:mng new 脚手架/dev 热更与重启编排/showcase 18 标签热更全覆盖;
+  # 不在 CI、只本地——起真进程,跑完自动还原 moon.work)
+  ( cd "$ROOT" && bash scripts/mng_scenario.sh ) > /tmp/lc-mac-scenario.log 2>&1 \
+    && ok "mac:mng 应用侧场景" || { bad "mac:mng 应用侧场景"; tail -8 /tmp/lc-mac-scenario.log; }
+
+  # mng inspect / mcp 端到端(进程级:MNG_INSPECT=1 起 hello,tree/style/shot 对账
+  # + mcp stdio 三行全链,对应用例 HL-5.1~5.4 / 5.8;不在 CI、只本地)
+  ( cd "$ROOT" && bash scripts/inspect_scenario.sh ) > /tmp/lc-mac-inspect.log 2>&1 \
+    && ok "mac:inspect/mcp 端到端" || { bad "mac:inspect/mcp 端到端"; tail -8 /tmp/lc-mac-inspect.log; }
 
   if [ "${NATIGUI_SKIP_DOCS:-0}" != "1" ]; then
     ( cd "$ROOT/docs" && npm run build --silent ) > /tmp/lc-mac-docs.log 2>&1 \
