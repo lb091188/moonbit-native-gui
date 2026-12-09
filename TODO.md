@@ -232,6 +232,13 @@
 
 ## 开发待办
 
+- [ ] **系统原生渲染后端（mac CoreGraphics / win Direct2D）· 在途**：`cr_*` 一族三后端同构——会话槽 16、目标位图归 MoonBit、用户空间为内存行坐标；后端细档 0 纯光栅 / 1 cairo / 2 CoreGraphics / 3 Direct2D，无系统库环境退纯光栅兜底
+  - 已验证 2026-12-09：mac 本机 gui 全名单 1553 全绿；Linux 容器 ui 包 355 全绿；六桩语法门禁过；`inspect_scenario` 12 断言全绿——无头 shot 已走 CoreGraphics 出图
+  - 跟改·绘制记账：系统后端不做视口剔除（`raster()` 为 None），`paint_epoch` 会从「真画到」退化成「访问过」，中央动画登记表的摘表守卫失去判据——修前 mac / linux 同一条动画用例红。改法 `Painter::rect_in_clip` 按 painter 裁剪框判交记账，不动剔除策略、零视觉与性能影响
+  - 待收紧的差异项：D2D `cr_clip` 退路径 bbox 轴对齐、`cr_arc` 折线展开（弦高 <0.3%r）、混合模式按 ID2D1DeviceContext 成败分档退 SourceOver、圆角精确 mask 未做、WIC 读回路径
+  - 待验：Windows release 链接档；三端真机观感与性能读数对照（纯光栅 → 系统后端）
+  - 定位：纯光栅退为无系统库环境的兜底占位，系统后端成为 mac / win 缺省
+
 - [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
   - 发布链先上游后下游：yoga-mbt 0.1.3、mdparse 0.1.2、native-gui 0.3.5、gui-gpu 0.1.1、gui-media 0.2.1（随钉 ffmpeg-mbt@0.3.0）、gui-webview 0.2.1、native-gui-tools 0.1.1；native-env 零改动不发
   - 全仓钉版批照 f5426909（0.3.4 发版提交）形态：examples/experiment 钉版 + 脚手架兜底版本 + roadmap/TODO 仓外腿说明同批
