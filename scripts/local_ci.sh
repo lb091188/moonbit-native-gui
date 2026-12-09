@@ -59,40 +59,45 @@ do_sync() {
   # 救火,坑见 experience/adaptation/windows.md)。
   # 清单口径与 rsync excludes 一致;*.dll 必须拦在删除集外——win10 副本
   # vendor/win/bin 的 ffmpeg dll 单独维护、不在 mac 侧,误列即整包被删。
-  # 中文文件名两处编码坑:列清单显式 UTF-8 stdout(缺省按控制台代码页 GBK 出);
-  # 删除清单 scp 成文件由 PowerShell 按 UTF-8 读——不走 ssh 参数通道,sshd 的
-  # cmd 按 GBK 解析参数会把中文路径写坏。
+  # 中文文件名编码:清单与删除清单都走文件通道(scp + powershell -File,UTF8 读),
+  # 不走 ssh 参数通道——win10 sshd 默认 shell 是 powershell,-Command "..." 双引号
+  # 里的 $_ 会被外层 powershell 展开成空(2026-12-09 实测 \$ 传到内层只剩
+  # .FullName),命令行形态一律 -File 化,gate-*.ps1 同范式。
   ( cd "$ROOT" && find . \
       \( -name _build -o -name .mooncakes -o -name .git -o -name node_modules -o -name target \) -prune \
       -o -type f -not -name '._*' -not -name '*.dll' -print | sed 's|^\./||' | sort ) \
     > /tmp/natigui-mac-files.txt
-  ssh -o BatchMode=yes "$WIN_HOST" \
-    "powershell -NoProfile -Command \"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-ChildItem -LiteralPath C:/natigui/repo -Recurse -File | ForEach-Object { \$_.FullName.Replace('\\','/').Replace('C:/natigui/repo/','') }\"" \
-    > /tmp/natigui-win-raw.txt 2>/dev/null
+  scp -q scripts/win/sync_list.ps1 "$WIN_HOST:C:/natigui/sync_list.ps1" \
+    && ssh -o BatchMode=yes "$WIN_HOST" \
+      "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/sync_list.ps1" \
+      > /tmp/natigui-win-raw.txt 2>/dev/null
   : > /tmp/natigui-win-files.txt
   if [ -s /tmp/natigui-win-raw.txt ]; then
-    tr -d '\r' < /tmp/natigui-win-raw.txt \
+    LC_ALL=C tr -d '\r' < /tmp/natigui-win-raw.txt \
       | grep -vE '(^|/)(\._[^/]*|_build|\.mooncakes|\.git|node_modules|target)/|(^|/)\._[^/]*$|\.dll$' \
       | sort > /tmp/natigui-win-files.txt
     comm -13 /tmp/natigui-mac-files.txt /tmp/natigui-win-files.txt > /tmp/natigui-deleted.txt
   else
     : > /tmp/natigui-deleted.txt
-    bad "sync:win10 副本清单列取失败,本轮跳过删除项对齐"
+    bad "sync:win10 副本清单为空,本轮跳过删除项对齐"
   fi
+  # 阈值闸在推送前:超 200 条视为副本结构性漂移,连 tgz 都不推。
+  if [ "$(wc -l < /tmp/natigui-deleted.txt | tr -d ' ')" -gt 200 ]; then
+    rm -f "$tgz"
+    bad "sync:win10 删除项超 200 条视为副本漂移,不盲删不推送——前 10 条: $(head -10 /tmp/natigui-deleted.txt | tr '\n' ' ')"
+    return
+  fi
+  [ -s /tmp/natigui-deleted.txt ] \
+    && sed 's/$/\r/' /tmp/natigui-deleted.txt > /tmp/natigui-delete-list.txt \
+    && scp -q /tmp/natigui-delete-list.txt "$WIN_HOST:C:/natigui/delete-list.txt"
+  # delete-list 必须写 CRLF:powershell 5 的 Get-Content 不把孤立 LF 当行尾,
+  # LF 文件整读成一行,拼接路径含 \n 全部静默失败(2026-12-09 实测)。
   scp -q "$tgz" "$WIN_HOST:C:/natigui/sync.tgz" \
+    && scp -q scripts/win/sync_apply.ps1 "$WIN_HOST:C:/natigui/sync_apply.ps1" \
     && ssh -o BatchMode=yes "$WIN_HOST" \
-      "tar -xzf C:/natigui/sync.tgz -C C:/natigui/repo; \$lc=\$LASTEXITCODE; Remove-Item C:/natigui/sync.tgz -ErrorAction SilentlyContinue; exit \$lc" \
-    && ok "sync:win10 仓库" || bad "sync:win10 仓库"
-  local deleted_count
-  deleted_count=$(wc -l < /tmp/natigui-deleted.txt | tr -d ' ')
-  if [ "$deleted_count" -gt 200 ]; then
-    bad "sync:win10 删除项 ${deleted_count} 条超阈值不盲删——前 10 条: $(head -10 /tmp/natigui-deleted.txt | tr '\n' ' ')"
-  elif [ "$deleted_count" -gt 0 ]; then
-    scp -q /tmp/natigui-deleted.txt "$WIN_HOST:C:/natigui/delete-list.txt" \
-      && ssh -o BatchMode=yes "$WIN_HOST" \
-        "powershell -NoProfile -Command \"Get-Content -Encoding UTF8 C:/natigui/delete-list.txt | ForEach-Object { Remove-Item -LiteralPath ('C:/natigui/repo/' + \$_) -Recurse -Force -ErrorAction SilentlyContinue }; Remove-Item C:/natigui/delete-list.txt -ErrorAction SilentlyContinue\"" \
-      && ok "sync:win10 删除项对齐(${deleted_count} 项)" || bad "sync:win10 删除项对齐"
-  fi
+      "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/sync_apply.ps1" \
+    && ok "sync:win10 仓库(含删除项对齐 $(wc -l < /tmp/natigui-deleted.txt | tr -d ' ') 条)" \
+    || bad "sync:win10 仓库"
 }
 
 # ---------------------------------------------------------------- mac 腿

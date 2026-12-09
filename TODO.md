@@ -46,11 +46,10 @@
   - 提案收纳(2026-12-09):`inspector-service.md` 已删——检查器服务化已合入,待验面在 roadmap「检查器 GUI 工具」与 HL-5.x 用例;`window-material.md` 原样保留。
 ## CI 与门禁
 
-- [ ] **local_ci.sh sync 的 win10 删除清单**：修法已落地（2026-12-08，算法改对副本实况算）——待 win10 开机后实跑 `bash scripts/local_ci.sh sync` 闭环
-  - 执行者：用户执行。
-  - 判据：输出「sync:win10 删除项对齐（N 项）」且 N 与 mac 近期删除一致；win10 副本 `vendor/win/bin` 的 ffmpeg dll 仍在；中文目录「测试文档」未误删。
-  - 保险：删除集超 200 条视为副本漂移不盲删只报前 10 条；VM 没开机当轮跳过删除项对齐。
-  - 顺带：副本陈货清理后留了 `C:\natigui\repo.old-graveyard` 留底，确认无丢失可删。
+- [x] **local_ci.sh sync 的 win10 删除清单**：✅ 闭环（2026-12-09）——实跑「删除项对齐 151 条」，「测试文档」与今日新推文件完好，win 独有陈货（airtype 整目录、.DS_Store 垃圾）清空
+  - 首跑连环踩坑与终形态见 `experience/adaptation/windows.md`：win10 sshd 默认 shell 是 powershell（`-Command` 的 `$_` 被外层展开成空）、ps1 必须带 UTF-8 BOM（GBK 吞换行并行）、`Get-Content` 不认孤立 LF、BSD `tr` 非法字节中止——powershell 交互一律 `-File` 化（`scripts/win/sync_*.ps1`）
+  - dll 判据事实修正：dll 从未归位（11-27 归位失败，`copy-dll.ps1` 的源副本也无），sync 对齐面被过滤不碰 dll 无损失——下次 win 腿构建时 prebuild 自动下载自愈
+  - 顺带：`repo.old-graveyard` 留底确认无丢失可删
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
@@ -61,7 +60,7 @@
   - mac 真机读数 2026-12-08：静置 CPU 到 0、2 分钟内存 +0.7 MB 噪声级走平；切页动画正常走、离页 CPU 即回 0、切回续帧不跳变、停转钮生效；GPU 画布页静置 CPU 1–2%、内存波动非单调（166.9 回落 161.9）
   - 边界：sysmonitor 真机另有一条残余泄漏与本案不同源，读数勿混判——见开发待办 sysmonitor 条
   - 验证·用户执行（剩 win 腿）：
-    4. win 同口径复验：静置 CPU 接近空闲档，无持续占用
+    4. win 同口径复验：静置 CPU 接近空闲档，无持续占用——无头 ssh 预读数（2026-12-09）：内存 48.5→48.6 MB 走平 ✅；CPU 单核忙等（100%）判无头会话口径失真不作数，真机桌面复验留晚上
   - 真机抓出的登记表误摘 bug 已修复并 mac 真机收口（2026-12-09），教训回写 `experience/adaptation/common.md`
 
 ## mng 工具链复验·用户执行

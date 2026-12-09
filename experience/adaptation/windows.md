@@ -663,10 +663,17 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **win10 门禁副本的 ffmpeg dll 维护**：CI Windows job 自行下载 BtbN dll 放 PATH，本地 win10 副本 `C:\natigui\repo` 不入库 vendor dll——从工程副本 `C:\natigui\wb\modules\ffmpeg-mbt\vendor\win\bin` 复制 7 个 dll 到副本同路径，`gate-test.ps1` / `gate-build.ps1` 把该目录加进 PATH 即可跑媒体真解码测试。同步脚本 local_ci.sh 用 `--exclude='*.dll'` 保护副本 dll 不被 mac 侧同步覆盖或 `--delete` 删掉。判据：`gui-media media` 42/42 含视频循环重播 + 音频冒烟。
 - **win10 副本是「坟场」——tar 同步只增不删，陈年旧文件留着就能让门禁假红**，2026-11-27 实测：win 腿 check 突然报某应用的 `perm_text` 双定义、`qr_canvas` 未绑定——本机同文件干净。根因：win10 无 rsync，同步走 tar 覆盖 + 删除清单兜底，而删除清单是**对公司 Linux 副本**算的（刚被 `--delete` 同步过，恒为空），于是本地历史上删掉的文件在 win10 永远留着——连仓库重构前 gui 模块还在仓库根时代的 `base/`、`chart/`、`dbus/` 整层都在，累计一千一百多个陈货；某应用重构前的旧文件与现文件同包双定义即炸。
   - 对齐法：win10 上 dll 目录（`modules\ffmpeg-mbt\vendor\win\bin`）先挪走 → 旧树整体改名留底 → mac 重推 sync tar 解到全新 `repo\` → dll 归位 → 重跑 win 腿。
-  - 修法已落地（2026-12-08）：删除清单改对 win10 副本实况算——`find` 列 mac 清单、ssh 跑 PowerShell 列副本清单，`comm -13` 出删除集逐条远端删。三道保险：
+  - 修法已落地（2026-12-08）并于 2026-12-09 首次实机闭环（删除项对齐 151 条，中文目录与今日新推文件完好）：删除清单改对 win10 副本实况算——`find` 列 mac 清单、PowerShell 列副本清单，`comm -13` 出删除集逐条远端删。三道保险：
     - dll 与排除目录拦在删除集外——win 清单按目录段滤 `_build` / `.mooncakes` / `.git` / `node_modules` / `target` 与 `*.dll`，副本里单独维护的 ffmpeg dll 不会误列成「mac 没有」被整包删光。
-    - 中文文件名两处编码坑：列清单显式 `[Console]::OutputEncoding=UTF8`（PowerShell stdout 缺省按控制台代码页 GBK 出，「测试文档」对不齐清单）；删除清单 scp 成文件由 `Get-Content -Encoding UTF8` 读——不走 ssh 参数通道，sshd 的 cmd 按 GBK 解析参数会把中文路径写坏。
-    - 超阈值不盲删：删除集超 200 条视为副本结构性漂移，只报前 10 条不执行；ssh 列清单失败（VM 没开机）当轮跳过删除项对齐，不会把空清单算成「全删」。
+    - 中文文件名编码：清单显式 `[Console]::OutputEncoding=UTF8`（PowerShell stdout 缺省按控制台代码页 GBK 出，「测试文档」对不齐清单）；删除清单 scp 成文件由 `Get-Content -Encoding UTF8` 读——不走 ssh 参数通道。
+    - 超阈值不盲删（闸在推送前）：删除集超 200 条视为副本结构性漂移，**连 tgz 都不推**，只报前 10 条；清单为空（VM 没开机/列取失败）当轮跳过删除项对齐，不会把空清单算成「全删」。
+  - **2026-12-09 首跑连环踩出四个坑，终形态三条铁律**：
+    - **win10 sshd 默认 shell 是 powershell**——`ssh win10 "powershell -Command \"...\\$_...\""` 的 `$_` 会被**外层** powershell 双引号展开成空（顶层管道对象），内层收到 `.FullName` 直接 CommandNotFoundException；手工单发同一命令看似可行与否取决于段里有没有 `$`。铁律一：远端 powershell 一律 `-File` 化（`scripts/win/sync_list.ps1` / `sync_apply.ps1`，gate-*.ps1 同范式），文件内容零转义。
+    - **ps1 必须带 UTF-8 BOM**——中文注释的无 BOM 文件被 powershell 5.1 按 ANSI(GBK) 读，注释行尾中文字节与 `\n` 组成 GBK 双字节把换行吞掉，**下一行代码整行并进注释**（实测 `tar -xzf` 整行消失、删除段全空转），与 ffmpeg-mbt rational.h 的 C4819 同机理。铁律二：`printf '\xEF\xBB\xBF'` 加 BOM，或 ps1 内容纯 ASCII。
+    - **powershell 5.1 的 `Get-Content` 不把孤立 LF 当行尾**——mac 侧 LF 行尾的 delete-list.txt 整读成一行，拼接路径含 `\n` 全部 `SilentlyContinue` 静默失败（硬编码路径的语句反而成功，症状极具迷惑性）。铁律三：mac 写删除清单用 `sed 's/$/\r/'` 转 CRLF。
+    - 附带：mac 的 BSD `tr` 在 UTF-8 locale 遇非法字节序列**中止输出**（`Illegal byte sequence`），win 清单被截到 176/4878 行、删除集失真——`LC_ALL=C tr` 单字节模式。
+  - dll 缺失另案：11-27 重建副本的 dll 归位实际没成，`copy-dll.ps1` 的源（WorkBuddy 副本 `vendor\win\bin`）也不存在——win10 两个副本都从未下载过 win dll。sync 对齐面被过滤不碰 dll、无损失；下次 win 腿构建 ffmpeg-mbt 时 prebuild 自动从 Release 归档下载自愈，失败再手工。
+  - **无头读数边界**：ssh 会话起 GUI 应用（非交互会话）CPU 单核忙等 100%（components 实测），空闲 CPU 判据不适用无头口径——内存（WorkingSet）走平读数可用。GUI 的 CPU 判据必须真机桌面会话。
 - **win10 VM 升工具链走官方安装脚本**，2026-11-27 实测：`moon upgrade -f` 非交互 ssh 会话直接 `IO error: not a terminal`（配 `-tt` 伪终端也卡死不吐字）；改跑官方 `irm https://cli.moonbitlang.com/install/powershell.ps1 | iex` 装成同版。远端腿工具链必须与 mac 同代——旧 moonc 带的 core 缺新方法时，拉到的新版依赖包在 check 就炸（`http.Server.local_addr` 一例），且症状与代码缺陷一模一样，先 `moon version` 对版本再排查代码。
 
 ## 仓库放太深触发 moonc 内部崩溃：构建产物路径顶到 260 字符上限，`\\?\` 长路径前缀让 moonc 自己崩 · 2026-11-20 win10 VM
