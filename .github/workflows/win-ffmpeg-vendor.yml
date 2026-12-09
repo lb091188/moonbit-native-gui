@@ -58,17 +58,20 @@ jobs:
 
       - name: 自编 dav1d（静态库，av1 软解）
         shell: pwsh
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
+          # CC=cl：绕开 runner PATH 上 Strawberry Perl 自带的 ccache 包装（首跑实测它会顶替 cl 被 meson 选中）
+          CC: cl
         run: |
           $v = "1.5.4"
           Invoke-WebRequest -Uri "https://code.videolan.org/videolan/dav1d/-/archive/$v/dav1d-$v.tar.gz" -OutFile dav1d.tar.gz
           tar -xzf dav1d.tar.gz
-          meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP\dav1d-prefix" `
-            --default-library=static --buildtype=release `
+          # -Dc_std=c11：dav1d 默认 c99，cl 在 C99 模式下没有 stdatomic.h，会走 compat/msvc shim 并在 __has_include_next 处报 C7780；c11 下用真头
+          meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP/dav1d-prefix" `
+            --default-library=static --buildtype=release -Dc_std=c11 `
             -Denable_asm=false -Denable_tests=false -Denable_tools=false `
             -Denable_examples=false -Denable_docs=false
           ninja -C "dav1d-$v/build" install
-        env:
-          RUNNERTEMP: ${{ runner.temp }}
 
       - name: 下载 ffmpeg 源码并 configure（msvc，无编码器）
         env:
@@ -79,16 +82,18 @@ jobs:
             || curl -fsSL "https://github.com/ffmpeg/ffmpeg/releases/download/n$v/ffmpeg-$v.tar.xz" -o src.tar.xz
           tar -xJf src.tar.xz
           cd "ffmpeg-$v"
-          export PKG_CONFIG_PATH="$RUNNERTEMP/dav1d-prefix/lib/pkgconfig"
-          ./configure --toolchain=msvc --prefix="$RUNNERTEMP/prefix" \
+          # msys 风格路径：pkgconf 按冒号切搜索路径，"D:\..." 的盘符冒号会被切碎
+          tmp=$(cygpath -u "$RUNNERTEMP")
+          export PKG_CONFIG_PATH="$tmp/dav1d-prefix/lib/pkgconfig"
+          # 不开 --enable-zlib：--disable-autodetect 下 runner 无 zlib 头，configure 必挂；zlib 只影响容器内压缩流等边角
+          ./configure --toolchain=msvc --prefix="$tmp/prefix" \
             --enable-shared --disable-static \
             --enable-version3 --disable-nonfree \
             --disable-programs --disable-doc --disable-debug \
             --disable-autodetect \
             --disable-encoders --disable-muxers \
             --disable-avdevice --disable-avfilter \
-            --enable-libdav1d \
-            --enable-zlib
+            --enable-libdav1d
           # 注:--disable-postproc 在 ffmpeg 8.1+ 已失效(libpostproc 上游移除)
           make -j"$NUMBER_OF_PROCESSORS"
           make install
