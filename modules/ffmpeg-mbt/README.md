@@ -5,6 +5,24 @@ libswresample/libavutil），进程内解码：容器 demux、视频逐帧解码
 时间戳 seek。三平台实现同源，链接参数由本模块 `prebuild 钩子` 按平台下发，
 自动传播给依赖方 main 包（无需手写链接配置）。
 
+## 构建口径：解码器全量、编码器已移除
+
+三平台 vendor 归档统一按「解码半边」构建：`--disable-encoders
+--disable-muxers --disable-avdevice --disable-avfilter --disable-postproc`，
+decoders / demuxers / parsers / protocols 全量保留（不用
+`--disable-everything`，解码面不打折）。本库定位解码，编码与封装归 ffmpeg
+CLI 独立进程那一档。av1 软解内嵌 dav1d（BSD-2，静态链进 libavcodec）。
+
+- H.264 / H.265 等编解码格式的**专利授权**（MPEG LA / Access Advance 等）
+  与本库的 **LGPL 许可是两回事**：LGPL 管这份代码的版权，专利费是否要缴
+  取决于使用场景与地区，使用方自行评估。
+- 以后要更多解码能力怎么开：
+  - 外挂 libdav1d：构建 ffmpeg 时 `--enable-libdav1d`（构建机装 dav1d 开发
+    包；本仓 mac vendor 脚本已内置自编 dav1d 静态库）。
+  - 外挂 libvpx（VP8/VP9 软解）：`--enable-libvpx`。注意 libvpx 许可是
+    BSD，但要确认构建机包来源的许可口径与归档一致。
+  - 内置解码器被裁的情形不存在——decoders 全量保留，只是容器/编码面收窄。
+
 ## 依赖
 
 **Linux**：构建机 ffmpeg 开发包（Ubuntu：`sudo apt install -y

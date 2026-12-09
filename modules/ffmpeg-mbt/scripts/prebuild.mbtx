@@ -106,7 +106,7 @@ let mac_vendor_tarballs : Array[(String, String, String)] = [
   (
     "arm64",
     "ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz",
-    "9fdff76c33ebc3a60757c725d2d4affd280bfbc46f5b8d3d86f3dd6728a14572",
+    "738e91b318e78a2c20d7a5298d2d2b892bc83bfb8fdb71a3a7ffe154b4ef6b60",
   ),
 ]
 
