@@ -311,10 +311,11 @@
     - RssAnon：常驻内存里的匿名部分，持续线性增长即泄漏信号。
   - mac 残余约 +1.2 MB/分钟量级小，随本案一并收口
 
-- [ ] **win sysmon 桩三小修**：`sysmon.c` 两处 DLL 加载器引用漏释放、PDH 查询对象每采样漏一个、nvidia-smi 缓存条件永真致读数不刷新
+- [ ] **win sysmon 桩三小修**：修复已合入（2026-12-09）——dxgi.dll 局部加载改进程级句柄缓存（GPU 枚举与显存读数两处反复 LoadLibrary 句柄泄漏）、ntdll 改 GetModuleHandleA 取已加载句柄不增引用、GPU Engine PDH 查询计数器挂不上时补 close_query、nvidia-smi 缓存条件永真（||）改 TTL 判定（&&）温度读数恢复 500ms 刷新且换新前释放旧缓存
   - DLL 加载器引用：Windows 每加载一次系统库记一笔引用，用完要还，不还会攒句柄。
   - PDH：Windows 的性能计数器接口，查一次拿一个对象要还。
   - 验证·用户执行：win 真机跑 sysmonitor 30 分钟，任务管理器看句柄数不增、显卡读数随时间会刷新
+  - 平台：Windows 分支语法由 CI windows 腿回证，句柄读数归真机
 
 - [ ] **GPU 上屏档加固与 Windows 帧节奏·五批落地**：Windows 真机 GPU 档没挂上（任务管理器应用名下无 GPU 引擎）、动画全在 CPU、帧间隔被 15.6ms 系统定时器量化成 44fps 整——五批修复，原「Windows 真机 GPU 档行为」条目并入此处
   1. 批 1 探测改按显卡判：适配器型号含硬件显卡名放行，CPU hypervisor 位——物理机开 Hyper-V 或内核隔离也会置位、`modules/native-env/env/vm.mbt` 已记「裸机误报头号来源」——降为兜底

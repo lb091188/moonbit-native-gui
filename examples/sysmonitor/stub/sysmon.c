@@ -243,8 +243,7 @@ static moonbit_bytes_t sysmon_read_proc_stat(void) {
     free(b.p);
     return NULL;
   }
-  HMODULE ntdll = NULL;
-  sysmon_dll_load("ntdll.dll", &ntdll);
+  HMODULE ntdll = GetModuleHandleA("ntdll.dll"); /* 已加载模块直接取句柄：GetModuleHandle 不增引用计数，无需释放 */
   NtQuerySystemInformationFn qsi =
       (NtQuerySystemInformationFn)(uintptr_t)sysmon_sym(
           ntdll, "NtQuerySystemInformation");
@@ -1119,6 +1118,7 @@ typedef struct {
 static SysmonGpuEntry g_gpus[SYSMON_MAX_GPUS];
 static int g_gpu_n = 0;
 static int g_gpu_done = 0;
+static HMODULE g_dxgi = NULL; /* dxgi.dll 句柄进程级缓存：LoadLibrary 引用计数只增，反复局部加载即句柄泄漏 */
 
 /* DXGI 适配器枚举（进程内一次，适配件集启动后稳定；软件适配器跳过）。 */
 static void sysmon_gpu_enum(void) {
@@ -1126,8 +1126,8 @@ static void sysmon_gpu_enum(void) {
     return;
   }
   g_gpu_done = 1;
-  HMODULE dxgi = NULL;
-  sysmon_dll_load("dxgi.dll", &dxgi);
+  sysmon_dll_load("dxgi.dll", &g_dxgi);
+  HMODULE dxgi = g_dxgi;
   FARPROC create = sysmon_sym(dxgi, "CreateDXGIFactory1");
   if (create == NULL) {
     return;
@@ -1235,10 +1235,15 @@ static double sysmon_gpu_engine_util(unsigned long luid_lo, long luid_hi) {
   static void *query = NULL;
   static void *counter = NULL;
   if (query == NULL) {
-    if (g_pdh.open_query(NULL, 0, &query) != 0 ||
-        g_pdh.add_english(query, L"\\GPU Engine(*)\\Utilization Percentage", 0,
-                          &counter) != 0) {
+    if (g_pdh.open_query(NULL, 0, &query) != 0) {
       query = NULL;
+      return -1.0;
+    }
+    if (g_pdh.add_english(query, L"\\GPU Engine(*)\\Utilization Percentage", 0,
+                          &counter) != 0) {
+      g_pdh.close_query(query); /* 计数器挂不上也要关查询：不关则每次采样漏一个 PDH 查询对象 */
+      query = NULL;
+      counter = NULL;
       return -1.0;
     }
   }
@@ -1321,8 +1326,8 @@ static moonbit_bytes_t sysmon_read_gpu_vram(const char *addr, int total) {
     }
     return sysmon_bytes_take(&b);
   }
-  HMODULE dxgi = NULL;
-  sysmon_dll_load("dxgi.dll", &dxgi);
+  sysmon_dll_load("dxgi.dll", &g_dxgi);
+  HMODULE dxgi = g_dxgi;
   FARPROC create = sysmon_sym(dxgi, "CreateDXGIFactory1");
   if (create == NULL) {
     return NULL;
@@ -1501,12 +1506,13 @@ static char *sysmon_run_nvidia_smi(void) {
 
 static const char *sysmon_nvsmi_cached(void) {
   ULONGLONG now = GetTickCount64();
-  if (g_nvsmi != NULL || now - g_nvsmi_at < SYSMON_NVSMI_TTL_MS) {
+  if (g_nvsmi != NULL && now - g_nvsmi_at < SYSMON_NVSMI_TTL_MS) {
     return g_nvsmi;
   }
   g_nvsmi_at = now;
   char *fresh = sysmon_run_nvidia_smi();
   if (fresh != NULL) {
+    free(g_nvsmi); /* 换新前释放旧缓存 */
     g_nvsmi = fresh;
   }
   return g_nvsmi;
