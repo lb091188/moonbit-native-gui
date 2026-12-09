@@ -1,55 +1,110 @@
 # Windows 运行期 ffmpeg dll 归档制作(手动触发,不在常规 CI 路径上)
 #
-# 产物: ffmpeg-windows-x64-<版本>-lgpl-shared.zip —— 只含运行期 dll 与 LGPL 文本,
-# 不含 exe/头/导入库(导入库已在仓库 vendor/ 里,头也入库)。打好后直接
-# gh release upload 到 vendor-v1,与 mac 归档、miniaudio.h、WebView2 同处一档。
+# 自编无编码器口径(2026-12-09 起):此前是下载 BtbN lgpl-shared 归档重打包
+# (全功能含编码器),与本库「解码器全量、编码器已移除」口径不符;改为
+# actions runner 上 msvc 工具链自编——configure --toolchain=msvc + 统一裁剪
+# 参数,与 mac/linux vendor 脚本同源。av1 软解自编 dav1d 静态链。
 #
-# 回填: 日志与 step summary 里的 sha256 写进 modules/ffmpeg-mbt/scripts/prebuild.mbtx 的
-# WIN_VENDOR_ARCHIVE,之后免装 ffmpeg 的 Windows 机器构建时按它下载校验。
+# 产物两份:
+#   ffmpeg-windows-x64-<版本>-lgpl-shared.zip —— bin/ 5 支 dll + LICENSE.txt
+#     (运行期归档,上传 vendor-v1 --clobber;prebuild 的 win_vendor_archive_sha
+#     需随新归档回填,覆盖旧 Release 的过渡窗口构建会退 BtbN 上游,stderr 有
+#     口径提示)
+#   dev 内容(include/ + 5 支 .lib)—— artifact 供维护者替换入库的 vendor/
+#     include 与 vendor/*.lib(旧 BtbN dev 内容与新 dll ABI 兼容,替换属清洁
+#     度改进,不阻塞)
+#
+# 回填: 日志与 step summary 里的 sha256 写进 modules/ffmpeg-mbt/scripts/prebuild.mbtx
+# 的 win_vendor_archive_sha,之后免装 ffmpeg 的 Windows 机器构建时按它下载校验。
+#
+# 首次调通预期:mvc 工具链 + msys2 + dav1d(meson)的编排首轮可能要修——
+# ffmpeg 官方文档的 msvc 构建路线是本 workflow 的骨架。
 name: win-ffmpeg-vendor
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: ffmpeg 版本(BtbN 的 n9.0 分支)
-        default: "9.0"
+        description: ffmpeg 版本
+        default: "9.0.2"
 
 jobs:
   build:
     runs-on: windows-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v7
 
-      - name: 取 BtbN lgpl-shared 归档
+      # vcvars 进 PATH:configure --toolchain=msvc 探测 cl/link/lib
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      # meson/ninja(python 生态)与 nasm 进外层 PATH,msys2 shell 继承
+      - name: 安装 meson/ninja/nasm
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade meson ninja
+          choco install nasm -y --no-progress
+          echo "$env:PROGRAMFILES\NASM" >> $env:GITHUB_PATH
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          install: make pkgconf diffutils
+
+      - name: 自编 dav1d（静态库，av1 软解）
+        shell: pwsh
+        run: |
+          $v = "1.5.4"
+          Invoke-WebRequest -Uri "https://code.videolan.org/videolan/dav1d/-/archive/$v/dav1d-$v.tar.gz" -OutFile dav1d.tar.gz
+          tar -xzf dav1d.tar.gz
+          meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP\dav1d-prefix" `
+            --default-library=static --buildtype=release `
+            -Denable_asm=false -Denable_tests=false -Denable_tools=false `
+            -Denable_examples=false -Denable_docs=false
+          ninja -C "dav1d-$v/build" install
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
+
+      - name: 下载 ffmpeg 源码并 configure（msvc，无编码器）
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
+        run: |
+          v="${{ inputs.version }}"
+          curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$v.tar.xz" -o src.tar.xz \
+            || curl -fsSL "https://github.com/ffmpeg/ffmpeg/releases/download/n$v/ffmpeg-$v.tar.xz" -o src.tar.xz
+          tar -xJf src.tar.xz
+          cd "ffmpeg-$v"
+          export PKG_CONFIG_PATH="$RUNNERTEMP/dav1d-prefix/lib/pkgconfig"
+          ./configure --toolchain=msvc --prefix="$RUNNERTEMP/prefix" \
+            --enable-shared --disable-static \
+            --enable-version3 --disable-nonfree \
+            --disable-programs --disable-doc --disable-debug \
+            --disable-autodetect \
+            --disable-encoders --disable-muxers \
+            --disable-avdevice --disable-avfilter \
+            --enable-libdav1d \
+            --enable-zlib
+          # 注:--disable-postproc 在 ffmpeg 8.1+ 已失效(libpostproc 上游移除)
+          make -j"$NUMBER_OF_PROCESSORS"
+          make install
+
+      - name: 打包运行期归档并算 sha256
         shell: pwsh
         run: |
           $v = "${{ inputs.version }}"
-          $zip = "$env:RUNNER_TEMP\btb.zip"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n$v-latest-win64-lgpl-shared-$v.zip" -OutFile $zip
-          Expand-Archive $zip "$env:RUNNER_TEMP\btb"
-          # 归档内有 static/shared 多个 bin,按「含 avcodec-*.dll」挑 shared 那个
-          $bin = Get-ChildItem "$env:RUNNER_TEMP\btb" -Recurse -Directory -Filter bin |
-            Where-Object { (Get-ChildItem $_.FullName -Filter "avcodec-*.dll").Count -gt 0 } |
-            Select-Object -First 1
-          if ($null -eq $bin) { throw "ffmpeg bin 目录未找到" }
           $root = "$env:RUNNER_TEMP\out\ffmpeg-windows-x64-$v-lgpl-shared"
           New-Item -ItemType Directory -Force "$root\bin" | Out-Null
-          Copy-Item "$($bin.FullName)\av*.dll" "$root\bin"
-          Copy-Item "$($bin.FullName)\sw*.dll" "$root\bin"
+          Copy-Item "$env:RUNNER_TEMP\prefix\bin\*.dll" "$root\bin"
           Copy-Item "modules/ffmpeg-mbt/vendor/FFMPEG-LICENSE.txt" "$root\LICENSE.txt"
           Get-ChildItem "$root\bin" | Select-Object Name, Length | Format-Table
-
-      - name: 打包并算 sha256
-        shell: pwsh
-        run: |
-          $v = "${{ inputs.version }}"
-          $root = "$env:RUNNER_TEMP\out\ffmpeg-windows-x64-$v-lgpl-shared"
+          $zipName = "ffmpeg-windows-x64-$v-lgpl-shared.zip"
           $dist = "$env:RUNNER_TEMP\dist"
           New-Item -ItemType Directory -Force $dist | Out-Null
-          $zipName = "ffmpeg-windows-x64-$v-lgpl-shared.zip"
           Compress-Archive -Path $root -DestinationPath "$dist\$zipName" -CompressionLevel Optimal
           $hash = (Get-FileHash "$dist\$zipName" -Algorithm SHA256).Hash.ToLower()
           # 行尾写 LF：CRLF 会让 macOS/Linux 的 `shasum -c` 把 \r 算进文件名而报找不到文件
@@ -57,6 +112,13 @@ jobs:
           Get-ChildItem $dist | Select-Object Name, Length | Format-Table
           Write-Host "sha256: $hash"
           Add-Content $env:GITHUB_STEP_SUMMARY "sha256: ``$hash``"
+          # dev 内容(头 + 导入库)一并出 artifact,供维护者替换入库的 vendor/
+          New-Item -ItemType Directory -Force "$dist\dev" | Out-Null
+          Copy-Item -Recurse "$env:RUNNER_TEMP\prefix\include" "$dist\dev\include"
+          New-Item -ItemType Directory -Force "$dist\dev\lib" | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\prefix\lib\*.lib" "$dist\dev\lib"
+        env:
+          RUNNERTEMP: ${{ runner.temp }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,6 +126,7 @@ jobs:
           path: |
             ${{ runner.temp }}/dist/*.zip
             ${{ runner.temp }}/dist/*.sha256
+            ${{ runner.temp }}/dist/dev/
           if-no-files-found: error
 
       - name: 上传到 vendor-v1 Release
@@ -96,7 +159,12 @@ jobs:
               Invoke-RestMethod -Method Delete "$repo/releases/$rid/attach_files/$($a.id)?access_token=$env:GITEE_TOKEN"
             }
           }
-          Get-ChildItem "$env:RUNNER_TEMP\dist" | ForEach-Object {
+          Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *.zip | ForEach-Object {
+            Write-Host "上传 $($_.Name)"
+            curl.exe -sS -X POST "$repo/releases/$rid/attach_files?access_token=$env:GITEE_TOKEN" -F "file=@$($_.FullName)"
+            if ($LASTEXITCODE -ne 0) { throw "gitee 上传失败：$($_.Name)" }
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\dist" -Filter *.sha256 | ForEach-Object {
             Write-Host "上传 $($_.Name)"
             curl.exe -sS -X POST "$repo/releases/$rid/attach_files?access_token=$env:GITEE_TOKEN" -F "file=@$($_.FullName)"
             if ($LASTEXITCODE -ne 0) { throw "gitee 上传失败：$($_.Name)" }

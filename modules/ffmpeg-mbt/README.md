@@ -37,21 +37,21 @@ so 互引用 `$ORIGIN`）；归档按构建机 glibc 版本链接，显著更老
 失败时补装系统 dev 包即可。
 
 **Windows**：dev 内容 vendor 进本仓（`vendor/`——`include` 头 + `*.lib`
-导入库，取自 BtbN `ffmpeg-n9.0-latest-win64-lgpl-shared-9.0` 构建，
-LGPLv3，见 `vendor/FFMPEG-LICENSE.txt`；头路径经 prebuild 的
-`vars.FFMPEG_INC` 注入 stub 编译）。**运行期 dll 不在仓库里**：构建时
-prebuild 会把它们取到 `vendor/win/bin/`（与 macOS 的 `vendor/mac` 对称，
-不入库；缺失则取 `vendor-v1` Release 的
-`ffmpeg-windows-x64-9.0-lgpl-shared.zip`——GitHub/gitee 双镜像竞速 + sha256
-校验，都拿不到才退 BtbN 上游；离线可用 `NATIVE_GUI_FFMPEG_ZIP` 指本地 zip，
+导入库，无编码器口径自编产物，LGPLv3，见 `vendor/FFMPEG-LICENSE.txt`；
+头路径经 prebuild 的 `vars.FFMPEG_INC` 注入 stub 编译）。**运行期 dll 不在
+仓库里**：构建时 prebuild 会把它们取到 `vendor/win/bin/`（与 macOS 的
+`vendor/mac` 对称，不入库；缺失则取 `vendor-v1` Release 的
+`ffmpeg-windows-x64-9.0-lgpl-shared.zip`——GitHub/gitee 双镜像 + sha256
+校验，都拿不到才退 BtbN 上游；上游是全功能构建、含编码器，与无编码器口径
+不同，prebuild 会出声提示；离线可用 `NATIVE_GUI_FFMPEG_ZIP` 指本地 zip，
 `NATIVE_GUI_SKIP_VENDOR=1` 跳过）。**开发期不必把 dll 复制到 exe 旁**：这 5 个
 dll 被声明为延迟加载（`/DELAYLOAD`，见 `src/ffmpeg_win_dll.c`），构建时 prebuild
 把 `vendor/win/bin` 的绝对路径编进 exe，`ffmpeg_supported()` 首次调用时按
 「exe 同目录/PATH → 该目录」顺序加载——这是 macOS `-rpath` 在 Windows 上的等价
 物，`moon add` 的工程也因此开箱可用（dll 走 `.mooncakes` 里那份）。
-**发布/分发时**再把 7 个 dll 与 exe 同目录即可（app-local 优先于上面的目录，dll
-主版本须与 vendor 导入库一致——avcodec-63/avformat-63/avutil-61/swscale-10/
-swresample-7/avdevice-63/avfilter-12）。native-gui 仓库内可用
+**发布/分发时**再把 5 个 dll 与 exe 同目录即可（app-local 优先于上面的目录，
+dll 主版本须与 vendor 导入库一致——avcodec-63/avformat-63/avutil-61/
+swscale-10/swresample-7）。native-gui 仓库内可用
 `python scripts/win_ffmpeg_dll.py` 一条命令完成这步搬运。要退回「dll 必须在
 exe 旁」的老行为，构建时设 `NATIVE_GUI_FFMPEG_NO_DELAYLOAD=1`。
 

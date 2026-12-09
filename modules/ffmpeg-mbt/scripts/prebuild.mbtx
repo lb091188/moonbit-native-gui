@@ -643,9 +643,10 @@ async fn ensure_win_runtime_dlls(module_root~ : String) -> Bool {
             "\n  - note: copy them next to the exe before running (mng ffmpeg-dll can do it)")
           return true
         }
-        err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN")
+        err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN\n  - note: upstream BtbN build includes encoders, differing from the decoder-only vendor baseline" +
+          "\n  - note: refresh the vendor archive and win_vendor_archive_sha to restore the baseline")
       }
-      None => err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN")
+      None => err("[ffmpeg prebuild]\nvendor archive unavailable, fallback to upstream BtbN\n  - note: upstream BtbN build includes encoders, differing from the decoder-only vendor baseline")
     }
   }
   let ok = fetch_upstream_dlls(module_root~)
