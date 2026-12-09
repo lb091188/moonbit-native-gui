@@ -62,7 +62,11 @@ env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin \
   ninja -C "$WORK/dav1d-${DAV1D_VER}/build" install
 
 echo "==> 下载 ffmpeg $VER 源码"
-curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o "$WORK/src.tar.xz"
+# 双镜像：ffmpeg.org 是主源，网络对它偶有重置时退 GitHub 官方 releases 的
+# 同名 tarball
+curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${VER}.tar.xz" -o "$WORK/src.tar.xz" \
+  || curl -fsSL "https://github.com/ffmpeg/ffmpeg/releases/download/n${VER}/ffmpeg-${VER}.tar.xz" \
+       -o "$WORK/src.tar.xz"
 tar -xJf "$WORK/src.tar.xz" -C "$WORK"
 cd "$WORK/ffmpeg-${VER}"
 
