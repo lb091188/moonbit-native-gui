@@ -73,8 +73,10 @@ jobs:
           Invoke-WebRequest -Uri "https://code.videolan.org/videolan/dav1d/-/archive/$v/dav1d-$v.tar.gz" -OutFile dav1d.tar.gz
           tar -xzf dav1d.tar.gz
           # -Dc_std=c11：dav1d 默认 c99，cl 在 C99 模式下没有 stdatomic.h，会走 compat/msvc shim 并在 __has_include_next 处报 C7780；c11 下用真头
+          # -Db_vscrt=mt：meson 默认给 MSVC 上 /MD（动态 CRT），ffmpeg 的 msvc 工具链不设 CRT flag、cl 默认 /MT（静态）——
+          #   两边形态不一致时 dav1d.lib 链接报 __imp__aligned_malloc 等未解析（第八跑实证）；统一静态 CRT 后 dll 自包含
           meson setup "dav1d-$v/build" "dav1d-$v" --prefix "$env:RUNNERTEMP/dav1d-prefix" `
-            --default-library=static --buildtype=release -Dc_std=c11 `
+            --default-library=static --buildtype=release -Dc_std=c11 -Db_vscrt=mt `
             -Denable_asm=false -Denable_tests=false -Denable_tools=false `
             -Denable_examples=false -Denable_docs=false
           ninja -C "dav1d-$v/build" install
