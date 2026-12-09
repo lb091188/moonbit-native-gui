@@ -494,6 +494,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 每次一弹的操作提权随各自能力批处理
   - 提权：即管理员授权。
 - 🚧 **环境判定库 native-env**：独立零依赖模块，VM、容器、GPU 档三判定加会话/桌面识别
+  - 已接入 gui：GPU 档环境闸经 `@env.gpu_tier()` 单源判定，首个窗口挂载前交给窗口层 C 桩（`wm_gpu_env_gate`），窗口层内联判定退为库未接入时的兜底
   - 便捷层 `is_vm` / `vm_brand` / `is_container` / `container_kind` / `gpu_tier` / `session_kind` / `desktop_kind`；`detect()` 全采报告带信号明细与置信分
   - 平台实现：Windows CPUID 位 + 厂商签名串 + Hyper-V 宿主特判 + SMBIOS 厂商串 + 适配器关键词 + DXGI 软件旗标；macOS hw.model + kern.hv_vmm_present + Metal 默认设备；Linux systemd 同款容器判定链 + DMI 厂商串 + MAC 前缀 + 渲染节点
   - 判定顺序固定容器 → 虚拟机 → GPU；零错误类型，读不到当信号缺失返回 Unknown

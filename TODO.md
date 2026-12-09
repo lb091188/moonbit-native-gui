@@ -35,8 +35,13 @@
   - 全窗 3D 直出：整个窗口画面由 GPU 的 3D 管线直接绘制，不再 CPU 光栅合成；独立小批，不必等 L2。
     - L2：控件级 GPU 渲染档，比只管上屏的 L1 更进一步。
   - 附带可选项：`NATIVEGUI_GPU_FORCE=1` 逃生开关——让 VM 也能强制开 GPU 档测重配，随真机测 B 结果一起定。
-- [ ] **native-env 是否发 mooncakes**：独立成库的成立前提是对外发布，至今未正式拍板——发布前需定
+- [ ] **native-env 是否发 mooncakes**：已在发版链里定案——gui 的 `moon.mod` 已声明 `NoahLiu/native-env@0.1.0` 依赖，且 GPU 档环境闸已单源接入（见下条），native-gui 发布前必须先发 native-env
   - mooncakes：MoonBit 的官方包仓库，别人用 moon 命令从这里装依赖。
+  - 发布顺序：native-env 0.1.0 → 其余依赖库 → native-gui
+- [ ] **GPU 档环境闸单源化**：判定只在 native-env 留一份——首个窗口挂载前 `@env.gpu_tier()` 经 `@win.gpu_env_gate_install()` 交给窗口层 C 桩（`wm_gpu_env_gate`），C 侧 `l1_probe` 只在库未接入（-1）时回落内联判定
+  - 已合入：`gui/win/gpu_env.mbt` + `gui/win/stub.c` 的 `g_gpu_env_gate`
+  - 待收紧：真机复验（GPU 档在三端开/关与 native-env 读数一致）后删掉 C 侧内联判定与关键词表，彻底单源
+  - 背景：C 桩 Windows / Linux 两段内联检测与 native-env 两套并存，company VM 第一版关键词漏判就是漂移教训
 - [ ] **窗口状态记忆的 roadmap 口径**：标 ✅ 却挂着「待验：真机清单」，用例文档没有对应条目，示例也没接 `remember_geometry`——没有真机入口
   - 窗口状态记忆：关窗前记下位置、尺寸与最大化档，下次开窗恢复。
   - 待定：补一个示例入口后写真机清单验收，或改 ⏳ 并进「mng new 脚手架接会话恢复」那条一起做。
@@ -193,8 +198,7 @@
 > - deb：Debian 系 Linux 的软件包格式。
 > - AppImage：Linux 的单文件免安装应用格式。
 
-- [ ] **A1 mac 打包**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package`——`.mng/dist/` 应出 `Native GUI Showcase.app` + `showcase-0.1.0-darwin-aarch64.dmg/.zip` 三件；挂 DMG 拖装运行；看 Dock 图标与资源——执行者：用户执行
-  - 自动化候选：产物三件存在与 `file` 判据可进 mac 腿脚本；DMG 拖装 / Gatekeeper / Dock 图标归真机。
+- [ ] **A1 mac 打包·真机残余**：三件产物与版本已进 `scripts/release_check.sh` 自动核对（`local_ci.sh release`）；剩挂 DMG 拖装运行、Gatekeeper 放行、Dock 图标观感——执行者：用户执行
   - 已知现象：adhoc 首启 Gatekeeper 右键放行。
   - adhoc 签名：没有开发者证书的临时签名。
   - Gatekeeper：macOS 的应用安全门，拦未核验的应用，右键打开可放行。
@@ -206,10 +210,11 @@
   2. 应用内检查下载替换重启：版本变新、自动弹新窗、`.mng-old` 清理、不再报更新
 - [ ] **A2 更新器·CI 真实清单腿**：mac 装 0.1.0 → CI 发 0.2.0 draft → 应用内走检查下载替换重启全链
   - 依赖：release-app 首跑。
-- [ ] **A2 mng publish**：`cd examples/components && moon run ../../tools/native-gui-tools/mng -- package && moon run ../../tools/native-gui-tools/mng -- publish --no-upload --repo <owner>/<repo>`——`.mng/dist/update.json` 应含 darwin-aarch64 的 zip 条目；真上传档核 draft Release 产物清单后删——执行者：用户执行
+- [ ] **A2 mng publish 真上传档**：`--no-upload` 的 update.json 对账已自动化（下条）；真上传档核 draft Release 产物清单后删——执行者：用户执行
   - 前置：装 gh 并 `gh auth login`。
-  - zip 条目：url 指 releases/download、sha256 与 `shasum -a 256` 一致。
-  - 自动化候选：update.json 条目结构与 sha256 对账可进 mac 腿脚本；真上传归用户。
+- [ ] **三件发版产物自动化**：✅ 已落地（2026-12-10）——`scripts/release_check.sh`：mng icons 产物档数与格式签名（ico `file` 判据 / icns / iconset 十档）、mng package 三件（.app + .dmg + .zip 且版本对得上 mng.toml）、mng publish --no-upload 的 update.json 对账（darwin 载体条目 / url 指 releases/download / sha256 实算一致 / 版本一致）
+  - 入口：`bash scripts/local_ci.sh release`（全跑）与 `release-fast`（复用已有 dist，跳过重打包）
+  - 实测：12 断言全绿（mac）
 - [ ] **release-app CI 首跑**：推 tag `app-v0.1.0` 触发——打包腿出 DMG / zip、汇总腿出 `update.json` 并发 draft Release；win / linux job 骨架已注释预置，对应腿合入后取消注释启用
   - 执行者：用户执行。
   - update.json：只含 darwin-aarch64 的 zip 条目。

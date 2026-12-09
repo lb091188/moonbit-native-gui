@@ -3,6 +3,7 @@
 #
 # 用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]
 #   sync  同步工作树到两个远端(company Linux 容器挂载点 + win10 C:\natigui\repo)
+#   release 发版前产物核对:icons 产物 / package 三件 / update.json 对账(scripts/release_check.sh)
 #   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/mng 场景/文档站
 #   linux company 容器腿:CI linux job 同款(check/test/build/xvfb 冒烟)
 #   bare  company 裸容器腿:CI linux-bare job 同款(占位降级三判定)
@@ -243,8 +244,10 @@ case "${1:-all}" in
   linux) do_linux ;;
   bare)  do_bare ;;
   win)   do_win ;;
+  release)      bash scripts/release_check.sh ;;
+  release-fast) bash scripts/release_check.sh --no-package ;;
   all)   do_sync; do_mac; do_linux; do_bare; do_win ;;
-  *) echo "用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]"; exit 2 ;;
+  *) echo "用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all|release|release-fast]"; exit 2 ;;
 esac
 
 printf '\n======== 本地门禁汇总 ========\n'

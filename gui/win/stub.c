@@ -15036,6 +15036,13 @@ int64_t wm_shell_caps(void) {
     defined(WM_STUB_LINUX_PLACEHOLDER) || \
     (!defined(__linux__) && !defined(__APPLE__))
 
+/* GPU 档环境闸的结论由 MoonBit 侧 native-env 单源给出（首个窗口挂载前调用）：
+ * 1 允许 / 0 禁用 / -1 未判（未判时回落到本文件的内联判定，兼容裸接入场景）。
+ * 虚拟化与虚拟显卡的判据只在 native-env 留一份，这里不再重复实现。 */
+static int g_gpu_env_gate = -1;
+
+void wm_gpu_env_gate(int32_t verdict) { g_gpu_env_gate = (int)verdict; }
+
 /* ================= 语义快照存储（所有平台同一份，平台臂只读） ================= */
 
 static WmA11yRow g_a11y_rows[WM_A11Y_MAX];
@@ -15950,8 +15957,12 @@ static void l1_probe(void) {
     l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
     return;
   }
-  if (g_l1_adapter_kind == 0 && l1_on_virtual_gpu()) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "虚拟机环境，GPU 档不启用");
+  if (g_l1_adapter_kind == 0 &&
+      (g_gpu_env_gate == 0 ||
+       (g_gpu_env_gate < 0 && l1_on_virtual_gpu()))) {
+    snprintf(g_l1_missing, sizeof g_l1_missing,
+             g_gpu_env_gate == 0 ? "环境判定库判定虚拟化/软渲染，GPU 档不启用"
+                                 : "虚拟机环境，GPU 档不启用");
     l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
     return;
   }

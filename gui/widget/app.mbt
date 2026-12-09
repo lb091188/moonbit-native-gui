@@ -275,6 +275,9 @@ fn app_window(
   place : (Int32, Int32)?,
   popup_focus~ : Bool = false,
 ) -> WindowHost? {
+  // GPU 档环境闸：把 native-env 的判定交给窗口层（进程内一次）。虚拟化与
+  // 虚拟显卡判据只在库里留一份，窗口层 C 桩不再自己判。
+  @win.gpu_env_gate_install()
   match
     @shell.session_open(width, height, title, popup_of, place, popup_focus~) {
     None => None
