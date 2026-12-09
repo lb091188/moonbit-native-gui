@@ -25,21 +25,7 @@
   - S2：Windows 11 上系统 backdrop 与无边框、分层窗、GPU 上屏档是否兼容。
   - 门槛：S1 与 S2 过了才立项；S3 Windows 10 与 S4 KDE 是加分项，S5 Wayland 只记录。
 
-## B2 web 交付端·设计批
-
-> 2026-12-09 立项，完整设计批先行（用户拍板）；方向与尽调读数见 [proposals/脚本执行层与web前端换轨.md](proposals/脚本执行层与web前端换轨.md)，roadmap 落位「已规划 · web 交付端」。设计批产出一份设计文档落 proposals/（扁平一层），实施批按它开工。
-
-- [ ] **B2 设计批:DOM 映射器设计文档**——六件全进一份文档，逐件定稿
-  1. **patch 协议**：状态变更 → 页面更新的节点级操作面——结构（建 / 删 / 挪）、属性、文本三档定稿；children 与 keyed 列表的 patch 粒度（keyed：列表项带稳定 key，更新时按 key 对号入座不整列重建）。
-     - 探针初读：单绑定节点级 `set_text` 即够、无需 diff；结构 patch 待设计。
-  2. **控件 DOM 组件清单**：以 gui 组件清单为准逐控件一行——DOM 元素选型、ARIA 语义、行为映射、放行「浏览器形」的细节项。
-  3. **语义快照对拍通道**：native 与 web 两端各出 `a11y_last_frame()` 树读数，对快照不对像素；对拍工具形态与容差口径在本件定。
-  4. **系统接口 stub 策略**：能力探测 → 页面内提示「当前环境不支持」→ 不崩（2026-12-09 用户拍板）；文件、剪贴板、托盘、窗口控制等原生面统一此通道。
-  5. **mng dev web 形态**：构建 js 产物 → 本地 http 服务 → 开浏览器看界面；dev 全链耗时读数（尽调点 4）随形态设计做。
-  6. **挂载点生命周期**：挂载时机、挂载点元素、多实例挂载口径。
-     - 探针实测坑：极简 HTML 无 body 内容元素时解析器把 script 归 head、`document.body` 为 null，挂载直接崩——正式设计必须显式化挂载时机。
-
-## 待拍板与悬件
+## 空闲动画与内存治理·真机复验·用户执行
 
 - [ ] **GPU 档契约线**：win10 排障会话里两组请示均未拍板——做哪几件待定
   - 三个动作：「env 库单源 + 全窗 3D 直出 + 三档降级」写进 roadmap「已规划」；真机测 B 排进真机清单，已排见开发待办；VM 检测代码迁进 native-env。
@@ -58,12 +44,6 @@
   - roadmap「组件文档与教程」：教程已可运行、11-04 起组件页已改按家族分页、13 个组件页配图为 0——待定拆条（教程收账、配图降 ⏳）还是整条标 ✅。
   - roadmap「检查器 GUI 工具」：描述仍是旧设计——自动刷新无频率、样式分组、缺组件视图与附窗，且与「inspector 服务化」「组件树统一口径」两条重复——待定重写指向 HL-5.x 用例，或并入服务化条；英文站无路线图，不用同步。
   - 提案收纳(2026-12-09):`inspector-service.md` 已删——检查器服务化已合入,待验面在 roadmap「检查器 GUI 工具」与 HL-5.x 用例;`window-material.md` 原样保留。
-## CI 与门禁
-
-- [x] **local_ci.sh sync 的 win10 删除清单**：✅ 闭环（2026-12-09）——实跑「删除项对齐 151 条」，「测试文档」与今日新推文件完好，win 独有陈货（airtype 整目录、.DS_Store 垃圾）清空
-  - 首跑连环踩坑与终形态见 `experience/adaptation/windows.md`：win10 sshd 默认 shell 是 powershell（`-Command` 的 `$_` 被外层展开成空）、ps1 必须带 UTF-8 BOM（GBK 吞换行并行）、`Get-Content` 不认孤立 LF、BSD `tr` 非法字节中止——powershell 交互一律 `-File` 化（`scripts/win/sync_*.ps1`）
-  - dll 判据事实修正：dll 从未归位（11-27 归位失败，`copy-dll.ps1` 的源副本也无），sync 对齐面被过滤不碰 dll 无损失——下次 win 腿构建时 prebuild 自动下载自愈
-  - 顺带：`repo.old-graveyard` 留底确认无丢失可删
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
@@ -294,13 +274,6 @@
 
 ## 开发待办
 
-- [ ] **ffmpeg-mbt 裸流解码 + 无编码器构建（A 批，✅ 已发布 0.3.0，2026-12-09）**：moonscrcpy 急用，ffmpeg-mbt 零依赖、就地 `moon publish` 不等 master 合并
-  - 任务一 RawVideoDecoder：C 桩 vf_raw_* + MoonBit 面 + wbtest（h264/h265/av1 三素材按 AU 拆包喂）+ 素材入 src/testdata——mac 实测 12/12 全绿（h264 12 帧 / h265 别名 10 帧 / av1 libdav1d 软解 9 帧）
-  - 任务二构建裁剪：三平台统一 `--disable-encoders --disable-muxers --disable-avdevice --disable-avfilter`（postproc 已随 ffmpeg 8.1 上游移除，选项写上反而构建失败）；av1 走 libdav1d（原生 av1 解码器是 hwaccel 包装无硬件直接失败）；av1 软解在 vendor 归档实证（mac C 探针 + Linux 容器探针 + 搬家后 $ORIGIN 零配置互认）
-  - mac 归档 7.9MB 无编码器版已产 vendor-v1 Release 并回填 sha；Linux 归档 x86_64 9.9MB 同批；**Windows 归档 8.0MB 自编版已产 vendor-v1 Release 并回填 sha（2026-12-09 workflow 首跑成功，9 轮编排修复：dav1d C11 atomics 三坑 + msys2 link 冲突 + nasm PATH + meson 库名 + CRT 形态，见 workflow 文件内注释）**；vendor/include 已替换为自编 9.0.2 头（5 目录无编码器口径）
-  - 挂账（不阻塞）：vendor/*.lib 仍为旧 BtbN 内容（与新 dll ABI 兼容）——workflow 已补「导入库复制进 prefix/lib」修复（ffmpeg msvc 构建不自动装 .lib），下次触发 workflow（如 ffmpeg 升级）时 artifact 会带上，届时替换并删 avdevice.lib/avfilter.lib
-  - **发布与回执（2026-12-09）**：`moon publish` 200 OK；干净工程 `moon add NoahLiu/ffmpeg-mbt@0.3.0` 实装 `.mooncakes` 核实 version=0.3.0，双用例真解通过——Demuxer 容器路 96x64 出 24576 字节、RawVideoDecoder 裸流路 max_width=160 缩放出 160x120 共 76800 字节，`ffmpeg_version()=4129126`（63.1.102 = ffmpeg 9.0.2）；用户窗口冒烟 audio/video 通过
-  - gui-media 依赖钉已升 @0.3.0（moon.work 按名+版本匹配，漏改本地解析直接失败）；gui-media 本体版本号不动、不发版
 - [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
   - 发布链先上游后下游：yoga-mbt 0.1.3、mdparse 0.1.2、native-gui 0.3.5、gui-gpu 0.1.1、gui-media 0.2.1（随钉 ffmpeg-mbt@0.3.0）、gui-webview 0.2.1、native-gui-tools 0.1.1；native-env 零改动不发
   - 全仓钉版批照 f5426909（0.3.4 发版提交）形态：examples/experiment 钉版 + 脚手架兜底版本 + roadmap/TODO 仓外腿说明同批

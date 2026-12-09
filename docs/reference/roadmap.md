@@ -720,7 +720,8 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 取代旧口径「解码白名单自建归档」——白名单按码流裁解码器，本口径按「解码 / 编码」半边裁，口径更稳
   - Linux vendor 兜底已落地：系统 pkg-config 优先（发行版库是正路），vendor 归档兜系统依赖不完善的地方
   - av1 软解内嵌 dav1d（BSD-2 静态链；ffmpeg 原生 av1 解码器是硬件加速包装，无硬件直接失败）；dav1d 不外挂分发
-  - 平台状态：mac ✅已验（归档 vendor-v1 + C 探针）；Linux ✅已验（容器归档 + 探针 + $ORIGIN 互认）；Windows 🚧已合入待首跑（msvc 自编 workflow，首跑后回填 sha 并替换入库 vendor/*.lib）
+  - 平台状态：mac ✅已验（归档 vendor-v1 + C 探针）；Linux ✅已验（容器归档 + 探针 + $ORIGIN 互认）；Windows 🚧已合入待真机（自编 workflow 首跑成功，8.0MB 归档产 vendor-v1、sha 已回填，待 Windows 腿构建消费实证）
+  - vendor 注：三平台 vendor/include 已换自编 9.0.2 无编码器头；vendor/*.lib 暂留旧 BtbN 内容（与新 dll ABI 兼容），workflow 已补导入库复制修复，下次触发 workflow 时替换并删 avdevice.lib/avfilter.lib
   - postproc 注：统一口径里的 --disable-postproc 随 ffmpeg 8.1 上游移除 libpostproc 而失效，配置写上反而构建失败
 - ⏳ **gui 及其他依赖库 patch 发版 + master 合并（B 批）**：等真机测试收口——发布链、全仓钉版、PR 预跑 CI 绿，账在 TODO「开发待办」
 
@@ -811,7 +812,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 一致性档位：网页级一致性——刚性布局结构与控件行为设门禁（语义快照对拍，两端各出 `a11y_last_frame()` 树读数），弹性绘制细节允许「浏览器形」。
   - 系统接口：能力探测 → 页面内提示「当前环境不支持」→ 不崩（2026-12-09 用户拍板）；文件、剪贴板、托盘等原生面在 web 端统一走此通道。
   - 开发体验：`mng dev <应用>` 直开浏览器看界面，热更只在 web 端承载；桌面 mngdev 热更代码随后续批移除。
-  - 进度：尽调全绿（探针 `experiment/web_probe/`），完整设计批先行——patch 协议、控件 DOM 组件清单、语义快照对拍通道、挂载点生命周期，见 TODO.md。
+  - 进度：尽调全绿（探针 `experiment/web_probe/`）；设计批已定稿（2026-12-09）——patch 协议、控件 DOM 组件清单、语义快照对拍通道、系统接口 stub 策略、mng dev web 形态、挂载点生命周期六件，落 [proposals/web交付端DOM映射器设计.md](../../proposals/web交付端DOM映射器设计.md)，实施批按它开工。
   - 方案与尽调读数：[proposals/脚本执行层与web前端换轨.md](../../proposals/脚本执行层与web前端换轨.md)。
 
 ### 示例与文档
