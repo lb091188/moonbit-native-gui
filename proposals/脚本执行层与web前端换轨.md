@@ -114,6 +114,7 @@ DOM 映射器不实现 `Painter`/`RenderCtx` 接口,只做**控件语义 → DOM
 3. **FFI 源码坑(已踩记档)**:js 源码写 `=> { expr }` 是 JS 语句块、无 return 即 undefined——必须表达式体或显式 `return`;ff 场景错误表现为读回 undefined。
 4. **wasm-gc FFI 形态**(core 同款,`async/tls_util`):`#unsafe_skip_stub_check` + `extern "wasm" fn = "模块名" "导入名"`;宿主侧 importObject 要**同时提供自定义模块与 spectest**(moon 运行时逐字符打印走 spectest.print_char);moon 内置宿主不认自定义 import——走 `moon build` 产物 + 宿主胶水(探针 `host.mjs` 即模板)。Int 通道 PASS。
 5. **wasm-gc String 过界读数(定案级)**:`extern "wasm"` 签名可带 String(编译通过),但宿主 JS 拿到的是**宿主侧不可读的不透明 GC 对象**(typeof=object、JSON.stringify=undefined)——字符串过界要 wasm 侧导出 string→bytes 辅助做编解码桥;**js 目标字符串免费互转。B2 的 web 交付端定 `js` 目标优先**。
+   - 性能口径(2026-12-09 用户问定):js 目标丢的是**计算性能上限**(纯计算场景 wasm 才是主场),不是能力;GUI 界面层的瓶颈在浏览器排版与 DOM 操作次数,MoonBit 侧只剩轻逻辑,两目标差距感知不到。js 与 wasm-gc 是同一份 UI Core 的两种 `--target` 构建参数——web 端将来要扛重计算时切 wasm-gc 补字符串桥即可,上层零改动,不构成架构锁定。
 6. **体积( debug 档)**:js 8.5 KB / wasm-gc 10.4 KB——量级健康;release 档与含 UI Core 的真实面另测。
 7. **core API 口径备忘**:`Map` 字面量 `{ "a": 1 }`(无 `Map::from`);`derive(Show)` 已废,用 `#derive(Debug)`;`StringBuilder()` 非 `::new`;parse 族全 `raise`(`@str.parse_int` 在 `moonbitlang/core/string`),函数带 `raise`、调用方 `try` 包裹。
 
