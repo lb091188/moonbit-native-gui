@@ -46,6 +46,17 @@ void cr_grad_drop(int64_t pid);
 
 #define CR_MAX 16
 
+// 渲染后端探测：系统 C 光栅(cairo/CoreGraphics)=1,纯 MoonBit 光栅=0。
+// 供测试按后端分档(系统库的渐变插值/个别混合模式与 cairo 基准有数值差)。
+int cr_available(void) {
+  return 1;
+}
+
+// 后端细档:1=cairo 2=CoreGraphics 3=Direct2D(0=纯光栅,见占位分支)。
+int cr_backend_kind(void) {
+  return 1;
+}
+
 typedef struct {
   cairo_surface_t *surface;
   cairo_t *cr;
@@ -508,6 +519,9 @@ void cr_flush(int64_t id) {
   }
 }
 
+// 调用方改过位图后的重灌：cairo 直接画在调用方缓冲上，无操作。
+void cr_reseed(int64_t id) { (void)id; }
+
 // 源位图（本栈 Bitmap 布局：ARGB32 预乘）的子矩形 → 目标矩形。目标矩形走
 // **设备空间取整**（与 fill_rect 同口径），源矩形可为小数（像素中心采样）；
 // 缩放由图案矩阵承担，混合算子与裁剪区沿用会话当前状态。
@@ -575,6 +589,12 @@ void cr_blit(int64_t id, unsigned char *src, int sw, int sh, double sx,
 // ——本仓真窗口截图实测）。跨静态库引用：text/stub.c 的 WM_STUB_PANGO 分支里声明同名符号。
 void *cr_session_context(int64_t id) {
   return (void *)CR_OF(id);
+}
+
+// 视口剔除判交：cairo 档维持「不剔除」现状（见 widget.mbt 视口剔除注释）。
+int cr_rect_visible(int64_t id, double x, double y, double w, double h) {
+  (void)id; (void)x; (void)y; (void)w; (void)h;
+  return 1;
 }
 
 // 图片解码与文件写入桥：解码走 GdkPixbuf（GTK3 的既有依赖，零新增运行期
@@ -914,11 +934,26 @@ int fsw_write_file(const char *path, int plen, unsigned char *data, int dlen) {
 
 #elif defined(WM_STUB_MAC)
 
-// ---------------- macOS 后端（ImageIO 解码，prebuild 专编） ----------------
+// ---------------- macOS 后端：CoreGraphics 光栅 + ImageIO 解码 ----------------
 //
-// 与 Windows 同一口径：光栅部分仍是纯 MoonBit 光栅器，`cr_*` 一族给「探测即
-// 不可用」的桩（`cr_begin` 返回 0 → painter 选纯路径）；只有解码借系统能力，
-// 走 ImageIO 的 `CGImageSource`（PNG/JPEG/GIF/WebP 随系统版本扩展，零第三方）。
+// 光栅：`cr_*` 一族在 CoreGraphics 上**真实现**，与 Linux cairo 分支逐条同构
+// （会话槽 16、目标位图归 MoonBit、调用方用户空间 y 向下）。
+//   - 位图格式 BGRA 预乘（小端 B,G,R,A）与 CGBitmapContext 的
+//     PremultipliedFirst+32Little 逐位匹配，零转换；Quartz 全程预乘空间，
+//     不走另两平台那句 `(c*a+127)/255`（预乘舍入归 Quartz，见下）。
+//   - 坐标口径：cairo image surface 的「设备空间」= 内存行坐标（y 向下），
+//     CG 的设备空间原点在左下（y 向上），差一个翻转。cr_begin 给上下文叠
+//     y 翻转 CTM（translate(0,h)+scale(1,-1)），调用方用户空间即 cairo 口径；
+//     取整/快路径的「设备空间」用同一翻转矩阵临时切入（SetCTM），以内存
+//     坐标工作。
+//   - 差异项：CG 没有「渐变 source 填路径」——cr_fill/stroke 遇 pending
+//     渐变走 clip + DrawLinear/RadialGradient（端点在 apply 时经 CTM 固化到
+//     内存坐标，与 cairo pattern 语义同）；描边渐变先
+//     ReplacePathWithStrokedPath 再 clip。混合模式 0-24 与 CGBlendMode 一一
+//     对应（同源 PDF 语义）。图像子矩形用 CGImageCreateWithImageInRect
+//     （对 cairo sub-surface：双线性采样域收在子矩形内）。
+//   - 文本不进本后端：CoreText 批独立绘制，经 raster_gate 与光栅协调 z 序。
+// 解码：ImageIO 的 `CGImageSource`（PNG/JPEG/GIF/WebP 随系统版本，零第三方）。
 //
 // 一条与 Linux/Windows 不同的取整差（记档在 docs/zh/adaptation.md）：Quartz 的
 // 合成分全在**预乘**空间里做，本层拿不到非预乘的 32bpp RGB 画布
@@ -935,74 +970,785 @@ int fsw_write_file(const char *path, int plen, unsigned char *data, int dlen) {
 #import <CoreFoundation/CoreFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
+#include <math.h>
+
+#define CR_MAX 16
+
+// 渲染后端探测:CoreGraphics 光栅=1(见 cairo 分支同名函数的注释)。
+int cr_available(void) {
+  return 1;
+}
+
+// 后端细档:2=CoreGraphics(1=cairo 3=Direct2D 0=纯光栅)。
+int cr_backend_kind(void) {
+  return 2;
+}
+
+typedef struct {
+  CGContextRef ctx;
+  int w;
+  int h;
+  double lw;               // 现行线宽（新 SDK 移除了 GetLineWidth，自己记）
+  // pending 渐变（cr_grad_apply 设入；fill/stroke 消费，或被纯色覆盖）
+  CGGradientRef grad;
+  int grad_kind;            // 0 无 / 1 linear / 2 radial
+  CGPoint grad_p0;          // 线性起点；径向内圆心（内存坐标）
+  CGPoint grad_p1;          // 线性终点；径向外圆心
+  double grad_r0, grad_r1;
+  int in_use;
+} CrSlot;
+
+static CrSlot cr_slots[CR_MAX];
+
+static CGContextRef cr_of(int64_t id) {
+  if (id > 0 && id < CR_MAX && cr_slots[id].in_use) {
+    return cr_slots[id].ctx;
+  }
+  return NULL;
+}
+
+static CrSlot *cr_slot(int64_t id) {
+  if (id > 0 && id < CR_MAX && cr_slots[id].in_use) {
+    return &cr_slots[id];
+  }
+  return NULL;
+}
+
+// 调用方用户空间（y 向下）→ 内存行坐标：经当前 CTM 到 CG 设备空间（y 向上），
+// 再翻一次 y。cairo 口径的「设备空间」就是内存行坐标。
+static void cr_user_to_mem(CGContextRef ctx, int h, double *x, double *y) {
+  CGAffineTransform m = CGContextGetCTM(ctx);
+  double dx = m.a * (*x) + m.c * (*y) + m.tx;
+  double dy = m.b * (*x) + m.d * (*y) + m.ty;
+  *x = dx;
+  *y = (double)h - dy;
+}
+
+// 内存坐标口径的「当前用户空间」变换：以内存行坐标（y 向下）工作。
+static CGAffineTransform cr_flip(int h) {
+  return CGAffineTransformMake(1.0, 0.0, 0.0, -1.0, 0.0, (CGFloat)h);
+}
+
+// 绝对设置 CTM：新 SDK 移除了 CGContextSetCTM，用「先乘逆阵归一、再乘目标」
+// 等价实现。
+static void cr_set_ctm(CGContextRef ctx, CGAffineTransform t) {
+  CGAffineTransform keep = CGContextGetCTM(ctx);
+  CGContextConcatCTM(ctx, CGAffineTransformInvert(keep));
+  CGContextConcatCTM(ctx, t);
+}
+
+// 取整规则与纯矩形绘制器一致：+0.5 后向下取整（floor），且在**内存坐标**
+// 取整（CTM 里的平移/缩放会改变设备坐标，用户空间取整后再变换会落在分数
+// 像素上产生抗锯齿灰边，与纯实现分岔）。矩形类绘制因此不带抗锯齿。
+static double cr_snap(double v) {
+  return floor(v + 0.5);
+}
+
+// 用户矩形 → 内存坐标取整矩形；含旋转/斜切时返回 0（交抗锯齿，同 cairo 分支）。
+static int cr_rect_mem(CGContextRef ctx, int h, double x, double y, double w,
+                       double hh, double *out) {
+  CGAffineTransform m = CGContextGetCTM(ctx);
+  if (m.c != 0.0 || m.b != 0.0) {
+    return 0;
+  }
+  double x0 = x, y0 = y, x1 = x + w, y1 = y + hh;
+  cr_user_to_mem(ctx, h, &x0, &y0);
+  cr_user_to_mem(ctx, h, &x1, &y1);
+  out[0] = cr_snap(x0);
+  out[1] = cr_snap(y0);
+  out[2] = cr_snap(x1);
+  out[3] = cr_snap(y1);
+  return 1;
+}
+
+// 用内存坐标填一个整数矩形：纯色走 FillRect；pending 渐变走 clip+draw
+//（端点为内存坐标；cairo 快路径 fill 吃当前 source，语义对齐）。
+// 两种情况都先把用户空间切到内存坐标（cairo 分支的 identity 同构），
+// 否则 mem rect 又被用户变换推走。
+static void cr_fill_mem(CGContextRef ctx, CrSlot *s, double x0, double y0,
+                        double x1, double y1) {
+  if (x1 <= x0 || y1 <= y0) {
+    return;
+  }
+  CGContextSaveGState(ctx);
+  // 先切内存坐标再 clip:mem rect 不能再经用户变换(Cairo 分支 identity 同构)
+  cr_set_ctm(ctx, cr_flip(s->h));
+  CGContextClipToRect(ctx, CGRectMake((CGFloat)x0, (CGFloat)y0,
+                                      (CGFloat)(x1 - x0), (CGFloat)(y1 - y0)));
+  if (s->grad != NULL) {
+    if (s->grad_kind == 2) {
+      CGContextDrawRadialGradient(
+          ctx, s->grad, s->grad_p0, (CGFloat)s->grad_r0, s->grad_p1,
+          (CGFloat)s->grad_r1,
+          kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    } else {
+      CGContextDrawLinearGradient(ctx, s->grad, s->grad_p0, s->grad_p1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    }
+  } else {
+    CGContextFillRect(ctx, CGRectMake((CGFloat)x0, (CGFloat)y0,
+                                      (CGFloat)(x1 - x0), (CGFloat)(y1 - y0)));
+  }
+  CGContextRestoreGState(ctx);
+}
+
+int64_t cr_begin(unsigned char *data, int width, int height);
+void cr_grad_drop(int64_t pid);
 
 int64_t cr_begin(unsigned char *data, int width, int height) {
-  (void)data; (void)width; (void)height; return 0;
+  if (data == NULL || width < 1 || height < 1) {
+    return 0;
+  }
+  for (int i = 1; i < CR_MAX; i++) {
+    if (!cr_slots[i].in_use) {
+      CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+      CGContextRef ctx = CGBitmapContextCreate(
+          data, (size_t)width, (size_t)height, 8, (size_t)width * 4, cs,
+          (CGBitmapInfo)(kCGImageAlphaPremultipliedFirst |
+                         kCGBitmapByteOrder32Little));
+      if (cs != NULL) {
+        CGColorSpaceRelease(cs);
+      }
+      if (ctx == NULL) {
+        return 0;
+      }
+      // 用户空间 = cairo 口径（y 向下）：叠翻转。内存首行=顶行与设备空间
+      // 原点左下相互抵消后，这条 CTM 让「user (x,y) → 内存 (x,y)」。
+      CGContextTranslateCTM(ctx, 0.0, (CGFloat)height);
+      CGContextScaleCTM(ctx, 1.0, -1.0);
+      cr_slots[i].ctx = ctx;
+      cr_slots[i].w = width;
+      cr_slots[i].h = height;
+      cr_slots[i].lw = 1.0;
+      cr_slots[i].grad = NULL;
+      cr_slots[i].grad_kind = 0;
+      cr_slots[i].in_use = 1;
+      return i;
+    }
+  }
+  return 0;
 }
-void cr_end(int64_t id) { (void)id; }
-void cr_begin_path(int64_t id) { (void)id; }
-void cr_close_path(int64_t id) { (void)id; }
-void cr_move_to(int64_t id, double x, double y) { (void)id; (void)x; (void)y; }
-void cr_line_to(int64_t id, double x, double y) { (void)id; (void)x; (void)y; }
-void cr_bezier_to(int64_t id, double a, double b, double c, double d, double e,
-                  double f) {
-  (void)id; (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+
+void cr_end(int64_t id) {
+  CrSlot *s = cr_slot(id);
+  if (s != NULL) {
+    CGContextFlush(s->ctx);
+    CFRelease(s->ctx);
+    if (s->grad != NULL) {
+      CGGradientRelease(s->grad);
+    }
+    memset(s, 0, sizeof(CrSlot));
+  }
 }
+
+void cr_begin_path(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextBeginPath(ctx);
+  }
+}
+
+void cr_close_path(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextClosePath(ctx);
+  }
+}
+
+void cr_move_to(int64_t id, double x, double y) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextMoveToPoint(ctx, (CGFloat)x, (CGFloat)y);
+  }
+}
+
+void cr_line_to(int64_t id, double x, double y) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextAddLineToPoint(ctx, (CGFloat)x, (CGFloat)y);
+  }
+}
+
+void cr_bezier_to(int64_t id, double x1, double y1, double x2, double y2,
+                  double x3, double y3) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextAddCurveToPoint(ctx, (CGFloat)x1, (CGFloat)y1, (CGFloat)x2,
+                             (CGFloat)y2, (CGFloat)x3, (CGFloat)y3);
+  }
+}
+
 void cr_arc(int64_t id, double cx, double cy, double r, double a0, double a1) {
-  (void)id; (void)cx; (void)cy; (void)r; (void)a0; (void)a1;
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    // cairo_arc：正角沿「y 向下用户空间的角度增加方向」（视觉顺时针）。
+    // CG 的路径点在用户空间按数学方向生成，clockwise=false 即角度增加；
+    // 翻转 CTM 让它与 cairo 视觉一致。无当前点时 CG 与 cairo 同为从弧
+    // 起点开新子路径，有当前点同为先连直线。
+    CGContextAddArc(ctx, (CGFloat)cx, (CGFloat)cy, (CGFloat)r, (CGFloat)a0,
+                    (CGFloat)a1, 0);
+  }
 }
-void cr_fill(int64_t id) { (void)id; }
-void cr_stroke(int64_t id) { (void)id; }
+
+void cr_fill(int64_t id) {
+  CrSlot *s = cr_slot(id);
+  if (s == NULL) {
+    return;
+  }
+  CGContextRef ctx = s->ctx;
+  if (s->grad != NULL) {
+    // CG 没有「渐变 source 填路径」：clip 到路径后画渐变矩形（端点已固化
+    // 为内存坐标），cairo_fill 会消费路径，这里收尾同样清掉。
+    CGContextSaveGState(ctx);
+    CGContextClip(ctx);
+    cr_set_ctm(ctx, cr_flip(s->h));
+    if (s->grad_kind == 2) {
+      CGContextDrawRadialGradient(ctx, s->grad, s->grad_p0, (CGFloat)s->grad_r0,
+s->grad_p1, (CGFloat)s->grad_r1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    } else {
+      CGContextDrawLinearGradient(ctx, s->grad, s->grad_p0, s->grad_p1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    }
+    CGContextRestoreGState(ctx);
+    CGContextBeginPath(ctx);
+    return;
+  }
+  // cairo_fill 默认 WINDING 规则，CGContextFillPath 同。
+  CGContextFillPath(ctx);
+}
+
+void cr_stroke(int64_t id) {
+  CrSlot *s = cr_slot(id);
+  if (s == NULL) {
+    return;
+  }
+  CGContextRef ctx = s->ctx;
+  if (s->grad != NULL) {
+    // 描边渐变：当前路径按现行线态换成描边带路径，再 clip + 渐变。
+    CGContextSaveGState(ctx);
+    CGContextReplacePathWithStrokedPath(ctx);
+    CGContextClip(ctx);
+    cr_set_ctm(ctx, cr_flip(s->h));
+    if (s->grad_kind == 2) {
+      CGContextDrawRadialGradient(ctx, s->grad, s->grad_p0, (CGFloat)s->grad_r0,
+s->grad_p1, (CGFloat)s->grad_r1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    } else {
+      CGContextDrawLinearGradient(ctx, s->grad, s->grad_p0, s->grad_p1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    }
+    CGContextRestoreGState(ctx);
+    CGContextBeginPath(ctx);
+    return;
+  }
+  CGContextStrokePath(ctx);
+}
+
 void cr_fill_rect(int64_t id, double x, double y, double w, double h) {
-  (void)id; (void)x; (void)y; (void)w; (void)h;
+  CrSlot *s = cr_slot(id);
+  CGContextRef ctx = cr_of(id);
+  if (!ctx || s == NULL) {
+    return;
+  }
+  double d[4];
+  if (cr_rect_mem(ctx, s->h, x, y, w, h, d)) {
+    cr_fill_mem(ctx, s, d[0], d[1], d[2], d[3]);
+  } else {
+    // 旋转/斜切：裁剪用户矩形后填（渐变同快路径，cairo rectangle+fill 同语义）
+    CGContextSaveGState(ctx);
+    CGContextClipToRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)w,
+                                        (CGFloat)h));
+    if (s->grad != NULL) {
+      cr_set_ctm(ctx, cr_flip(s->h));
+      if (s->grad_kind == 2) {
+        CGContextDrawRadialGradient(
+            ctx, s->grad, s->grad_p0, (CGFloat)s->grad_r0, s->grad_p1,
+            (CGFloat)s->grad_r1,
+            kCGGradientDrawsBeforeStartLocation |
+                kCGGradientDrawsAfterEndLocation);
+      } else {
+        CGContextDrawLinearGradient(ctx, s->grad, s->grad_p0, s->grad_p1, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+      }
+    } else {
+      CGContextFillRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)w,
+                                        (CGFloat)h));
+    }
+    CGContextRestoreGState(ctx);
+  }
 }
+
+// 用户点 → 内存坐标取整（描边的内缘用）。
+static double cr_snap_dev_x(CGContextRef ctx, int h, double x, double y) {
+  cr_user_to_mem(ctx, h, &x, &y);
+  return cr_snap(x);
+}
+
+static double cr_snap_dev_y(CGContextRef ctx, int h, double x, double y) {
+  cr_user_to_mem(ctx, h, &x, &y);
+  return cr_snap(y);
+}
+
 void cr_stroke_rect(int64_t id, double x, double y, double w, double h) {
-  (void)id; (void)x; (void)y; (void)w; (void)h;
+  CrSlot *s = cr_slot(id);
+  CGContextRef ctx = cr_of(id);
+  if (!ctx || s == NULL) {
+    return;
+  }
+  // 内侧描边：与 Painter 同口径（cairo/CG 的 stroke 都是居中，不能直接用）
+  double lw = s->lw;
+  if (lw <= 0.0) {
+    return;
+  }
+  double d[4];
+  if (!cr_rect_mem(ctx, s->h, x, y, w, h, d)) {
+    CGContextFillRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)w,
+                                      (CGFloat)h));
+    return;
+  }
+  double ox0 = d[0], oy0 = d[1], ox1 = d[2], oy1 = d[3];
+  if (ox1 <= ox0 || oy1 <= oy0) {
+    return;
+  }
+  if (w <= 2.0 * lw || h <= 2.0 * lw) {
+    cr_fill_mem(ctx, s, ox0, oy0, ox1, oy1);
+    return;
+  }
+  double ix0 = cr_snap_dev_x(ctx, s->h, x + lw, y);
+  double ix1 = cr_snap_dev_x(ctx, s->h, x + w - lw, y);
+  double iy0 = cr_snap_dev_y(ctx, s->h, x, y + lw);
+  double iy1 = cr_snap_dev_y(ctx, s->h, x, y + h - lw);
+  cr_fill_mem(ctx, s, ox0, oy0, ox1, iy0);
+  cr_fill_mem(ctx, s, ox0, iy1, ox1, oy1);
+  if (ix0 > ox0) {
+    cr_fill_mem(ctx, s, ox0, iy0, ix0, iy1);
+  }
+  if (ix1 < ox1) {
+    cr_fill_mem(ctx, s, ix1, iy0, ox1, iy1);
+  }
 }
+
 void cr_set_fill_rgba(int64_t id, int r, int g, int b, int a) {
-  (void)id; (void)r; (void)g; (void)b; (void)a;
+  CrSlot *s = cr_slot(id);
+  if (s == NULL) {
+    return;
+  }
+  // 纯色覆盖 pending 渐变（cairo set_source 同语义）
+  if (s->grad != NULL) {
+    CGGradientRelease(s->grad);
+    s->grad = NULL;
+    s->grad_kind = 0;
+  }
+  CGFloat rr = (CGFloat)r / 255.0, gg = (CGFloat)g / 255.0,
+          bb = (CGFloat)b / 255.0, aa = (CGFloat)a / 255.0;
+  CGContextSetRGBFillColor(s->ctx, rr, gg, bb, aa);
+  CGContextSetRGBStrokeColor(s->ctx, rr, gg, bb, aa);
 }
+
 void cr_set_stroke_rgba(int64_t id, int r, int g, int b, int a) {
-  (void)id; (void)r; (void)g; (void)b; (void)a;
+  // 单 source：描边前调用方自己切 source，与填充同实现
+  cr_set_fill_rgba(id, r, g, b, a);
 }
-void cr_set_line_width(int64_t id, double w) { (void)id; (void)w; }
-// W35 线帽/连接/虚线：mac 走纯光栅路径（cr_begin 恒 0，Painter 不进 cairo
-// 会话），这三支同族给空桩保链接，语义归纯 MoonBit 光栅器。
-void cr_set_line_cap(int64_t id, int cap) { (void)id; (void)cap; }
-void cr_set_line_join(int64_t id, int join) { (void)id; (void)join; }
-void cr_set_dash(int64_t id, const double* dashes, int n, double offset) {
-  (void)id; (void)dashes; (void)n; (void)offset;
+
+void cr_set_line_width(int64_t id, double w) {
+  CrSlot *s = cr_slot(id);
+  if (s == NULL) {
+    return;
+  }
+  s->lw = w < 0.0 ? 0.0 : w;
+  CGContextSetLineWidth(s->ctx, (CGFloat)s->lw);
 }
-void cr_dash_begin(int64_t id) { (void)id; }
-void cr_dash_add(int64_t id, double v) { (void)id; (void)v; }
-void cr_dash_end(int64_t id, double offset) { (void)id; (void)offset; }
-void cr_save(int64_t id) { (void)id; }
-void cr_restore(int64_t id) { (void)id; }
-void cr_translate(int64_t id, double dx, double dy) { (void)id; (void)dx; (void)dy; }
-void cr_scale(int64_t id, double sx, double sy) { (void)id; (void)sx; (void)sy; }
-void cr_rotate(int64_t id, double rad) { (void)id; (void)rad; }
+
+// W35 line_cap / line_join / dash：编码同 cairo 分支（0=butt/miter 1=round
+// 2=square/bevel），CG 枚举同序直连。
+void cr_set_line_cap(int64_t id, int cap) {
+  CGContextRef ctx = cr_of(id);
+  if (!ctx) return;
+  CGLineCap c = (cap == 1) ? kCGLineCapRound
+              : (cap == 2) ? kCGLineCapSquare
+                           : kCGLineCapButt;
+  CGContextSetLineCap(ctx, c);
+}
+
+void cr_set_line_join(int64_t id, int join) {
+  CGContextRef ctx = cr_of(id);
+  if (!ctx) return;
+  CGLineJoin j = (join == 1) ? kCGLineJoinRound
+               : (join == 2) ? kCGLineJoinBevel
+                             : kCGLineJoinMiter;
+  CGContextSetLineJoin(ctx, j);
+}
+
+void cr_set_dash(int64_t id, const double *dashes, int n, double offset) {
+  CGContextRef ctx = cr_of(id);
+  if (!ctx) return;
+  if (n <= 0) {
+    CGContextSetLineDash(ctx, 0.0, NULL, 0);
+  } else {
+    CGFloat buf[16];
+    int m = n > 16 ? 16 : n;
+    for (int i = 0; i < m; i++) {
+      buf[i] = (CGFloat)dashes[i];
+    }
+    CGContextSetLineDash(ctx, (CGFloat)offset, buf, m);
+  }
+}
+
+// 虚线数组的三段式通道（MoonBit 侧逐值 add，末次 end 落 CGContextSetLineDash）。
+#define CR_DASH_MAX 16
+static double cr_dash_buf[CR_DASH_MAX];
+static int cr_dash_n = 0;
+
+void cr_dash_begin(int64_t id) {
+  (void)id;
+  cr_dash_n = 0;
+}
+
+void cr_dash_add(int64_t id, double v) {
+  (void)id;
+  if (cr_dash_n < CR_DASH_MAX) {
+    cr_dash_buf[cr_dash_n++] = v;
+  }
+}
+
+void cr_dash_end(int64_t id, double offset) {
+  cr_set_dash(id, cr_dash_buf, cr_dash_n, offset);
+  cr_dash_n = 0;
+}
+
+void cr_save(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextSaveGState(ctx);
+  }
+}
+
+void cr_restore(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextRestoreGState(ctx);
+  }
+}
+
+void cr_translate(int64_t id, double dx, double dy) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextTranslateCTM(ctx, (CGFloat)dx, (CGFloat)dy);
+  }
+}
+
+void cr_scale(int64_t id, double sx, double sy) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextScaleCTM(ctx, (CGFloat)sx, (CGFloat)sy);
+  }
+}
+
+void cr_rotate(int64_t id, double rad) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    // 与 cairo_rotate 同一数学矩阵（[cos -sin; sin cos]），无需换向
+    CGAffineTransform m = CGAffineTransformMake((CGFloat)cos(rad),
+                                                (CGFloat)sin(rad),
+                                                (CGFloat)-sin(rad),
+                                                (CGFloat)cos(rad), 0.0, 0.0);
+    CGContextConcatCTM(ctx, m);
+  }
+}
+
 void cr_clip_rect(int64_t id, double x, double y, double w, double h) {
-  (void)id; (void)x; (void)y; (void)w; (void)h;
+  CrSlot *s = cr_slot(id);
+  CGContextRef ctx = cr_of(id);
+  if (!ctx || s == NULL) {
+    return;
+  }
+  double d[4];
+  if (!cr_rect_mem(ctx, s->h, x, y, w, h, d)) {
+    CGContextClipToRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)w,
+                                        (CGFloat)h));
+    CGContextBeginPath(ctx);
+    return;
+  }
+  // 空矩形不比「已无裁剪」更紧（同 cairo 分支）。裁剪区是图形状态：
+  // 不能用 save/restore 包（会回退刚设的裁剪），临时切翻转矩阵、设完即还原
+  //（CG 的 clip 以设备空间存储，之后 CTM 再变不影响）。
+  if (d[2] > d[0] && d[3] > d[1]) {
+    CGAffineTransform keep = CGContextGetCTM(ctx);
+    cr_set_ctm(ctx, cr_flip(s->h));
+    CGContextClipToRect(ctx, CGRectMake(d[0], d[1], d[2] - d[0], d[3] - d[1]));
+    cr_set_ctm(ctx, keep);
+    CGContextBeginPath(ctx);
+  }
 }
-void cr_clip(int64_t id) { (void)id; }
-void cr_set_operator(int64_t id, int mode) { (void)id; (void)mode; }
+
+void cr_clip(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (!ctx) {
+    return;
+  }
+  // 以当前路径设裁剪并取交；裁完清路径（cairo_clip 清路径，CG 不清，补上）。
+  CGContextClip(ctx);
+  CGContextBeginPath(ctx);
+}
+
+// 混合模式：BlendMode 枚举序直传，与 CGBlendMode 同源（PDF/cairo 语义）一一对应。
+void cr_set_operator(int64_t id, int mode) {
+  CGContextRef ctx = cr_of(id);
+  if (!ctx) {
+    return;
+  }
+  CGBlendMode op;
+  switch (mode) {
+    case 0: op = kCGBlendModeNormal; break;
+    case 1: op = kCGBlendModeMultiply; break;
+    case 2: op = kCGBlendModeScreen; break;
+    case 3: op = kCGBlendModeOverlay; break;
+    case 4: op = kCGBlendModeDarken; break;
+    case 5: op = kCGBlendModeLighten; break;
+    case 6: op = kCGBlendModeColorDodge; break;
+    case 7: op = kCGBlendModeColorBurn; break;
+    case 8: op = kCGBlendModeSoftLight; break;
+    case 9: op = kCGBlendModeHardLight; break;
+    case 10: op = kCGBlendModeDifference; break;
+    case 11: op = kCGBlendModeExclusion; break;
+    case 12: op = kCGBlendModeHue; break;
+    case 13: op = kCGBlendModeSaturation; break;
+    case 14: op = kCGBlendModeColor; break;
+    case 15: op = kCGBlendModeLuminosity; break;
+    case 16: op = kCGBlendModeClear; break;
+    case 17: op = kCGBlendModeCopy; break;
+    case 18: op = kCGBlendModeSourceIn; break;
+    case 19: op = kCGBlendModeSourceOut; break;
+    case 20: op = kCGBlendModeSourceAtop; break;
+    case 21: op = kCGBlendModeDestinationOver; break;
+    case 22: op = kCGBlendModeDestinationIn; break;
+    case 23: op = kCGBlendModeDestinationAtop; break;
+    case 24: op = kCGBlendModeXOR; break;
+    default: return;
+  }
+  CGContextSetBlendMode(ctx, op);
+}
+
+// 渐变构建槽：创建 → 逐 stop 追加 → apply（按当时 CTM 固化到内存坐标并建
+// CGGradient 挂会话）。坐标口径与 cairo pattern 一致（set_source 时固化）。
+#define GRAD_MAX 16
+#define GRAD_STOP_MAX 16
+
+typedef struct {
+  int kind;                // 1 linear / 2 radial
+  double x0, y0, x1, y1;   // linear 端点；radial 中心（x0,y0) 与 (x1,y1)
+  double r0, r1;
+  double off[GRAD_STOP_MAX];
+  double comp[GRAD_STOP_MAX * 4];
+  int n;
+  int in_use;
+} GradSlot;
+
+static GradSlot grad_slots[GRAD_MAX];
+
+static int64_t grad_take(int kind, double x0, double y0, double x1, double y1,
+                         double r0, double r1) {
+  for (int i = 1; i < GRAD_MAX; i++) {
+    if (!grad_slots[i].in_use) {
+      memset(&grad_slots[i], 0, sizeof(GradSlot));
+      grad_slots[i].kind = kind;
+      grad_slots[i].x0 = x0;
+      grad_slots[i].y0 = y0;
+      grad_slots[i].x1 = x1;
+      grad_slots[i].y1 = y1;
+      grad_slots[i].r0 = r0;
+      grad_slots[i].r1 = r1;
+      grad_slots[i].in_use = 1;
+      return i;
+    }
+  }
+  return 0;
+}
+
 int64_t cr_grad_linear(double x0, double y0, double x1, double y1) {
-  (void)x0; (void)y0; (void)x1; (void)y1; return 0;
+  return grad_take(1, x0, y0, x1, y1, 0.0, 0.0);
 }
+
 int64_t cr_grad_radial(double cx, double cy, double r0, double r1) {
-  (void)cx; (void)cy; (void)r0; (void)r1; return 0;
+  return grad_take(2, cx, cy, cx, cy, r0, r1);
 }
+
 void cr_grad_stop(int64_t pid, double offset, int r, int g, int b, int a) {
-  (void)pid; (void)offset; (void)r; (void)g; (void)b; (void)a;
+  if (pid > 0 && pid < GRAD_MAX && grad_slots[pid].in_use) {
+    GradSlot *gs = &grad_slots[pid];
+    if (gs->n < GRAD_STOP_MAX) {
+      gs->off[gs->n] = offset;
+      gs->comp[gs->n * 4 + 0] = (double)r / 255.0;
+      gs->comp[gs->n * 4 + 1] = (double)g / 255.0;
+      gs->comp[gs->n * 4 + 2] = (double)b / 255.0;
+      gs->comp[gs->n * 4 + 3] = (double)a / 255.0;
+      gs->n++;
+    }
+  }
 }
-void cr_grad_apply(int64_t id, int64_t pid) { (void)id; (void)pid; }
-void cr_grad_drop(int64_t pid) { (void)pid; }
-void cr_flush(int64_t id) { (void)id; }
+
+void cr_grad_drop(int64_t pid) {
+  if (pid > 0 && pid < GRAD_MAX && grad_slots[pid].in_use) {
+    memset(&grad_slots[pid], 0, sizeof(GradSlot));
+  }
+}
+
+// 设为当前 source（挂会话 pending），之后 set_fill_color 可覆盖。
+void cr_grad_apply(int64_t id, int64_t pid) {
+  CrSlot *s = cr_slot(id);
+  if (s != NULL && pid > 0 && pid < GRAD_MAX && grad_slots[pid].in_use &&
+      grad_slots[pid].n >= 2) {
+    GradSlot *gs = &grad_slots[pid];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef g = cs != NULL
+        ? CGGradientCreateWithColorComponents(
+              cs, (const CGFloat *)gs->comp, (const CGFloat *)gs->off,
+              (size_t)gs->n)
+        : NULL;
+    if (cs != NULL) {
+      CGColorSpaceRelease(cs);
+    }
+    if (g != NULL) {
+      if (s->grad != NULL) {
+        CGGradientRelease(s->grad);
+      }
+      // 端点/圆心按 apply 时的用户空间固化到内存坐标（cairo pattern 同语义）
+      double x0 = gs->x0, y0 = gs->y0, x1 = gs->x1, y1 = gs->y1;
+      cr_user_to_mem(s->ctx, s->h, &x0, &y0);
+      cr_user_to_mem(s->ctx, s->h, &x1, &y1);
+      s->grad = g;
+      s->grad_kind = gs->kind;
+      s->grad_p0 = CGPointMake((CGFloat)x0, (CGFloat)y0);
+      s->grad_p1 = CGPointMake((CGFloat)x1, (CGFloat)y1);
+      s->grad_r0 = gs->r0;
+      s->grad_r1 = gs->r1;
+    }
+  }
+  cr_grad_drop(pid);
+}
+
+void cr_flush(int64_t id) {
+  CGContextRef ctx = cr_of(id);
+  if (ctx) {
+    CGContextFlush(ctx);
+  }
+}
+
+// 调用方改过位图后的重灌：CoreGraphics 直接画在调用方缓冲上，无操作。
+void cr_reseed(int64_t id) { (void)id; }
+
+// 把会话的 CGContext 交给文本层复用(与 cairo 分支同名函数同模式:那边给
+// cairo_t 给 Pango,这边给 CGContext 给 CoreText)。CoreText 画在调用方的
+// 上下文上,Painter 的平移/裁剪才会生效;文本层自行局部反转画字(见
+// text/stub.c 的 pt_draw_para_ctx)。返回前不改变 CTM/裁剪。
+void *cr_session_context(int64_t id) {
+  return (void *)cr_of(id);
+}
+
+// 视口剔除判交(widget_cull_skip 用):本地矩形(当前用户空间)与设备裁剪框
+// 是否相交。四角经 CTM 映到内存坐标取包围盒,与设备裁剪框(翻 y 同口径)判交
+// ——与纯 MoonBit 光栅器的 Raster 判交同语义,给 CG 后端补回剔除能力
+// (注释见 widget.mbt:整树重画 550ms/帧 的真机主因)。
+int cr_rect_visible(int64_t id, double x, double y, double w, double h) {
+  CGContextRef ctx = cr_of(id);
+  CrSlot *s = cr_slot(id);
+  if (!ctx || !s) {
+    return 0;
+  }
+  double px[4] = {x, x + w, x, x + w};
+  double py[4] = {y, y, y + h, y + h};
+  CGAffineTransform m = CGContextGetCTM(ctx);
+  double minx = 1e30, miny = 1e30, maxx = -1e30, maxy = -1e30;
+  for (int i = 0; i < 4; i++) {
+    double dx = m.a * px[i] + m.c * py[i] + m.tx;
+    double dy = m.b * px[i] + m.d * py[i] + m.ty;
+    double mx = dx, my = (double)s->h - dy;
+    if (mx < minx) minx = mx;
+    if (mx > maxx) maxx = mx;
+    if (my < miny) miny = my;
+    if (my > maxy) maxy = my;
+  }
+  CGRect b = CGContextGetClipBoundingBox(ctx);
+  double bx0 = b.origin.x;
+  double bx1 = b.origin.x + b.size.width;
+  double by0 = (double)s->h - (b.origin.y + b.size.height);
+  double by1 = (double)s->h - b.origin.y;
+  return !(maxx <= bx0 || minx >= bx1 || maxy <= by0 || miny >= by1) ? 1 : 0;
+}
+
+// 源位图（本栈 Bitmap 布局：BGRA 预乘小端，与 CGImage 同 info）的子矩形 →
+// 目标矩形。目标矩形走**内存坐标取整**（与 fill_rect 同口径），源矩形可为
+// 小数；CGImageCreateWithImageInRect 对 cairo sub-surface（双线性采样域收在
+// 子矩形内）。混合算子与裁剪区沿用会话当前状态。
+// 注意：不要把某位图画到它自己（同一块内存既当源又当目标）。
 void cr_blit(int64_t id, unsigned char *src, int sw, int sh, double sx,
              double sy, double ssw, double ssh, double dx, double dy,
              double dw, double dh) {
-  (void)id; (void)src; (void)sw; (void)sh; (void)sx; (void)sy; (void)ssw;
-  (void)ssh; (void)dx; (void)dy; (void)dw; (void)dh;
+  CrSlot *s = cr_slot(id);
+  if (!s || src == NULL || sw < 1 || sh < 1) {
+    return;
+  }
+  if (ssw <= 0.0 || ssh <= 0.0 || dw <= 0.0 || dh <= 0.0) {
+    return;
+  }
+  // 子矩形收进源位图（cairo 的 sub-surface 越界会失败，这里取交集防呆）
+  double x0 = sx < 0.0 ? 0.0 : (sx > (double)sw ? (double)sw : sx);
+  double y0 = sy < 0.0 ? 0.0 : (sy > (double)sh ? (double)sh : sy);
+  double x1 = sx + ssw < 0.0 ? 0.0 : (sx + ssw > (double)sw ? (double)sw : sx + ssw);
+  double y1 = sy + ssh < 0.0 ? 0.0 : (sy + ssh > (double)sh ? (double)sh : sy + ssh);
+  if (x1 - x0 < 0.5 || y1 - y0 < 0.5) {
+    return;
+  }
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+  CGDataProviderRef prov = CGDataProviderCreateWithData(
+      NULL, src, (size_t)sw * (size_t)sh * 4, NULL);
+  CGImageRef full = prov != NULL && cs != NULL
+      ? CGImageCreate((size_t)sw, (size_t)sh, 8, 32, (size_t)sw * 4, cs,
+                      (CGBitmapInfo)(kCGImageAlphaPremultipliedFirst |
+                                     kCGBitmapByteOrder32Little),
+                      prov, NULL, false, kCGRenderingIntentDefault)
+      : NULL;
+  if (cs != NULL) {
+    CGColorSpaceRelease(cs);
+  }
+  if (full == NULL) {
+    if (prov != NULL) {
+      CFRelease(prov);
+    }
+    return;
+  }
+  CGImageRef sub = full;
+  if (x0 > 0.0 || y0 > 0.0 || x1 < (double)sw || y1 < (double)sh) {
+    sub = CGImageCreateWithImageInRect(full,
+                                       CGRectMake((CGFloat)x0, (CGFloat)y0,
+                                                  (CGFloat)(x1 - x0),
+                                                  (CGFloat)(y1 - y0)));
+  }
+  CGContextRef ctx = s->ctx;
+  double d[4];
+  int snapped = cr_rect_mem(ctx, s->h, dx, dy, dw, dh, d);
+  double tx = snapped ? d[0] : dx;
+  double ty = snapped ? d[1] : dy;
+  double tw = snapped ? (d[2] - d[0]) : dw;
+  double th = snapped ? (d[3] - d[1]) : dh;
+  if (tw <= 0.0 || th <= 0.0) {
+    // 取整后为空：什么都不画
+  } else {
+    CGContextSaveGState(ctx);
+    if (snapped) {
+      // 内存坐标口径（子图 → 取整后的目标矩形，cairo 分支 identity 同构）
+      cr_set_ctm(ctx, cr_flip(s->h));
+    }
+    // 子图已是独立 image（采样域收在子矩形内），直接映射目标矩形；
+    // 基准空间 y 向下而 image 原点在左下：局部翻转让 image 正置
+    //（真机实验定案：翻转 CTM + Translate(0,y+h)+Scale(1,-1) + rect(x,0,w,h)）。
+    CGContextTranslateCTM(ctx, 0.0, (CGFloat)(ty + th));
+    CGContextScaleCTM(ctx, 1.0, -1.0);
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationMedium);
+    CGContextDrawImage(ctx, CGRectMake((CGFloat)tx, 0.0, (CGFloat)tw,
+                                       (CGFloat)th), sub);
+    CGContextRestoreGState(ctx);
+  }
+  if (sub != full) {
+    CGImageRelease(sub);
+  }
+  CGImageRelease(full);
+  CFRelease(prov);
 }
 
 // ---- 静态图 ----
@@ -1633,10 +2379,7 @@ int fsw_write_file(const char *path, int plen, unsigned char *data, int dlen) {
   return ok ? 1 : 0;
 }
 
-void *cr_session_context(int64_t id) {
-  (void)id;
-  return NULL;
-}
+// （cr_session_context 真实现见前：CoreText 直绘到会话上下文）
 
 // Linux 缺 GTK 开发包时 prebuild 带 WM_STUB_LINUX_PLACEHOLDER 编降级归档，
 // 与其余平台共用这一臂占位（零复制）。平台闸只在后面追加占位宏、不能放宽：
@@ -1660,8 +2403,25 @@ void *cr_session_context(int64_t id) {
 #include <wincodec.h>
 #endif
 
+#if !defined(_WIN32)
+// Linux 占位降级(WM_STUB_LINUX_PLACEHOLDER)的 cr_* 空桩:走纯 MoonBit 光栅,
+// 探针返回 0/恒可见。Windows 的真实现住 d2d_render.cpp(Direct2D),不在这编
+// ——两平台共用这一臂、按 _WIN32 分闸。
 int64_t cr_begin(unsigned char *data, int width, int height) {
   (void)data; (void)width; (void)height; return 0;
+}
+// 渲染后端探测:占位分支走纯 MoonBit 光栅,返回 0。
+int cr_available(void) {
+  return 0;
+}
+// 后端细档:占位降级=0(纯光栅)。
+int cr_backend_kind(void) {
+  return 0;
+}
+// 视口剔除判交:占位分支无渲染会话,恒可见。
+int cr_rect_visible(int64_t id, double x, double y, double w, double h) {
+  (void)id; (void)x; (void)y; (void)w; (void)h;
+  return 1;
 }
 void cr_end(int64_t id) { (void)id; }
 void cr_begin_path(int64_t id) { (void)id; }
@@ -1719,12 +2479,14 @@ void cr_grad_stop(int64_t pid, double offset, int r, int g, int b, int a) {
 void cr_grad_apply(int64_t id, int64_t pid) { (void)id; (void)pid; }
 void cr_grad_drop(int64_t pid) { (void)pid; }
 void cr_flush(int64_t id) { (void)id; }
+void cr_reseed(int64_t id) { (void)id; }
 void cr_blit(int64_t id, unsigned char *src, int sw, int sh, double sx,
              double sy, double ssw, double ssh, double dx, double dy,
              double dw, double dh) {
   (void)id; (void)src; (void)sw; (void)sh; (void)sx; (void)sy; (void)ssw;
   (void)ssh; (void)dx; (void)dy; (void)dw; (void)dh;
 }
+#endif // !_WIN32(Linux 占位降级的 cr_* 空桩;Windows 真实现住 d2d_render.cpp)
 
 // ---- 图片解码 ----
 // Windows 走 WIC（windowscodecs.lib，系统组件，零第三方依赖），与平台矩阵定案
@@ -2486,11 +3248,12 @@ int fsw_write_file(const char *path, int plen, unsigned char *data, int dlen) {
   return (fclose(f) == 0 && written == (size_t)dlen) ? 1 : 0;
 }
 
-
+#if !defined(_WIN32)
 void *cr_session_context(int64_t id) {
   (void)id;
   return 0;
 }
+#endif // !_WIN32(Windows 由 d2d_render.cpp 提供)
 
 
 #endif

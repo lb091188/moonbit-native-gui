@@ -301,7 +301,13 @@ pub fn Raster::stroke(self : Raster) -> Unit {
 fn Raster::round_clip_tuple(
   self : Raster,
 ) -> (Double, Double, Double, Double, Double) {
-  (self.clip_rr_cx, self.clip_rr_cy, self.clip_rr_hx, self.clip_rr_hy, self.clip_rr_r)
+  (
+    self.clip_rr_cx,
+    self.clip_rr_cy,
+    self.clip_rr_hx,
+    self.clip_rr_hy,
+    self.clip_rr_r,
+  )
 }
 
 ///|
@@ -911,7 +917,7 @@ pub fn Raster::has_round_clip(self : Raster) -> Bool {
 /// 文字离屏渲染倍率：CTM 带旋转/斜切时 3，否则 1。文字经离屏位图贴回，
 /// 旋转下是最近邻采样——1× 离屏在动画里逐帧跳相位，观感发虚/抖动；
 /// 3× 离屏把采样密度提上去（离屏本身很小，代价可忽略）。
-pub fn Raster::text_render_scale(self : Raster) -> Int {
+pub fn Raster::text_render_scale(self : Raster) -> Int32 {
   if self.m.axis_aligned() {
     1
   } else {
@@ -985,7 +991,7 @@ pub fn Raster::clip_round_rect(
   }
   // 轴向界随矩形收紧（扫描圈定与剔除都以它为界）
   match self.rect_device(x, y, w, h) {
-    Some((ix0, iy0, ix1, iy1)) => {
+    Some((ix0, iy0, ix1, iy1)) =>
       if ix1 > ix0 && iy1 > iy0 {
         if ix0 > self.clip_x0 {
           self.clip_x0 = ix0
@@ -1000,7 +1006,6 @@ pub fn Raster::clip_round_rect(
           self.clip_y1 = iy1
         }
       }
-    }
     None => ()
   }
   let rr_d = clamp_radius(radius, w, h) * ax
@@ -1297,11 +1302,7 @@ fn Raster::blit_sampling(
   // 旋转/斜切：扫描域是目标四角的设备包围盒，盒内、目标矩形外的像素本来
   // 就不该落墨。源采样对界外坐标是「钳制到边缘」，不挡会把源边缘那一行
   // 沿逆映射方向拖成淡影——真机旋转卡文字下方的「阴影」即此。
-  let inv_m = if self.m.axis_aligned() {
-    None
-  } else {
-    Some(self.m.inverse())
-  }
+  let inv_m = if self.m.axis_aligned() { None } else { Some(self.m.inverse()) }
   for y = ry0; y < ry1; y = y + 1 {
     for x = rx0; x < rx1; x = x + 1 {
       let base = if rr {

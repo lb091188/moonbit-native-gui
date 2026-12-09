@@ -126,6 +126,12 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
 - ✅ **Cairo 后端**：Linux 走 Cairo；与软件光栅同一份 Painter 契约
   - Cairo：Linux 常用的 2D 绘图库。
   - 软件光栅：不走 GPU、由 CPU 逐像素画图的绘制方式。
+- 🚧 **系统原生渲染后端**：mac 走 CoreGraphics、Windows 走 Direct2D、Linux 维持 Cairo，纯光栅退为无系统库环境的兜底占位
+  - 定位：`cr_*` 一族三后端同构，会话槽 16、目标位图归 MoonBit、用户空间为内存行坐标；后端细档 0 纯光栅 / 1 Cairo / 2 CoreGraphics / 3 Direct2D，绘制路径可按细档查
+  - 差异项：Direct2D 没有逐像素复合面，只有 SetPrimitiveBlend 四档，copy 与 plusLighter 可对、其余退 SourceOver；路径裁剪退外接矩形轴对齐；弧用折线展开；圆角精确裁切未做
+  - 缓冲语义：cairo 与 CoreGraphics 直接画在调用方缓冲上；Direct2D 的画布目标是自持缓冲——会话开始播种、会话中读像素先 flush、调用方改过位图后 reseed
+  - 待验：三端真机观感与性能读数对照；Windows 毛玻璃与滚动条带的像素口径
+  - 平台状态：mac / linux 全量测试绿，Windows 测试按后端分档后绿；Windows 的 mng release 链接已过
 - ✅ **基础图元**：`fill_rect` / `stroke_rect` / `arc` / `fill` / `stroke` / `draw_text`
 - ✅ **路径与曲线**：`move_to` / `line_to`、二次与三次贝塞尔；`draw_path(Path)` 对象直通
 - ✅ **渐变**：线性渐变与径向渐变填充

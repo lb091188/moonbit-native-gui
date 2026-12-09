@@ -1569,7 +1569,17 @@ pub fn Widget::paint_at(
     }
     false => @base.prof_note_paint_visit()
   }
-  self.paint_epoch = paint_epoch_ref.val
+  // 记账「本帧真画进裁剪区」：系统后端（cairo / CoreGraphics / Direct2D）不做
+  // 视口剔除（`raster()` 为 None），只按遍历记账会把「访问过」当「画到」——
+  // 中央动画登记表的摘表守卫（epoch 落后 + 几何复核通过 = 脏区没罩到、不算
+  // 误摘）失去判据，Linux / mac / win 三个系统后端统一暴露。按自绘矩形与
+  // painter 裁剪框判交；带绘制期变换的控件其变换不进 painter 状态账本，按
+  // 画到记（保守）。
+  if
+    self.has_transform() ||
+    p.rect_in_clip(self.rect.x - ox, self.rect.y - oy, self.rect.w, self.rect.h) {
+    self.paint_epoch = paint_epoch_ref.val
+  }
   p.save()
   p.translate(self.rect.x - ox, self.rect.y - oy)
   // 绘制期变换（transform 样式族）：绕中心 平移→旋转→缩放 套进 CTM，本控件
@@ -1719,6 +1729,9 @@ fn widget_cull_skip(
   h : Double,
 ) -> Bool {
   match p.raster() {
+    // 系统库后端(cairo/CoreGraphics):暂不剔除——CG 档的设备裁剪框判交
+    // 仍有误剔(cr_rect_visible/backend_rect_visible 已备,查 table/日历类
+    // 局部重绘帧的系统性偏差),纯光栅档不受影响。
     None => false
     Some(r) => {
       let (cx0, cy0, cx1, cy1) = r.clip_bounds()

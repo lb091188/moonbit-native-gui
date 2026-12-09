@@ -2190,16 +2190,103 @@ int pt_draw_box(unsigned char *data, int buf_w, int buf_h, double x, double y,
 
 // macOS 无 Cairo 会话（cr_begin 探针即不可用），上层靠 Painter::cairo_id()
 // 给 None 短路根本不会调到这里——与 Windows 分支同款空桩。
+// pt_draw_para 的「共享会话上下文」变体：画在渲染会话的 CGContext 上
+//（CTM 含 y 翻转与调用方平移/裁剪——全部保留，x,y 按本地坐标直接给，
+// 与 Pango 画在 cairo_t 上同口径）。翻转 CTM 下 glyph 会颠倒，逐行局部
+// 再翻一次（Translate(0,base_top)+Scale(1,-1)，基线在局部 y=0）即正置。
+static void pt_draw_para_ctx(CGContextRef ctx, PtPara *p,
+                             double x, double y, double box_w, int align) {
+  CGContextSaveGState(ctx);
+  CGContextSetShouldAntialias(ctx, true);
+  CGContextSetShouldSmoothFonts(ctx, false);
+  CGContextSetAllowsFontSmoothing(ctx, false);
+  CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
+  double acc = 0.0;
+  for (int k = 0; k < p->nline; k++) {
+    double dx = 0.0;
+    if (box_w > 0.0) {
+      double slack = box_w - p->lines[k].width;
+      if (slack < 0.0) {
+        slack = 0.0;
+      }
+      if (align == 1) {
+        dx = slack / 2.0;
+      } else if (align == 2) {
+        dx = slack;
+      }
+    }
+    CTLineRef l = pt_line_create(p, 0, p->lines[k].c0, p->lines[k].c1);
+    if (l != NULL) {
+      // 行基线的绝对位置（用户空间=内存坐标语义）：盒顶 + 行累计 + ascent
+      double base_top = y + acc + p->lines[k].ascent;
+      CGContextSaveGState(ctx);
+      CGContextTranslateCTM(ctx, 0.0, (CGFloat)base_top);
+      CGContextScaleCTM(ctx, 1.0, -1.0);
+      CGContextSetTextPosition(ctx, (CGFloat)(x + dx), 0.0);
+      CTLineDraw(l, ctx);
+      CGContextRestoreGState(ctx);
+      CFRelease(l);
+    }
+    double lh = p->lines[k].ascent + p->lines[k].descent + p->lines[k].leading;
+    if (lh < 1.0) {
+      lh = 1.0;
+    }
+    acc += lh;
+  }
+  CGContextFlush(ctx);
+  CGContextRestoreGState(ctx);
+}
+
 int pt_draw_box_cr(int64_t cr_id, double x, double y, double box_w,
                    double box_h, const char *text, int len, double size,
                    const char *family, int weight, int italic, int r, int g,
                    int b, int a, int align, int valign, int ellipsize,
                    int wrap, double spacing) {
-  (void)cr_id; (void)x; (void)y; (void)box_w; (void)box_h; (void)text;
-  (void)len; (void)size; (void)family; (void)weight; (void)italic; (void)r;
-  (void)g; (void)b; (void)a; (void)align; (void)valign; (void)ellipsize;
-  (void)wrap; (void)spacing;
-  return 0;
+  extern void *cr_session_context(int64_t id);
+  CGContextRef ctx = (CGContextRef)cr_session_context(cr_id);
+  if (ctx == NULL || text == NULL) {
+    return 0;
+  }
+  CGContextSaveGState(ctx);
+  // 盒约束：NoWrap/无省略档不设折行宽（否则会被折行），文字会画出盒外；
+  // 与 cairo 分支同口径，这里显式裁到声明盒（宽或高为 0 表示该轴不裁）。
+  if (box_w > 0.0 || box_h > 0.0) {
+    double cw = box_w > 0.0 ? box_w : 1e9;
+    double ch = box_h > 0.0 ? box_h : 1e9;
+    CGContextClipToRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)cw,
+                                        (CGFloat)ch));
+  }
+  PtPara *p = pt_para_simple(text, len, size, family, weight, italic, spacing,
+                             r, g, b, a);
+  if (p == NULL) {
+    CGContextRestoreGState(ctx);
+    return 0;
+  }
+  int wrapped_axis = box_w > 0.0 && (wrap != 0 || ellipsize != 0);
+  int mw = wrapped_axis ? (int)ceil(box_w) : 0;
+  pt_layout(p, mw, ellipsize, wrap);
+  double dx = 0.0;
+  double dy = 0.0;
+  if (!wrapped_axis && box_w > 0.0) {
+    double slack = box_w - p->total_w;
+    if (slack < 0.0) {
+      slack = 0.0;
+    }
+    dx = align == 1 ? slack / 2.0 : (align == 2 ? slack : 0.0);
+  }
+  if (valign != 0 && box_h > 0.0) {
+    double slack = box_h - p->total_h;
+    if (slack < 0.0) {
+      slack = 0.0;
+    }
+    dy = valign == 1 ? slack / 2.0 : slack;
+  }
+  pt_draw_para_ctx(ctx, p, x + dx, y + dy,
+                   wrapped_axis ? box_w : (box_w > 0.0 ? box_w : 0.0),
+                   wrapped_axis ? align : 0);
+  pt_para_free(p);
+  CGContextRestoreGState(ctx);
+  return 1;
 }
 
 // 统计与批：macOS 走「即绘即混」的直画路线（无 D2D 提交/读回两段），
@@ -2748,9 +2835,48 @@ int rt_draw(int64_t h, unsigned char *data, int buf_w, int buf_h, double x,
 
 int rt_draw_cr(int64_t cr_id, int64_t h, double x, double y, double box_w,
                double box_h, int r0, int g0, int b0, int a0) {
-  (void)cr_id; (void)h; (void)x; (void)y; (void)box_w; (void)box_h; (void)r0;
-  (void)g0; (void)b0; (void)a0;
-  return 0; // 同 pt_draw_box_cr：macOS 无 Cairo 会话
+  extern void *cr_session_context(int64_t id);
+  CGContextRef ctx = (CGContextRef)cr_session_context(cr_id);
+  MacRT *s = rt_of(h);
+  if (ctx == NULL || s == NULL) {
+    return 0;
+  }
+  CGContextSaveGState(ctx);
+  // 盒约束：同 pt_draw_box_cr（NoWrap/无省略档的溢出兜底）
+  if (box_w > 0.0 || box_h > 0.0) {
+    double cw = box_w > 0.0 ? box_w : 1e9;
+    double ch = box_h > 0.0 ? box_h : 1e9;
+    CGContextClipToRect(ctx, CGRectMake((CGFloat)x, (CGFloat)y, (CGFloat)cw,
+                                        (CGFloat)ch));
+  }
+  PtPara *p = rt_para(s, r0, g0, b0, a0);
+  if (p == NULL) {
+    CGContextRestoreGState(ctx);
+    return 0;
+  }
+  int wrapped_axis = box_w > 0.0 && (s->wrap != 0 || s->ellipsize != 0);
+  pt_layout(p, wrapped_axis ? (int)ceil(box_w) : 0, s->ellipsize, s->wrap);
+  double dx = 0.0;
+  double dy = 0.0;
+  if (!wrapped_axis && box_w > 0.0) {
+    double slack = box_w - p->total_w;
+    if (slack < 0.0) {
+      slack = 0.0;
+    }
+    dx = s->align == 1 ? slack / 2.0 : (s->align == 2 ? slack : 0.0);
+  }
+  if (s->valign != 0 && box_h > 0.0) {
+    double slack = box_h - p->total_h;
+    if (slack < 0.0) {
+      slack = 0.0;
+    }
+    dy = s->valign == 1 ? slack / 2.0 : slack;
+  }
+  pt_draw_para_ctx(ctx, p, x + dx, y + dy,
+                   wrapped_axis ? box_w : 0.0, wrapped_axis ? s->align : 0);
+  pt_para_free(p);
+  CGContextRestoreGState(ctx);
+  return 1;
 }
 
 // —— 选中几何（富文本 selectable）：与 rt_draw 同一排版与对齐口径，坐标

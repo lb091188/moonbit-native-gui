@@ -61,7 +61,9 @@ test "box_blur_region：区域越界裁到位图" {
 test "shift_rows：上下平移对位、列范围外的像素不动、越界夹取" {
   let bm = Bitmap::new(8, 6)
   // 每行一个灰阶：行 y 填 y*20
-  let colors = ["#000000", "#141414", "#282828", "#3C3C3C", "#505050", "#646464"]
+  let colors = [
+    "#000000", "#141414", "#282828", "#3C3C3C", "#505050", "#646464",
+  ]
   for y = 0; y < 6; y = y + 1 {
     let p = Painter::new(bm)
     p.set_fill_color(colors[y])

@@ -133,6 +133,9 @@ extern "c" fn cr_clip_rect(
 extern "c" fn cr_flush(id : Int64) -> Unit = "cr_flush"
 
 ///|
+extern "c" fn cr_reseed(id : Int64) -> Unit = "cr_reseed"
+
+///|
 #borrow(src)
 extern "c" fn cr_blit(
   dst : Int64,
@@ -180,6 +183,53 @@ extern "c" fn cr_grad_stop(
 
 ///|
 extern "c" fn cr_grad_apply(id : Int64, pid : Int64) -> Unit = "cr_grad_apply"
+
+///|
+/// 渲染后端探测：系统 C 光栅（cairo / CoreGraphics）= true，纯 MoonBit 光栅
+/// = false。像素级断言分档用——系统库的渐变插值与 cairo 基准有 ±8 级数值差，
+/// SoftLight 混合 CG 走 Adobe 变体公式（与 pixman 的 W3C 实现差 ~11/255）。
+pub fn backend_is_system_raster() -> Bool {
+  cr_available() == 1
+}
+
+///|
+extern "c" fn cr_available() -> Int32 = "cr_available"
+
+///|
+/// 后端细档：0=纯 MoonBit 光栅 1=cairo 2=CoreGraphics 3=Direct2D。
+/// 像素级断言的分档依据（系统库插值/混合模式的口径差）。
+pub fn backend_kind() -> Int32 {
+  cr_backend_kind()
+}
+
+///|
+extern "c" fn cr_backend_kind() -> Int32 = "cr_backend_kind"
+
+///|
+/// 系统库后端的视口剔除判交：本地矩形（当前变换空间）与设备裁剪框是否相交。
+/// 纯 MoonBit 光栅档走 `Raster::clip_bounds`（见 widget 的视口剔除注释）；
+/// cairo 档恒可见（维持该后端「不剔除」现状），CoreGraphics 档真查。
+pub fn Painter::backend_rect_visible(
+  self : Painter,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Bool {
+  match self.cairo_id() {
+    Some(id) => cr_rect_visible(id, x, y, w, h) == 1
+    None => true
+  }
+}
+
+///|
+extern "c" fn cr_rect_visible(
+  id : Int64,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Int32 = "cr_rect_visible"
 
 ///|
 /// Cairo 绘制会话：目标位图由调用方持有，会话只借它的内存。
@@ -417,6 +467,14 @@ pub fn Cairo::set_stroke_gradient(self : Cairo, g : Gradient) -> Unit {
 /// 把会话数据刷回缓冲。
 pub fn Cairo::flush(self : Cairo) -> Unit {
   cr_flush(self.id)
+}
+
+///|
+/// 调用方直接改过位图像素后重新灌回会话目标（Windows Direct2D 的目标是
+/// 缓冲的，不重灌就看不见 MoonBit 侧的改动；cairo / CoreGraphics 直接画在
+/// 调用方缓冲上，本调用无操作）。
+pub fn Cairo::reseed(self : Cairo) -> Unit {
+  cr_reseed(self.id)
 }
 
 ///|

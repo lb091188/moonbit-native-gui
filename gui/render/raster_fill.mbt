@@ -330,7 +330,15 @@ fn fill_polys(
           v.round().to_int()
         }
         if has_rr && c > 0 {
-          let rc = rr_cov_at(rcx, rcy, rhx, rhy, rr_r, px.to_double() + 0.5, ycen)
+          let rc = rr_cov_at(
+            rcx,
+            rcy,
+            rhx,
+            rhy,
+            rr_r,
+            px.to_double() + 0.5,
+            ycen,
+          )
           if rc < c {
             c = rc
           }

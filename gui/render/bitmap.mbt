@@ -25,7 +25,7 @@ pub fn Bitmap::new(width : Int32, height : Int32) -> Bitmap {
 pub fn Bitmap::copy(self : Bitmap) -> Bitmap {
   // FixedArray::copy 走底层整块拷贝（逐字节循环在 debug 档是几十毫秒级，
   // 滚动条带快路径每帧要拍一次快照）
-  { width: self.width, height: self.height, data: self.data.copy() }
+  { width: self.width, height: self.height, data: self.data.copy(), }
 }
 
 ///|
@@ -283,13 +283,7 @@ fn blur_box_axis(
         let mut t2 = 0
         let mut t3 = 0
         for k = x - r; k <= x + r; k = k + 1 {
-          let xk = if k < 0 {
-            0
-          } else if k >= w {
-            w - 1
-          } else {
-            k
-          }
+          let xk = if k < 0 { 0 } else if k >= w { w - 1 } else { k }
           let i = base + xk * 4
           t0 = t0 + src[i]
           t1 = t1 + src[i + 1]
@@ -312,13 +306,7 @@ fn blur_box_axis(
         let mut t2 = 0
         let mut t3 = 0
         for k = y - r; k <= y + r; k = k + 1 {
-          let yk = if k < 0 {
-            0
-          } else if k >= h {
-            h - 1
-          } else {
-            k
-          }
+          let yk = if k < 0 { 0 } else if k >= h { h - 1 } else { k }
           let i = yk * w * 4 + col
           t0 = t0 + src[i]
           t1 = t1 + src[i + 1]

@@ -209,6 +209,17 @@ pub fn Painter::flush(self : Painter) -> Unit {
 }
 
 ///|
+/// 调用方直接改过位图像素后的重灌：Windows Direct2D 的画布目标是自持缓冲，
+/// MoonBit 侧改 `bitmap` 它看不见；cairo / CoreGraphics 直接画在调用方缓冲
+/// 上，本调用无操作（纯光栅同理）。
+pub fn Painter::reseed(self : Painter) -> Unit {
+  match self.backend {
+    Some(CairoBackend(c)) => c.reseed()
+    _ => ()
+  }
+}
+
+///|
 /// 文本帧级批的落地边界：待批段落存的是目标位图像素缓冲的裸指针，会话
 /// 结束/显式 flush 后这张位图就可能释放。用整张位图矩形过一遍光栅前置闸
 /// （相交即冲，非 Windows 后端空操作），保证批不留在已释放的缓冲上——
@@ -768,20 +779,15 @@ pub fn Painter::backdrop_blur(
   // 圆角弧外恢复：盒式糊作用于方矩形，弧外的下层像素会被糊出深晕。糊前把
   // 四角块拷出，糊后按圆角 SDF 覆盖把弧外（cov<256）像素混回原值；角块取
   // **玻璃矩形真角**（clip 挖掉一角时该角不糊、无需恢复），逐像素限糊区。
-  let corners : FixedArray[Int] = if round > 0.0 {
+  let corners : FixedArray[Int32] = if round > 0.0 {
     let r = round.min(w * 0.5).min(h * 0.5)
     let ri = r.ceil().to_int()
     let bm = self.bitmap
     if ri < 1 {
       FixedArray::make(0, 0)
     } else {
-      let buf : FixedArray[Int] = FixedArray::make(4 * ri * ri * 4, 0)
-      let bases = [
-        (x0, y0),
-        (x1 - ri, y0),
-        (x0, y1 - ri),
-        (x1 - ri, y1 - ri),
-      ]
+      let buf : FixedArray[Int32] = FixedArray::make(4 * ri * ri * 4, 0)
+      let bases = [(x0, y0), (x1 - ri, y0), (x0, y1 - ri), (x1 - ri, y1 - ri)]
       for ci = 0; ci < 4; ci = ci + 1 {
         let (cx0, cy0) = bases[ci]
         let base = ci * ri * ri * 4
@@ -790,10 +796,7 @@ pub fn Painter::backdrop_blur(
           for px = 0; px < ri; px = px + 1 {
             let sx = cx0 + px
             let sy = cy0 + py
-            let in_blur = sx >= bx0 &&
-              sx < bx1 &&
-              sy >= by0 &&
-              sy < by1
+            let in_blur = sx >= bx0 && sx < bx1 && sy >= by0 && sy < by1
             if in_blur && sx >= 0 && sy >= 0 && sx < bm.width && sy < bm.height {
               let si = (sy * bm.width + sx) * 4
               buf[base + n] = bm.data[si].to_int()
@@ -825,12 +828,7 @@ pub fn Painter::backdrop_blur(
     let cy = (y0 + y1).to_double() * 0.5
     let hx = (x1 - x0).to_double() * 0.5 - r
     let hy = (y1 - y0).to_double() * 0.5 - r
-    let bases = [
-      (x0, y0),
-      (x1 - ri, y0),
-      (x0, y1 - ri),
-      (x1 - ri, y1 - ri),
-    ]
+    let bases = [(x0, y0), (x1 - ri, y0), (x0, y1 - ri), (x1 - ri, y1 - ri)]
     for ci = 0; ci < 4; ci = ci + 1 {
       let (cx0, cy0) = bases[ci]
       let base = ci * ri * ri * 4
@@ -865,6 +863,9 @@ pub fn Painter::backdrop_blur(
       }
     }
   }
+  // 位图已被就地糊过：把结果灌回会话目标（Windows D2D 目标是缓冲的），
+  // 否则后续绘制仍以旧内容为底、收笔回写还会把糊掉的结果覆盖掉。
+  self.reseed()
 }
 
 ///|
@@ -1091,6 +1092,33 @@ pub fn Painter::stroke_rect(
 pub fn Painter::clip_bounds(self : Painter) -> (Int32, Int32, Int32, Int32) {
   let s = self.state
   (s.clip_x0, s.clip_y0, s.clip_x1, s.clip_y1)
+}
+
+///|
+/// 内容矩形是否画进当前裁剪框（设备空间）——轴对齐近似。给**不做视口剔除**的
+/// 系统后端（cairo / CoreGraphics / Direct2D，`Painter::raster()` 为 None）
+/// 做绘制记账：只按遍历记账会把「访问过」当「画到」。圆角裁剪只会更小，
+/// 超集判交不会把可见误判成不可见。
+pub fn Painter::rect_in_clip(
+  self : Painter,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Bool {
+  let s = self.state
+  let ax = x * s.sx + s.tx
+  let ay = y * s.sy + s.ty
+  let bx = (x + w) * s.sx + s.tx
+  let by = (y + h) * s.sy + s.ty
+  let x0 = ax.min(bx)
+  let y0 = ay.min(by)
+  let x1 = ax.max(bx)
+  let y1 = ay.max(by)
+  !(x1 <= s.clip_x0.to_double() ||
+    x0 >= s.clip_x1.to_double() ||
+    y1 <= s.clip_y0.to_double() ||
+    y0 >= s.clip_y1.to_double())
 }
 
 ///|

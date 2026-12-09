@@ -795,3 +795,20 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **现象**：win10 VM 上 hello 在 125% / 175% 档文字「有点发虚」，对照 100% 档观察。
 - **判别法**：对比 100% 档同一份代码的窗口物理尺寸——**变大了对应倍数**即是本库在管缩放（per-monitor v2 已声明，系统 DPI 虚拟化不参与），此时发虚来源是逻辑坐标 Int32 取整丢半像素精度：字形边缘轻微发灰、命中可能 1 物理像素抖动，属提案 mixed-dpi-scaling.md §4.3 如实记录的已知边界，非插值放大。**窗口尺寸没变、整体发糊**才是系统拉伸在兜底，要查 awareness 声明链（`SetProcessDpiAwarenessContext` 声明失败会静默降级）。
 - **读数**：125% / 150% 窗口逻辑尺寸与 100% 一致、命中不偏，HL-4.5 判过；175% 因子更碎、虚感比 125% 更明显，符合取整误差随因子放大——不在判据档内，备注记录。
+
+## Direct2D 光栅接入的四类坑：clang 宽松掩盖的 C++ 面、DWrite 布局缓存悬垂、会话复用不播种、混合模式无逐像素 API · 2026-12-09 MSVC 首编
+- 背景：`cr_*` 一族在 win 由 `gui/render/d2d_render.cpp`（C++ TU）实现，mac/linux 上整文件被 `#if defined(_WIN32)` 编成空翻译单元——**接入后第一次 MSVC 编译才暴露全部问题**，本地 mac/linux 门禁与 clang 语法检查都看不见。
+- 坑 1 · 导出符号无 C 链接：文件里 42 个 `cr_*` 定义是 C++ 链接，MoonBit 的 `extern "c"` 与 `stub.c` 按 C 符号取，链接必错。修法：每个导出函数前缀 `extern "C"`。同源：`dwrite_text.cpp` 在**函数体内**写 `extern "C" void *cr_session_context(...)` 声明，MSVC 报 C2598（链接规范必须在全局范围），clang 接受——声明一律提到文件作用域。
+- 坑 2 · DWrite 布局缓存悬垂：`ptw_cached_layout` 插入缓存时不 `AddRef`，缓存返回裸指针，而绘制调用方结尾 `Release()`——第二次命中拿到已释放布局，`GetMetrics` 里 0xC0000005。修法：缓存自持一份引用（插入 `AddRef`、命中再 `AddRef` 给调用方），淘汰/清表时释放缓存那份；顺带补 `pt_measure_font` 漏掉的 `Release`（它原来靠「漏」活着，正好掩盖了悬垂）。
+- 坑 3 · WIC 目标会话复用不播种：cairo/CG 直接在调用方缓冲上画，起始态就是缓冲现状；D2D 目标是自持 WIC 位图，`cr_begin` 不灌入调用方缓冲内容就保留上一会话旧像素——图表悬停「离开后复原」断言残 40 像素。修法：`cr_begin` 里 `Lock(WICBitmapLockWrite)` 逐行 memcpy 播种（与 `cr_end` 的读回对称）。
+- 坑 4 · 混合模式能力边界：Direct2D 没有逐像素 Porter-Duff 复合 API（`SetPrimitiveComposite` 不存在；`ID2D1DeviceContext` 只有 `SetPrimitiveBlend` 四档），25 式对控件同帧的语义在 CG/cairo 有、D2D 没有——v1 只对 copy / plusLighter，其余退 SourceOver，`blend_wbtest` 按 `backend_kind() >= 3` 分档。
+- 坑 5 · 其它 API 面：`FillPath`/`DrawPath` 只在 `ID2D1DeviceContext` 上，RenderTarget 面用 `FillGeometry`/`DrawGeometry`（描边宽与虚线样式显式传）；`DrawBitmap` 实参序是（位图, 目标矩形, 不透明度, 插值档, 源矩形*）且插值档类型是 `D2D1_BITMAP_INTERPOLATION_MODE`；`D2D1_MATRIX_3X2_F` 字段是 `_11/_12/_21/_22/_31/_32`（没有 a/b/c/d/tx/ty）；`D2D1_BITMAP_PROPERTIES` 要 `D2D1::BitmapProperties(D2D1::PixelFormat(...))` 包一层。
+- 门禁价值：这批全部由 `scripts/local_ci.sh win` 抓出（编译 3 轮 + 崩溃定位 2 轮 + 断言 1 轮）；`gate-*.ps1` 已收进仓库每轮下发，避免 VM 旧副本漂移。
+
+## Direct2D 画布目标是自持缓冲：会话中读像素要 flush、MoonBit 侧改位图要 reseed · 2026-12-09
+- 语义差：cairo 的 image surface 与 CoreGraphics 的 bitmap context 都**直接画在调用方缓冲**上，任何时刻 `Bitmap.pixel()` 读到的都是当前画面；Direct2D 的 WIC 目标是一张自持位图，只有 `EndDraw` 才把内容读回调用方缓冲。
+- 后果 1 · 会话中读：`Painter.pixel_at` 早已先 `flush()` 再读，但白盒用例直接读 `p.bitmap` 就拿到会话开始时的空内容（painter / cairo / blend 白盒在 win 上大面积「没落墨」）。诊断口径：断言里实际值恒为 `(0,0,0,0)` 且 `EndDraw` 无错误。
+- 后果 2 · 会话中写：生产代码有两处会直接改位图——`backdrop_blur`（`box_blur_region` 就地糊）与滚动条带快路径（`shift_rows` 搬行）。D2D 看不见这些改动，收笔回写还会把结果覆盖掉。修法：读前 `flush()`、改后 `reseed()`（新加 `cr_reseed`：EndDraw → 灌入调用方缓冲 → BeginDraw），cairo / CG / 纯光栅档 `cr_reseed` 为空操作。
+- 会话开始也要播种：`cr_begin` 先把调用方缓冲 memcpy 进 WIC 目标，否则复用槽保留上一会话旧像素（图表「离开悬停复原」断言残 40 像素即此）。
+- 成本：`flush`/`reseed` 各一次全位图拷贝；只在毛玻璃帧与滚动条带帧触发，普通帧仍是一次 `EndDraw` 读回。
+- 后续可收紧：条带帧改由 C 侧在锁内搬行、毛玻璃改 D2D effect，省掉这两次全拷贝。
