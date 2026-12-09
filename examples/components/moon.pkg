@@ -14,10 +14,14 @@ import {
   "NoahLiu/native-gui/win",
   "NoahLiu/native-gui/sys",
   "NoahLiu/native-gui/inspector",
-  "NoahLiu/native-gui/uitest",
   "NoahLiu/native-gui-examples-components/shared",
   "NoahLiu/native-gui-examples-components/pages",
 }
+
+// v-for 行为回归（vfor_wbtest）走无头门面
+import {
+  "NoahLiu/native-gui/uitest",
+} for "wbtest"
 
 pkgtype(kind: "executable")
 

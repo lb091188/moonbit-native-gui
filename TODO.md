@@ -180,11 +180,9 @@
   - 平台：mac。
   - 缺省：`urgent=true` 为缺省档。
   - 其余平台读数：Linux 报 `dbus`、Windows 报 `win-balloon`。
-- [ ] **终端控件真机验收·真机残余**：模型 / ANSI / 绘制 / 输入四面已有 `gui/ui` 四个 wbtest 无头守护；剩真机入口与观感——先把控件挂进 components 开一页（开发项），挂完按下列面验——执行者：用户执行
+- [ ] **终端控件真机验收·真机残余**：模型 / ANSI / 绘制 / 输入四面已有 `gui/ui` 四个 wbtest 无头守护；真机入口已开——components 侧栏新「终端」页（`examples/components/pages/terminal_demo.mbt`：16 / 256 / truecolor 三档喂色样本、OSC·DCS 清洗样本、键入回显、清空），`moon run examples/components` 进页按下列面验——执行者：用户执行
   - 终端控件：库里的 `terminal`，等宽网格显示命令行文字，喂文本即可用。
-  - 验收面：16 / 256 / truecolor 三档着色观感；转义控制串清洗后不花屏；回看缓冲、滚动条与拖选；键入经 `on_input` 出口回显。
-    - truecolor：一千六百多万色的完整彩色。
-    - 回看缓冲：滚上去还能看到的历史输出行。
+  - 验收面：三档着色观感（点三个喂色按钮）；清洗样本后不花屏、标题串与 DCS 串不出现；回看缓冲、滚动条与拖选；终端内键入出「回显> 」行。
 
 ## 发布与更新复验·用户执行
 
