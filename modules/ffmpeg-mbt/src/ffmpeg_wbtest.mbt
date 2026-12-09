@@ -335,3 +335,262 @@ test "transfer_mode setter：0/1 可设可读、未知档回 Err；直纹理档�
   assert_true(d.decode_rgba() is Some(_), msg="切回 SwScale 应恢复出帧")
   d.close()
 }
+
+///|
+/// 读测试素材（裸码流文件）。
+fn load_stream(path : String) -> Bytes {
+  match raw_load_file(path) {
+    Some(b) => b
+    None => abort("\{path} 读不到")
+  }
+}
+
+///|
+/// 从文件读裸码流（素材加载与 dump 回放用）。失败给 None。
+fn raw_load_file(path : String) -> Bytes? {
+  let cap = 1 << 20
+  let out = Bytes::from_array(FixedArray::make(cap, b'\x00'))
+  let n = vf_raw_load_file(@utf8.encode(path), out, cap)
+  if n <= 0 {
+    return None
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  exact.blit_from_bytes(0, out, 0, n)
+  Some(Bytes::from_array(exact))
+}
+
+///|
+#borrow(path, out)
+extern "c" fn vf_raw_load_file(path : Bytes, out : Bytes, cap : Int32) -> Int32 = "vf_raw_load_file"
+
+///|
+/// NAL 类型提取：h264 头 1 字节取低 5 位；hevc 头 2 字节取高 6 位。
+fn nal_type(data : Bytes, hdr : Int32, hevc~ : Bool) -> Int32 {
+  if hevc {
+    (data[hdr].to_int() >> 1) & 0x3F
+  } else {
+    data[hdr].to_int() & 0x1F
+  }
+}
+
+///|
+/// h264/hevc 裸流按访问单元拆包（Annex B start code 扫描）。
+///
+/// 判据：新 VCL 块（编码一帧画面的数据块）出现且当前包已含 VCL → 切包；
+/// SPS/PPS/VPS/SEI 并入其后首包——首包天然是 config 包，与 scrcpy 的
+/// 「12 字节头 + config」协议同形。
+fn split_annexb_aus(data : Bytes, hevc~ : Bool = false) -> Array[Bytes] {
+  let starts : Array[(Int32, Int32)] = []
+  let n = data.length()
+  let mut i = 0
+  while i < n - 4 {
+    if data[i] == b'\x00' && data[i + 1] == b'\x00' {
+      if data[i + 2] == b'\x01' {
+        starts.push((i, nal_type(data, i + 3, hevc~)))
+        i += 3
+        continue
+      }
+      if data[i + 2] == b'\x00' && data[i + 3] == b'\x01' {
+        starts.push((i, nal_type(data, i + 4, hevc~)))
+        i += 4
+        continue
+      }
+    }
+    i += 1
+  }
+  let cuts : Array[Int32] = []
+  let mut has_vcl = false
+  for st in starts {
+    let (off, t) = st
+    // VCL 判定：h264 类型 1-5；hevc 类型 0-31
+    let vcl = if hevc { t <= 31 } else { t >= 1 && t <= 5 }
+    if vcl {
+      if has_vcl {
+        cuts.push(off)
+      }
+      has_vcl = true
+    }
+  }
+  let aus : Array[Bytes] = []
+  let mut prev = 0
+  for cut in cuts {
+    aus.push(data[prev:cut].to_owned())
+    prev = cut
+  }
+  aus.push(data[prev:n].to_owned())
+  aus
+}
+
+///|
+/// AV1 裸 OBU 流按 temporal unit 拆包：OBU_FRAME(6) 开新包，sequence header
+/// 等头部 OBU 并入其后首包。obu_size 是 leb128 变长整数；ffmpeg obu muxer
+/// 产物恒带 size 头，异形流不作测试输入。
+fn split_obu_tus(data : Bytes) -> Array[Bytes] {
+  let n = data.length()
+  let marks : Array[(Int32, Bool)] = []
+  let mut i = 0
+  while i < n - 2 {
+    let b0 = data[i].to_int()
+    let typ = (b0 >> 3) & 0x0F
+    let has_size = (b0 >> 1) & 0x01
+    let mut size = 0
+    let mut shift = 0
+    let mut j = i + 1
+    let mut ok = false
+    while j < n && shift <= 21 {
+      let b = data[j].to_int()
+      size = size | ((b & 0x7F) << shift)
+      shift += 7
+      j += 1
+      if (b & 0x80) == 0 {
+        ok = true
+        break
+      }
+    }
+    if !ok || has_size == 0 {
+      break
+    }
+    marks.push((i, typ == 6))
+    i = j + size
+  }
+  let cuts : Array[Int32] = []
+  for k in 0..<marks.length() {
+    let (_, is_frame) = marks[k]
+    if is_frame && k + 1 < marks.length() {
+      cuts.push(marks[k + 1].0)
+    }
+  }
+  let tus : Array[Bytes] = []
+  let mut prev = 0
+  for cut in cuts {
+    tus.push(data[prev:cut].to_owned())
+    prev = cut
+  }
+  tus.push(data[prev:n].to_owned())
+  tus
+}
+
+///|
+/// 裸流解码主冒烟：h264 素材按「首包=config + 后续包」喂，断言 open 成功、
+/// 帧数、BGRA 字节数 = w*h*4、fresh 语义、重复 close 安全。
+test "RawVideoDecoder h264：config 首包 + 逐 AU feed + take_bgra" {
+  let aus = split_annexb_aus(load_stream("src/testdata/testsrc_1s.h264"))
+  assert_true(aus.length() >= 12, msg="素材应有 12+ 个访问单元，实际 \{aus.length()}")
+  let d = match RawVideoDecoder::open("h264") {
+    Ok(d) => d
+    Err(e) => fail("open 失败：\{e}")
+  }
+  let mut frames = 0
+  for i in 0..<aus.length() {
+    d.feed(aus[i], i.to_int64() * 83333L) // 12fps ≈ 83333 微秒/帧
+    match d.take_bgra() {
+      Some(f) => {
+        assert_eq(f.w, 320)
+        assert_eq(f.h, 240)
+        assert_eq(f.data.length(), 320 * 240 * 4)
+        frames = frames + 1
+        if frames > 40 {
+          fail("帧数未收敛")
+        }
+      }
+      None => ()
+    }
+  }
+  assert_true(frames >= 10, msg="至少解出 10 帧（素材 12 帧理论值），实际 \{frames}")
+  // 连续第二次 take（无新 feed）：None
+  assert_true(d.take_bgra() is None, msg="无新 feed 时 take 应为 None")
+  d.close()
+  d.close() // 重复 close 安全
+  println("RawVideoDecoder h264：\{aus.length()} 包 → \{frames} 帧")
+}
+
+///|
+/// max_width 缩放取偶、close 后 re-open、codec 不存在的可读错误。
+test "RawVideoDecoder：max_width 缩放 + re-open + codec 校验" {
+  let aus = split_annexb_aus(load_stream("src/testdata/testsrc_1s.h264"))
+  let d = match RawVideoDecoder::open("h264") {
+    Ok(d) => d
+    Err(e) => fail("open 失败：\{e}")
+  }
+  d.feed(aus[0], 0L)
+  let f = match d.take_bgra(max_width=160) {
+    Some(f) => f
+    None => fail("首包没出帧")
+  }
+  assert_eq(f.w, 160)
+  assert_eq(f.h, 120)
+  assert_eq(f.data.length(), 160 * 120 * 4)
+  d.close()
+  // close 后再 open 不崩、正常出帧（新解码器必须从 config 包喂起）
+  let d2 = match RawVideoDecoder::open("h264") {
+    Ok(d) => d
+    Err(e) => fail("re-open 失败：\{e}")
+  }
+  d2.feed(aus[0], 0L)
+  assert_true(d2.take_bgra() is Some(_), msg="re-open 后应能出帧")
+  d2.close()
+  // codec 不存在给可读错误
+  match RawVideoDecoder::open("h267") {
+    Err(OpenFailed(msg)) =>
+      assert_true(msg.contains("未找到"), msg="应有可读原因：\{msg}")
+    Err(_) => fail("应是 OpenFailed")
+    Ok(d) => {
+      d.close()
+      fail("不应打开成功")
+    }
+  }
+}
+
+///|
+/// h265（hevc 别名）：VPS/SPS/PPS 并入首包后逐 AU 喂。
+test "RawVideoDecoder h265：hevc 别名 + config 首包" {
+  let aus = split_annexb_aus(load_stream("src/testdata/testsrc_1s.h265"), hevc=true)
+  assert_true(aus.length() >= 12, msg="素材应有 12+ 个访问单元，实际 \{aus.length()}")
+  let d = match RawVideoDecoder::open("h265") {
+    Ok(d) => d
+    Err(e) => fail("h265 别名 open 失败：\{e}")
+  }
+  let mut frames = 0
+  for i in 0..<aus.length() {
+    d.feed(aus[i], i.to_int64() * 83333L)
+    if d.take_bgra() is Some(_) {
+      frames = frames + 1
+    }
+  }
+  assert_true(frames >= 10, msg="至少 10 帧，实际 \{frames}")
+  d.close()
+  println("RawVideoDecoder h265：\{aus.length()} 包 → \{frames} 帧")
+}
+
+///|
+/// av1：原生 av1 解码器是 ffmpeg 7.1+ 才有——缺失（如发行版 ffmpeg 4.x）按
+/// 环境跳过，与 gui-media 的 ffmpeg_supported() 降级同族。
+test "RawVideoDecoder av1：OBU 按 TU 拆包（无解码器环境跳过）" {
+  let d = match RawVideoDecoder::open("av1") {
+    Err(e) => {
+      println("av1 用例跳过：本机 ffmpeg 无 av1 解码器（\{e}）")
+      return
+    }
+    Ok(d) => d
+  }
+  let tus = split_obu_tus(load_stream("src/testdata/testsrc_1s.obu"))
+  assert_true(tus.length() >= 8, msg="素材应有 8+ 个 temporal unit，实际 \{tus.length()}")
+  let mut frames = 0
+  for i in 0..<tus.length() {
+    d.feed(tus[i], i.to_int64() * 83333L)
+    match d.take_bgra() {
+      Some(f) => {
+        assert_eq(f.w, 320)
+        assert_eq(f.h, 240)
+        frames = frames + 1
+        if frames > 40 {
+          fail("帧数未收敛")
+        }
+      }
+      None => ()
+    }
+  }
+  assert_true(frames >= 8, msg="至少 8 帧，实际 \{frames}")
+  d.close()
+  println("RawVideoDecoder av1：\{tus.length()} TU → \{frames} 帧")
+}

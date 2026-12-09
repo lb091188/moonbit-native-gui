@@ -59,7 +59,31 @@ d.seek(1.5)?        // 时间戳 seek（avformat_seek_file + 解码器 flush）
 d.close()           // 释放（之后不可再用）
 ```
 
-错误 `VfError`：`OpenFailed(String)` / `NoVideoStream` / `DecodeFailed(String)`。
+裸码流解码（无容器，包由调用方喂——scrcpy 式 socket 流）：
+
+```moonbit
+// codec: "h264" | "h265" | "hevc" | "av1"（h265 是 hevc 的别名；
+// av1 软解优先用 libdav1d，缺失回退原生 hwaccel 档）
+let d = @ffmpeg.RawVideoDecoder::open("h264")?
+
+// 每包一个完整访问单元（编码一帧所需的全部数据）；首包是 config 包
+// （SPS/PPS 或 AV1 sequence header）也按普通包喂，不要求拆 extradata。
+// pts 按微秒。坏包静默丢弃（原因记 last_error()），流继续。
+d.feed(packet, pts_us)
+
+// 取走自上次 take 之后的新帧，转 BGRA；没有新帧 None。
+// max_width > 0 时按比例缩到不超过该宽（宽高取偶）。
+let f : RawFrame? = d.take_bgra(max_width=480)   // f.w * f.h * 4 == f.data.length()
+
+d.close()           // 释放（重复 close 安全）
+d.last_error()      // 最近一次异常的可读原因
+```
+
+低延迟口径：单线程 + `AV_CODEC_FLAG_LOW_DELAY`（解出一帧立刻交出、不攒
+帧重排缓冲）+ 每包只保留最后一帧，适配投屏这类「包到了就要看」的流。
+默认纯软解（不硬解）。
+
+错误 `VfError`：`OpenFailed(String)` / `NoMediaStream` / `DecodeFailed(String)`。
 `ffmpeg_supported()` / `ffmpeg_version()` 探测库可达性与版本。
 
 ## FFI 约定（坑，详见主仓库 experience/adaptation/common.md）

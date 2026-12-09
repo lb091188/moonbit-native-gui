@@ -234,14 +234,17 @@ pub fn Demuxer::hw_status(self : Demuxer) -> Int32 {
 
 ///|
 /// 回落原因（没回落给空串）。
+///
+/// Bytes::from_array 是拷贝语义：FFI 写进的是产物本身，必须绑定局部变量
+/// 再读——读原 FixedArray 拿到的是没被写过的内存。
 pub fn Demuxer::hw_reason(self : Demuxer) -> String {
   let cap = 160
-  let buf = FixedArray::make(cap, b'\x00')
-  let n = vf_hw_reason(self.dec, Bytes::from_array(buf), cap)
+  let out = Bytes::from_array(FixedArray::make(cap, b'\x00'))
+  let n = vf_hw_reason(self.dec, out, cap)
   if n <= 0 {
     ""
   } else {
-    @utf8.decode_lossy(Bytes::from_array(buf)[:n])
+    @utf8.decode_lossy(out[:n])
   }
 }
 
@@ -630,3 +633,187 @@ pub type VfADec
 ///|
 #external
 pub type VfSDec
+
+///|
+/// 裸码流视频解码器的 FFI 句柄。
+#external
+pub type VfRawDec
+
+///|
+/// 一帧裸流解码结果：BGRA 字节（恰好 w*h*4）+ 尺寸。
+pub(all) struct RawFrame {
+  data : Bytes
+  w : Int32
+  h : Int32
+}
+
+///|
+/// 裸码流视频解码器（无容器，包由调用方喂）。
+///
+/// scrcpy 式 socket 流的消费面：每包一个完整访问单元（编码一帧画面所需的
+/// 全部数据），首包是 config 包（SPS/PPS 或 AV1 sequence header）也按普通
+/// 包喂。低延迟口径：单线程、LOW_DELAY、每包只保留最后一帧；输出 BGRA。
+pub(all) struct RawVideoDecoder {
+  mut h : VfRawDec
+}
+
+///|
+/// 读解码器的原因缓冲（与 hw_reason 同形）。
+///
+/// Bytes::from_array 是拷贝语义：FFI 写进的是产物本身，必须绑定局部变量
+/// 再读——读原 FixedArray 拿到的是没被写过的内存。
+fn raw_err_text(h : VfRawDec) -> String {
+  let cap = 160
+  let out = Bytes::from_array(FixedArray::make(cap, b'\x00'))
+  let n = vf_raw_err(h, out, cap)
+  if n <= 0 {
+    ""
+  } else {
+    @utf8.decode_lossy(out[:n])
+  }
+}
+
+///|
+/// 打开裸流视频解码器。
+///
+/// codec 取 "h264" / "h265" / "hevc" / "av1"（h265 是 hevc 的别名），按
+/// avcodec_find_decoder_by_name 查找；不存在的名字给 OpenFailed，原因见
+/// 消息。纯软解（默认不硬解）。
+pub fn RawVideoDecoder::open(codec : String) -> Result[RawVideoDecoder, VfError] {
+  // FFI 返回的裸指针不能裸绑定（MoonBit GC 会把裸 extern 值当 GC 对象
+  // drop），必须立即装进 struct 字段（extern 类型字段不归 GC 管理）
+  let dec : RawVideoDecoder = { h: vf_raw_open(@utf8.encode(codec)), }
+  if vf_raw_ok(dec.h) != 1 {
+    let msg = raw_err_text(dec.h)
+    vf_raw_close(dec.h)
+    if msg.length() > 0 {
+      return Err(OpenFailed("\{codec}：\{msg}"))
+    }
+    return Err(OpenFailed(codec))
+  }
+  Ok(dec)
+}
+
+///|
+/// 喂一个完整访问单元（首包 config 也按普通包喂）。pts 按微秒。
+///
+/// 坏包静默丢弃、流继续（低延迟流不重传不重试），原因记入 `last_error()`。
+pub fn RawVideoDecoder::feed(
+  self : RawVideoDecoder,
+  packet : Bytes,
+  pts : Int64,
+) -> Unit {
+  vf_raw_feed(self.h, packet, packet.length(), pts)
+}
+
+///|
+/// 向下取偶的正整数，下限 2（sws 与多数渲染面对奇数尺寸要求严）。
+fn raw_even_floor(v : Double) -> Int32 {
+  let n = v.to_int()
+  let even = n - n % 2
+  if even < 2 {
+    2
+  } else {
+    even
+  }
+}
+
+///|
+/// 取走自上次 take 之后的新帧，转 BGRA。没有新帧给 None。
+///
+/// max_width > 0 时按比例缩到不超过 max_width（宽高取偶、下限 2），
+/// 输出尺寸与返回帧的 w*h*4 一致。take 后清新帧标记。
+pub fn RawVideoDecoder::take_bgra(
+  self : RawVideoDecoder,
+  max_width~ : Int32 = 0,
+) -> RawFrame? {
+  if vf_raw_fresh(self.h) != 1 {
+    return None
+  }
+  let sw = vf_raw_width(self.h)
+  let sh = vf_raw_height(self.h)
+  if sw <= 0 || sh <= 0 {
+    return None
+  }
+  let scale = if max_width > 0 && sw > max_width {
+    max_width.to_double() / sw.to_double()
+  } else {
+    1.0
+  }
+  let w = raw_even_floor(sw.to_double() * scale)
+  let h = raw_even_floor(sh.to_double() * scale)
+  // 尺寸护栏：恶意流可报出超大尺寸，像素面超 256MB 直接放弃不作输入
+  if w <= 0 || h <= 0 || w.to_int64() * h.to_int64() > 1L << 26 {
+    return None
+  }
+  let len = w * h * 4
+  let out = Bytes::from_array(FixedArray::make(len, b'\x00'))
+  match vf_raw_take(self.h, out, len, w, h) {
+    1 => Some({ data: out, w, h })
+    _ => None
+  }
+}
+
+///|
+/// 最近一次异常的原因（无异常空串）。open 失败、坏包、尺寸异常都会留下
+/// 可读文案。
+pub fn RawVideoDecoder::last_error(self : RawVideoDecoder) -> String {
+  raw_err_text(self.h)
+}
+
+///|
+/// 关闭并释放（之后不可再用；重复 close 安全，close 后再 open 互不影响）。
+pub fn RawVideoDecoder::close(self : RawVideoDecoder) -> Unit {
+  vf_raw_close(self.h)
+  self.h = vf_raw_no_decoder()
+}
+
+///|
+#borrow(codec)
+extern "c" fn vf_raw_open(codec : Bytes) -> VfRawDec = "vf_raw_open"
+
+///|
+#borrow(d)
+extern "c" fn vf_raw_ok(d : VfRawDec) -> Int32 = "vf_raw_ok"
+
+///|
+#borrow(d, out)
+extern "c" fn vf_raw_err(d : VfRawDec, out : Bytes, cap : Int32) -> Int32 = "vf_raw_err"
+
+///|
+#borrow(d)
+extern "c" fn vf_raw_close(d : VfRawDec) -> Unit = "vf_raw_close"
+
+///|
+extern "c" fn vf_raw_no_decoder() -> VfRawDec = "vf_raw_no_decoder"
+
+///|
+#borrow(d, packet)
+extern "c" fn vf_raw_feed(
+  d : VfRawDec,
+  packet : Bytes,
+  len : Int32,
+  pts : Int64,
+) -> Unit = "vf_raw_feed"
+
+///|
+#borrow(d)
+extern "c" fn vf_raw_fresh(d : VfRawDec) -> Int32 = "vf_raw_fresh"
+
+///|
+#borrow(d)
+extern "c" fn vf_raw_width(d : VfRawDec) -> Int32 = "vf_raw_width"
+
+///|
+#borrow(d)
+extern "c" fn vf_raw_height(d : VfRawDec) -> Int32 = "vf_raw_height"
+
+///|
+#borrow(d, out)
+extern "c" fn vf_raw_take(
+  d : VfRawDec,
+  out : Bytes,
+  out_len : Int32,
+  out_w : Int32,
+  out_h : Int32,
+) -> Int32 = "vf_raw_take"

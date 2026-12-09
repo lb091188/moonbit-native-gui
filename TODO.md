@@ -280,6 +280,18 @@
 
 ## 开发待办
 
+- [ ] **ffmpeg-mbt 裸流解码 + 无编码器构建（A 批，进行中）**：moonscrcpy 急用，ffmpeg-mbt 零依赖、就地 `moon publish` 不等 master 合并
+  - 任务一 RawVideoDecoder：C 桩 vf_raw_* + MoonBit 面 + wbtest（h264/h265/av1 三素材按 AU 拆包喂）+ 素材入 src/testdata
+  - 任务二构建裁剪：三平台统一 `--disable-encoders --disable-muxers --disable-avdevice --disable-avfilter --disable-postproc`；Linux 走系统 pkg-config 优先、vendor 归档兜底（系统依赖不完善的地方）；av1 用原生解码器，dav1d 不进运行库
+  - 门禁：ffmpeg-mbt check/test、gui-media test、examples audio+video 构建、mac 桩语法、干净工程 `moon add` 验证
+  - 发布：ffmpeg-mbt 0.2.0 → 0.3.0（审计中版本）；gui-media 只改依赖钉 @0.3.0 不发版（moon.work 按名+版本匹配，漏改本地解析直接失败）
+- [ ] **gui 及其他依赖库 patch 发版 + master 合并（B 批，等真机测试收口）**：用户本地很多测试未测完，这批推迟
+  - 发布链先上游后下游：yoga-mbt 0.1.3、mdparse 0.1.2、native-gui 0.3.5、gui-gpu 0.1.1、gui-media 0.2.1（随钉 ffmpeg-mbt@0.3.0）、gui-webview 0.2.1、native-gui-tools 0.1.1；native-env 零改动不发
+  - 全仓钉版批照 f5426909（0.3.4 发版提交）形态：examples/experiment 钉版 + 脚手架兜底版本 + roadmap/TODO 仓外腿说明同批
+  - dev → master 走 PR 预跑（ci.yml 只在 push master/mac 与 pull_request 触发，dev 的 358 提交从未过远端 CI）——PR 上 CI 与 size-gate 全绿再 merge，merge 后 `gh run watch` 收口
+  - ci.yml Windows 缓存 key 随新归档升级（归档先 `gh release upload` 再改 key，顺序颠倒 Windows 腿 404）
+  - 主分支验收口径：master 上 CI 与 size-gate 最新运行均 success
+
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补

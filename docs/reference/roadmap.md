@@ -10,10 +10,11 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
 - 组件库、图表、文档视图、系统能力、媒体播放、WebView、打包与自动更新主链均已落地，三平台 CI 全绿。
 - **进行中的重点**：
   - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；模板工具链热更项 2026-12-09 判降档停测
-  - 媒体硬解与解码白名单自建归档
+  - 媒体硬解、裸流解码与全解码器无编码器构建
     - 硬解：由显卡等专用硬件解码视频，比软件解码省 CPU。
     - 进度：Linux VAAPI 已通，mac / Windows 待接。
     - VAAPI：Linux 的视频硬件加速解码接口。
+    - 裸流解码：ffmpeg-mbt 的 RawVideoDecoder，收 scrcpy 式裸码流（无容器，包由调用方喂），moonscrcpy 消费面。
   - 屏读语义收尾与键盘可达性
     - 屏读：屏幕阅读器，把界面念给视障用户听的软件。
     - 进度：三平台桥已通，mdview / code_view 语义挂载待补。
@@ -712,9 +713,11 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - D3D11VA：Windows 的显卡视频解码接口。
   - 默认关、显式开启；10bit 首版不做
   - 进度：Linux VAAPI 本机已跑通，首帧与软解逐字节一致；mac / Windows 待接
-- ⏳ **解码白名单自建归档**：播放档 ffmpeg 从全量共享库换自编解码白名单
-  - Windows 运行期 dll 从 149 MB 降到白名单量级；mac 自建脚本收白名单；Linux 走发行版不动
-  - 编码器整档不做
+- ⏳ **全解码器无编码器构建**：三平台 vendor 统一裁编码器（encoders/muxers/avdevice/avfilter/postproc），解码器面全量保留
+  - 取代旧口径「解码白名单自建归档」——白名单按码流裁解码器，本口径按「解码 / 编码」半边裁，口径更稳
+  - Linux 新增 vendor 兜底：系统 pkg-config 优先（发行版库是正路），vendor 归档兜系统依赖不完善的地方
+  - av1 用 ffmpeg 原生解码器；libdav1d 不进运行库，README 记以后怎么开
+  - A 批（ffmpeg-mbt 0.3.0 发布）随裸流解码同批；gui-media 等下游 patch 发版与 master 合并等真机测试收口后一批做（TODO「开发待办」有账）
 
 ### 模块化
 
