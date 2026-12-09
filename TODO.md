@@ -62,7 +62,7 @@
   - 边界：sysmonitor 真机另有一条残余泄漏与本案不同源，读数勿混判——见开发待办 sysmonitor 条
   - 验证·用户执行（剩 win 腿）：
     4. win 同口径复验：静置 CPU 接近空闲档，无持续占用
-  - 真机抓出的新 bug 见开发待办「中央动画登记表误摘」条——不阻塞本案销账
+  - 真机抓出的登记表误摘 bug 已修复并 mac 真机收口（2026-12-09），教训回写 `experience/adaptation/common.md`
 
 ## mng 工具链复验·用户执行
 
@@ -281,15 +281,6 @@
 
 ## 开发待办
 
-- [ ] **中央动画登记表误摘：局部重绘轮次把视口内动画误判离屏**——修法已合入（2026-12-08，`11b5cafb`），待 mac 真机复验两案
-  - 表现一：GIF 页鼠标悬停侧栏，GIF 停且不自恢复——悬停高亮触发局部重绘，裁剪区不含 GIF，绘制遍历视口剔除跳过它、不写 paint_epoch（widget.mbt 视口剔除段），心跳拍判「本帧没画到 = 离屏」摘表；摘后 GIF 不再置脏 → 永不重画 → 永不喂表，死锁，切页或滚动才复活。
-  - 表现二：图表页滚动后涟漪停，鼠标移动若干秒恢复——滚动走「已有内容搬像素、只画新露条带」省力路径（SC-0.6 的 strip 读数即它），涟漪属已显示内容滚动中不重画，同路误摘；鼠标路过触发覆盖涟漪区域的重绘才喂活，「若干秒」就是等鼠标路过的时间。
-  - 根因：`anim_clock.mbt` 活性判定等式「本帧被画到 = 在视口内」（widget.mbt 111 行注释的假设）在脏区局部重绘与滚动条带重绘下不成立——「没轮到它画」≠「不在屏上」。
-  - 修法已落地：`is_painted` 不过时几何复核——控件无父引用，从最近上屏窗的根向下反查，路径全可见且与全窗视口相交才续表，真离屏 / 被藏 / 离树照摘（「表空即停」空闲零唤醒收益保留）；beat 摘表与 reschedule 清账两处同口径；复核零常态开销（只在 is_painted false 时跑）。新增 `gui/ui/anim_clock_wbtest.mbt` 四段回归：悬停案先断言 is_painted == false 确认真复现、局部重绘轮不摘连续推进、真隐藏摘表表空停拍、离树摘表。
-  - 验证·用户执行（mac 真机）：
-    1. `cd examples/components && moon run .` →「过渡与效果」页 GIF 播动中，鼠标移到侧栏悬停数秒——GIF 持续播动不停止
-    2. 「图表」页涟漪扩散中，页面滚动几下再停——涟漪持续扩散不消失
-    3. 顺带口径不回退：切离动画页 CPU 仍回空闲档——复核不得把真离屏误判成续表
 - [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补
