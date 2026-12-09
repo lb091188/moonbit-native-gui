@@ -246,7 +246,7 @@
   - 待验：Windows release 链接档（已过 mng --release 链接）；三端真机观感与性能读数对照（纯光栅 → 系统后端）
   - 定位：纯光栅退为无系统库环境的兜底占位，系统后端成为 mac / win 缺省
 
-- [ ] **0.4.0 发版 + master 合并（B 批）**：版本号与全仓钉版已升好（2026-12-10），三端门禁全绿；剩发布与合并
+- [ ] **0.4.0 发版（B 批）**：版本号、钉版与 **PR #7 合并 master 已完成**（2026-12-10，远端 CI 与 size-gate 全绿）；剩 mooncakes 发布
   - 发布链先上游后下游：yoga-mbt 0.1.3 → mdparse 0.1.2 → native-gui 0.4.0 → gui-gpu 0.1.1 / gui-media 0.2.1 / gui-webview 0.2.1 → native-gui-tools 0.1.1
   - 已在册：native-env 0.1.0（dry-run 409，早前已发）、ffmpeg-mbt 0.3.0（已发）
   - 已 dry-run 验证版本未占：yoga-mbt 0.1.3 / mdparse 0.1.2 均 202 Accepted；扩展模块要等 native-gui 0.4.0 上了才能过校验
