@@ -142,6 +142,7 @@ void wm_crash_note(const char *s);
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h> // 拖放诊断落盘 wm_dnd_log 的可变参数（W23a/b 排查用）
+#include <io.h> // LOG_FILE 改道段：_dup2 / _get_osfhandle / _fileno / _isatty
 #include <wchar.h> // 菜单标签拼接用 wcsncpy/wcslen/wcsncat（W20a）
 // 图标加载（W20f）：PNG 无原生 Win32 入口，只能走 WIC 从内存解码；COM 初始化
 // 与 CoCreateInstance 在 objbase.h。GUID 常量由 wincodec.h 声明、链接期取
@@ -1106,6 +1107,16 @@ int wm_init(void) {
   //    println 走 WriteConsoleW（终端内中文不乱码），C stdout 同步重定向。
   {
     const char *logf = getenv("NATIVEGUI_LOG_FILE");
+    {
+      // 重定向链逐步汇报（走取证档原生通道，不依赖 stdio）：ssh/服务会话里
+      // stdin/stdout 语义与交互桌面不同，这一段任何一环静默失效都会让全部
+      // 读数黑洞化且无从分辨——逐环落面包屑
+      char dbg[160];
+      snprintf(dbg, sizeof dbg, "logredir: in logf=%s stdout0=%p",
+               logf != NULL && logf[0] != 0 ? logf : "(none)",
+               (void *)GetStdHandle(STD_OUTPUT_HANDLE));
+      wm_crash_note(dbg);
+    }
     // 只有「本来就没有标准输出」的进程才该接管：测试宿主 / CI / 管道重定向
     // 场景下 stdout 是调用方给的管道，AttachConsole + freopen 会把它关掉，
     // 父进程读到 EOF 就把用例判成无声退出（Windows CI 上 mount_window 与
@@ -1113,49 +1124,66 @@ int wm_init(void) {
     HANDLE cur_out = GetStdHandle(STD_OUTPUT_HANDLE);
     int no_stdout = (cur_out == NULL || cur_out == INVALID_HANDLE_VALUE);
     const char *to = NULL; // 重定向目标："CONOUT$" 或日志文件路径
-    HANDLE target = INVALID_HANDLE_VALUE;
     if (logf != NULL && logf[0] != 0) {
-      int wlen = MultiByteToWideChar(CP_UTF8, 0, logf, -1, NULL, 0);
-      if (wlen > 0) {
-        wchar_t wpath[MAX_PATH];
-        MultiByteToWideChar(CP_UTF8, 0, logf, -1, wpath, MAX_PATH);
-        // 共享位必须给全（读+写）：这里先开一把，随后 freopen_s 还要对同一
-        // 文件再开写把——先开的句柄只给 FILE_SHARE_READ 时，freopen 的底层
-        // CreateFile（要写）撞 sharing violation 失败，stdout 被置 NULL，改道
-        // 后第一条 println 就触发 CRT invalid parameter fail-fast（0xC0000409
-        // 秒崩；真机 GUI 进程 stderr 黑洞，连 panic 信息都看不见）。
-        target = CreateFileW(wpath, GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-      }
       to = logf;
     } else if (no_stdout && AttachConsole(ATTACH_PARENT_PROCESS)) {
-      target = CreateFileW(L"CONOUT$", GENERIC_WRITE,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                           OPEN_EXISTING, 0, NULL);
       to = "CONOUT$";
     }
-    if (target != INVALID_HANDLE_VALUE && to != NULL) {
-      // println 的 WriteConsoleW / write_stdio 路径认标准句柄，先重建它
-      SetStdHandle(STD_OUTPUT_HANDLE, target);
-      SetStdHandle(STD_ERROR_HANDLE, target);
+    if (to != NULL) {
+      // UCRT 铁律（本机 mini2..mini6 独立探针四组变体实测）：对「本进程内
+      // 已持有句柄的同一文件」再开写流必撞 sharing violation——「自建
+      // CreateFile 句柄 + freopen」与「stdout "w" + stderr "a" 两流同文件」
+      // 都过不去（ERROR_SHARING_VIOLATION=32 / EACCES，共享位补到
+      // FILE_SHARE_DELETE 也救不了），freopen_s 失败把流置 NULL，之后第一条
+      // println 触发 CRT invalid parameter fail-fast（0xC0000409 秒崩；真机
+      // GUI 进程 stderr 黑洞连 panic 信息都看不见）。此前「自建句柄 + 双
+      // freopen + NUL 兜底」的实现实际全程落 NUL，日志恒空——本次改掉：
+      // freopen 当唯一一把开真日志，stderr 单独落 NUL（流恒有效），C 侧
+      // 诊断写点改走 stdout 流。
       FILE *out = NULL;
-      FILE *err = NULL;
       freopen_s(&out, to, "w", stdout);
-      // 同一个日志文件：err 追加，别把 stdout 刚建的文件再截一次
-      freopen_s(&err, to, logf != NULL && logf[0] != 0 ? "a" : "w", stderr);
       // freopen_s 失败会把流置 NULL，之后任何 println 都触发 CRT invalid
       // parameter fail-fast 秒崩（进程还来不及留一句话）。落到 NUL 设备
       // （写入即丢弃、恒成功）保住「流恒有效」这条底线——黑洞好过失命。
       if (out == NULL) {
         freopen_s(&out, "NUL", "w", stdout);
       }
-      if (err == NULL) {
-        freopen_s(&err, "NUL", "a", stderr);
+      if (out != NULL) {
+        // GUI 子系统进程（标准句柄 NULL，如 Start-Process / 双击拉起）的 CRT
+        // 从不初始化 std fd：freopen 后 stdout 的 fd 是新分配的 3，stderr 的
+        // fd 是 -2（无效槽）——_dup2(3,-2) 必败（fd 表与 std FILE 的关联
+        // UCRT 无公开接口可重绑）。stderr 不再对同一文件开第二把（CRT 两流
+        // 同文件必撞 sharing violation，见上），落到 NUL 保流恒有效；C 侧
+        // 诊断（l1_log / EndDraw 报告）改为写 stdout 流，随同一日志落盘。
+        FILE *err = NULL;
+        freopen_s(&err, "NUL", "w", stderr);
+        // println 的 WriteConsoleW / write_stdio 路径认标准句柄，两个槽都
+        // 指 stdout 的 OS 句柄（CONOUT$ 档即控制台句柄，WriteConsoleW
+        // 终端内中文不乱码的路径保留）
+        HANDLE target = (HANDLE)_get_osfhandle(_fileno(stdout));
+        SetStdHandle(STD_OUTPUT_HANDLE, target);
+        SetStdHandle(STD_ERROR_HANDLE, target);
+        {
+          char dbg2[160];
+          snprintf(dbg2, sizeof dbg2,
+                   "logredir: out fd=%d err_ok=%d osf=%p",
+                   _fileno(stdout), (int)(err != NULL), (void *)target);
+          wm_crash_note(dbg2);
+        }
       }
       // PROF 两秒一行：默认全缓冲会攒到进程退出才一次倒出，真机上就像
       // 「跑完什么都没有」——置无缓冲
       setvbuf(stdout, NULL, _IONBF, 0);
+      {
+        char dbg[160];
+        snprintf(dbg, sizeof dbg,
+                 "logredir: done to=%s out_ok=%d stdout1=%p",
+                 to, (int)(out != NULL),
+                 (void *)GetStdHandle(STD_OUTPUT_HANDLE));
+        wm_crash_note(dbg);
+      }
+    } else {
+      wm_crash_note("logredir: 未改道（无 LOG_FILE 且终端接回未命中）");
     }
   }
   // 幂等：多窗宿主每开一扇都调一次后端初始化，而 Win32 的窗口类**同名
@@ -15306,9 +15334,12 @@ static void l1_log(const char *fmt, ...) {
   vsnprintf(buf, sizeof buf, fmt, ap);
   va_end(ap);
   if (l1_log_on()) {
-    fputs("NATIVEGUI_GPU_LOG: ", stderr);
-    fputs(buf, stderr);
-    fputc('\n', stderr);
+    // LOG_FILE 改道后 stderr 落 NUL（两流同文件 UCRT 必撞 sharing violation），
+    // 诊断走 stdout 流随日志落盘；未改道场景 stdout 本就是终端/管道，等价
+    fputs("NATIVEGUI_GPU_LOG: ", stdout);
+    fputs(buf, stdout);
+    fputc('\n', stdout);
+    fflush(stdout);
   }
   // 取证档（NATIVEGUI_CRASH_LOG=1）也落一份：GUI 子系统进程没有终端，
   // stderr 在 PowerShell 里还会因环境变量大小写重名而无法重定向

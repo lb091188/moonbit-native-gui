@@ -829,3 +829,19 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - 修法（gui/win/stub.c 改道段）：①`CreateFileW` 共享位补全 `FILE_SHARE_READ | FILE_SHARE_WRITE`，让 `freopen_s` 的第二把开得进来；②`freopen_s` 失败（返回流为 NULL）时回落到 `NUL` 设备再开一次——「流恒有效」这条底线保住，写入被丢弃好过失命。
 - 排查教训：①`0xC0000409` 是 fail-fast，绕过 VEH，NATIVEGUI_CRASH_LOG 的面包屑 dump 拿不到现场，只能靠改道后的 println 逐步插桩；②`Start-Process` 拉起 GUI 进程时标准句柄为 NULL，println/panic 全走黑洞——**ssh 复现要么走 `moon run` 管道，要么给 LOG_FILE 且必须先修好本条**，否则读数全是黑洞、还把排查引向歧途（本轮先误判为提交回归，二分数轮全被此 bug 污染）。
 - 附带澄清：本轮之前真机上「首帧后画面冻结」的观察（PROF 在画、route 在切、画面不更新）与此 bug 无关——那条线仍未复现定位，待 LOG_FILE 修好后按原计划取读数。
+
+## LOG_FILE 秒崩的完整真相：UCRT 对「进程内已持有句柄的同一文件」再开写流必撞 sharing violation，共享位修复无效；GUI 子系统 std fd 从不初始化 · 2026-12-11 上一条的证伪与定案
+
+- **上一条的「共享位补全」修法实测无效**：VM 上用独立 C 探针（mini2..mini6，MSVC 手工编 /MT 与 /MD 两档）四组变体分离——自建 `CreateFileW/A`（共享位 `READ|WRITE` 甚至补 `FILE_SHARE_DELETE`）持有期间 `freopen_s` 对同一文件开 `"w"`，**恒 `EACCES`（ret=13）、`GetLastError=32`（ERROR_SHARING_VIOLATION）**，console 与 GUI 子系统、natigui 与 temp 目录全部复现。冲突机制不是第一把的共享位不全，而是 **CRT 流打开已存在文件时声明的共享模式不含 WRITE**——任何第二把写流（哪怕是 CRT 自己的）都撞死。
+- **stdout `"w"` + stderr `"a"` 两流同文件同样必撞**：CRT 对自己开着的 stdout 把再开 stderr `"a"` 也 ret=13——「一个日志文件双流」在 UCRT 的 fopen/freopen 语义下根本开不出来。
+- **25a6f8b6 的「out_ok=1 err_ok=1」读数是假绿灯**：插桩打点在 NUL 兜底**之后**，`out_ok=1` 表示「落了 NUL 设备」不是「日志文件打开成功」——兜底把秒崩修成了黑洞，LOG_FILE 从此恒空，后续排查（含本轮最初两轮探针）全被它污染。教训：**兜底分支里打状态读数，要在兜底前/后分别打，并注明是兜底态**。
+- **GUI 子系统进程（标准句柄 NULL，Start-Process / 双击拉起）的 CRT 从不初始化 std fd**：实测 `freopen(stdout)` 成功后 `_fileno(stdout)` 是新分配的 **3**（fd 0/1/2 槽位空着不从它们分），`_fileno(stderr)` 恒 **-2**（无效槽）——`_dup2(3,-2)` 必败；而句柄非空场景（cmd 批处理 / ssh 管道继承）fd 表正常，`_dup2` 可行。UCRT 没有「重绑 std FILE 的 fd」的公开接口，`freopen` 是唯一途径且撞 sharing 死结。
+- **最终形态（gui/win/stub.c 改道段）**：①自建 `CreateFileW` 整段删除——`freopen_s(stdout, to, "w")` 当唯一一把开真日志；②失败回落 `NUL`（流恒有效）；③stderr 不开同文件，单独 `freopen_s(stderr, "NUL", "w")` 保流恒有效；④标准句柄两槽都指 stdout 的 OS 句柄（`_get_osfhandle(_fileno(stdout))`）；⑤C 侧诊断写点 `l1_log` 与 `cr_report_enddraw` 从 stderr 改走 **stdout 流**（stderr 流此刻落 NUL，写它必丢）。MoonBit `println` 走 stdout FILE* 正常落盘；`eprintln` 若用则落 NUL 丢弃（本库未用）。
+- **验证读数**：key_probe 经 cmd 批处理（句柄非空形态）`KEYPROBE READY/DONE` 首次落 LOG_FILE；showcase 经 Start-Process（句柄 NULL 形态）`NATIVEGUI_GPU_LOG: L1 探测未过…` 读数落 LOG_FILE；local_ci win 三腿全绿。改道段面包屑（`logredir: in/out/dup2` 三条）保留在 CRASH_LOG=1 档，以后排障一眼看清链路状态。
+- **排查方法论沉淀**：①ssh 会话里排 GUI 进程读数问题，**取证档（原生 WriteFile）是唯一可信通道**，stdio 链必须先用独立 mini 探针验证再谈业务代码；②「独立 C 探针 × 变体矩阵」（句柄形态 × CRT 档 × 目录）比改业务代码试错快得多，本轮四次探针迭代定位了两层根因；③MSVC 手工编探针的批处理**不能有中文注释**（cmd 按 936 读 UTF-8 文件，注释字节会串成命令行），链接要补 `user32.lib legacy_stdio_definitions.lib`，GUI 子系统变体用 `/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup` 保 CRT 初始化。
+
+## 「首帧后画面全冻」归因修正：VM 副本 wgpu_native.dll 缺失，L1 GPU 档从未挂上——GPU present「报成功不上屏」嫌疑被否定 · 2026-12-11 LOG_FILE 通后首批读数
+
+- 读数（showcase 经 ssh + LOG_FILE，30 秒）：`L1 探测未过，回退各臂原路径：wgpu 库装载失败（L1 回退原路径）`——VM 副本（本地与 `C:\natigui\repo`）**都没有 `modules/gui-gpu/vendor/lib/wgpu_native.dll`**（mac 本地 vendor/lib 只有 .a 与 .dylib，Windows dll 是 wgpu-native 上游 release 资产、无获取脚本入库）。L1 挂不上的另一档是 `NATIVEGUI_L1=0` 显式禁用（69404270 加的诊断口）。
+- 归因变化：冻结发生时窗口走 **CPU 贴帧**路径，与 GPU present 档无关；「VM 的 DX12/WARP 栈 present 报成功但屏不更新」的假设在「从未挂上」的事实面前不成立。同批读数：30 秒动画帧 **EndDraw 零失败**（64fb7f27 的错误族诊断无读数）——ssh 会话里 D2D 渲染链工作正常。
+- ssh 会话测不了冻结本身：GUI 在 session 0 等价位置无桌面合成、无 DWM、无视觉验证手段——**冻结复验必须用户在 RDP / 控制台会话做**，跑 showcase 带 `NATIVEGUI_LOG_FILE=C:\natigui\freeze.log`（现在真有读数了），若仍冻，freeze.log 里的 L1 行、EndDraw 行（若出现）就是下一步归因的直接证据。
