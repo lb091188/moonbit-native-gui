@@ -15276,6 +15276,14 @@ static int l1_log_on(void) {
   return env != NULL && env[0] != 0 && strcmp(env, "0") != 0;
 }
 
+// NATIVEGUI_L1=0 显式禁 GPU present 档（诊断/自救口，同 NATIVEGUI_GPU_LOG
+// 一族）：虚拟机/驱动栈上 swapchain 可能「present 报成功但屏不更新」——
+// 整窗冻在首帧、而输入与状态照常。设 0 强制走 CPU 贴帧路径。
+static int l1_env_disabled(void) {
+  const char *env = getenv("NATIVEGUI_L1");
+  return env != NULL && strcmp(env, "0") == 0;
+}
+
 static void l1_log(const char *fmt, ...) {
   char buf[512];
   va_list ap;
@@ -15941,6 +15949,12 @@ static void l1_probe(void) {
   g_l1_probed = 1;
   g_l1_ok = 0;
   g_l1_missing[0] = 0;
+  if (l1_env_disabled()) {
+    snprintf(g_l1_missing, sizeof g_l1_missing,
+             "NATIVEGUI_L1=0 显式禁用，GPU 档不启用");
+    l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
+    return;
+  }
   if (!l1_probe_adapter()) {
     l1_log("L1 探测未过，回退各臂原路径：%s",
            g_l1_missing[0] ? g_l1_missing : "原因未记");

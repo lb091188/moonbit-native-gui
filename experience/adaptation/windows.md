@@ -812,3 +812,12 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - 会话开始也要播种：`cr_begin` 先把调用方缓冲 memcpy 进 WIC 目标，否则复用槽保留上一会话旧像素（图表「离开悬停复原」断言残 40 像素即此）。
 - 成本：`flush`/`reseed` 各一次全位图拷贝；只在毛玻璃帧与滚动条带帧触发，普通帧仍是一次 `EndDraw` 读回。
 - 后续可收紧：条带帧改由 C 侧在锁内搬行、毛玻璃改 D2D effect，省掉这两次全拷贝。
+
+## 首帧之后画面全冻、点击有响应但不上屏：L1 GPU present 档与 VM swapchain 的「报成功不上屏」嫌疑 + canvas 无绑定管线取 bgl 的规范必炸点 · 2026-12-10 Windows 真机（公司 win10 VM）
+
+- 现象：showcase 首帧画面完整，之后一切视觉变化都不出现——左侧导航点击后 cmd 有新 SHOWCASE-ROUTE 行、原生菜单能弹开但选中无效果、分段器与主题色板点击无视觉反馈、悬停无高亮；鼠标指针样式会变——指针走 WM_SETCURSOR，不经位图，恰好证明窗口还在收消息。
+- 归因分层（真机问答逐层排除）：输入层活、状态层活——route 切了、页构建跑了、timer 活着（prefetch 12 页建完即证）；断点在「重绘上屏」段。UI 冻结与 GPU 页的两条 wgpu 校验错误无关：GPU 画布是 Lazy 页，构建失败落降级文本，是设计内行为。
+- log 顺序伪影：`moon run` 管道下 stdout（println 的 ROUTE 行）全缓冲、stderr（wgpu 错误）无缓冲，cmd 里 stderr 行会插队到攒着的 stdout 块之前——按截图顺序归因会得出「错误发生在 GPU 行之前」的错误结论，实际两者同拍。
+- 头号嫌疑：L1 GPU present 档。挂上后 WM_PAINT 的 CPU 贴帧停手，画面完全由 swapchain 出；VM 的 DX12/WARP 栈上 present 返回成功但屏不更新，窗口即冻在首帧。确认与自救用两个诊断口：①`NATIVEGUI_GPU_LOG=1` 看「L1 探测通过/未过（适配器名、backend）」与「窗口呈现挂上 GPU 档」读数；②`NATIVEGUI_L1=0` 显式禁 GPU 档强制走 CPU 贴帧——禁后画面恢复交互即实锤。
+- 同批修复（gui-gpu canvas.c）：纯色管线（fill）没有绑定，规范上对它取 GetBindGroupLayout 就是「Invalid group index 0」——mac 后端宽松放行、Windows 后端严格报错，同份代码平台行为分叉。删掉 bgl_fill 整条（字段/赋值/判空/释放），fill 绘制本就不用 bind group；textured 管线有绑定，取 bgl 属规范行为保留。
+- 遗留：GPU 画布 2D/3D 段在 Windows 上管线建失败（「Invalid group index 0」）的深层根因未定，待真机按 NATIVEGUI_GPU_LOG 读数与页内降级文本继续归因。

@@ -236,8 +236,7 @@ typedef struct {
   WGPURenderPipeline pipe_tex;
   WGPURenderPipeline pipe_fill;
   WGPUSampler sampler;
-  WGPUBindGroupLayout bgl_tex;
-  WGPUBindGroupLayout bgl_fill;
+  WGPUBindGroupLayout bgl_tex; // 只服务 textured 管线；fill 无绑定不走 bgl
   // 3D 帧面：深度附件 + 开帧期间的三件（pass/encoder/view）。end 时 pass
   // 结束、encoder finish+submit、view 释放；finish 对开着的帧先自动收口。
   WGPUTexture depth_tex;            // Depth24Plus（RENDER_ATTACHMENT，随目标尺寸）
@@ -1236,8 +1235,7 @@ int64_t mng_gpu_canvas_new(int w, int h) {
     return 0;
   }
   c->bgl_tex = p_wgpuRenderPipelineGetBindGroupLayout(c->pipe_tex, 0);
-  c->bgl_fill = p_wgpuRenderPipelineGetBindGroupLayout(c->pipe_fill, 0);
-  if (c->bgl_tex == NULL || c->bgl_fill == NULL) {
+  if (c->bgl_tex == NULL) {
     cv_set_detail("bind group layout 拿不到");
     mng_gpu_canvas_free((int64_t)slot + 1);
     return 0;
@@ -1485,7 +1483,6 @@ void mng_gpu_canvas_free(int64_t h) {
   if (c->pipe_tex != NULL) p_wgpuRenderPipelineRelease(c->pipe_tex);
   if (c->pipe_fill != NULL) p_wgpuRenderPipelineRelease(c->pipe_fill);
   if (c->bgl_tex != NULL) p_wgpuBindGroupLayoutRelease(c->bgl_tex);
-  if (c->bgl_fill != NULL) p_wgpuBindGroupLayoutRelease(c->bgl_fill);
   memset(c, 0, sizeof *c);
 }
 
