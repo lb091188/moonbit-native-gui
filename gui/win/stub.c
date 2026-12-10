@@ -1119,7 +1119,13 @@ int wm_init(void) {
       if (wlen > 0) {
         wchar_t wpath[MAX_PATH];
         MultiByteToWideChar(CP_UTF8, 0, logf, -1, wpath, MAX_PATH);
-        target = CreateFileW(wpath, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+        // 共享位必须给全（读+写）：这里先开一把，随后 freopen_s 还要对同一
+        // 文件再开写把——先开的句柄只给 FILE_SHARE_READ 时，freopen 的底层
+        // CreateFile（要写）撞 sharing violation 失败，stdout 被置 NULL，改道
+        // 后第一条 println 就触发 CRT invalid parameter fail-fast（0xC0000409
+        // 秒崩；真机 GUI 进程 stderr 黑洞，连 panic 信息都看不见）。
+        target = CreateFileW(wpath, GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
       }
       to = logf;
@@ -1138,6 +1144,15 @@ int wm_init(void) {
       freopen_s(&out, to, "w", stdout);
       // 同一个日志文件：err 追加，别把 stdout 刚建的文件再截一次
       freopen_s(&err, to, logf != NULL && logf[0] != 0 ? "a" : "w", stderr);
+      // freopen_s 失败会把流置 NULL，之后任何 println 都触发 CRT invalid
+      // parameter fail-fast 秒崩（进程还来不及留一句话）。落到 NUL 设备
+      // （写入即丢弃、恒成功）保住「流恒有效」这条底线——黑洞好过失命。
+      if (out == NULL) {
+        freopen_s(&out, "NUL", "w", stdout);
+      }
+      if (err == NULL) {
+        freopen_s(&err, "NUL", "a", stderr);
+      }
       // PROF 两秒一行：默认全缓冲会攒到进程退出才一次倒出，真机上就像
       // 「跑完什么都没有」——置无缓冲
       setvbuf(stdout, NULL, _IONBF, 0);

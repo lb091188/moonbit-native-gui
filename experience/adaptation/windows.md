@@ -821,3 +821,11 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - 头号嫌疑：L1 GPU present 档。挂上后 WM_PAINT 的 CPU 贴帧停手，画面完全由 swapchain 出；VM 的 DX12/WARP 栈上 present 返回成功但屏不更新，窗口即冻在首帧。确认与自救用两个诊断口：①`NATIVEGUI_GPU_LOG=1` 看「L1 探测通过/未过（适配器名、backend）」与「窗口呈现挂上 GPU 档」读数；②`NATIVEGUI_L1=0` 显式禁 GPU 档强制走 CPU 贴帧——禁后画面恢复交互即实锤。
 - 同批修复（gui-gpu canvas.c）：纯色管线（fill）没有绑定，规范上对它取 GetBindGroupLayout 就是「Invalid group index 0」——mac 后端宽松放行、Windows 后端严格报错，同份代码平台行为分叉。删掉 bgl_fill 整条（字段/赋值/判空/释放），fill 绘制本就不用 bind group；textured 管线有绑定，取 bgl 属规范行为保留。
 - 遗留：GPU 画布 2D/3D 段在 Windows 上管线建失败（「Invalid group index 0」）的深层根因未定，待真机按 NATIVEGUI_GPU_LOG 读数与页内降级文本继续归因。
+
+## 设 NATIVEGUI_LOG_FILE 秒崩 0xC0000409：日志文件被改道链自己占住，freopen 撞 sharing violation 把 stdout 置 NULL · 2026-12-10 Windows 真机（local_ci win10 VM）
+
+- 现象：GUI 子系统进程设 `NATIVEGUI_LOG_FILE=<路径>` 启动，窗口建出后秒崩，退出码恒 `-1073740791`（0xC0000409 = CRT fail-fast）；不设该变量（终端 AttachConsole / moon run 管道）完全正常。排查期间任意提交、任意示例（canvas/hello/components）都复现，与代码版本无关。
+- 根因：改道链先 `CreateFileW`（共享位只给 `FILE_SHARE_READ`）建出日志文件，随后 `freopen_s` 对**同一文件**再开写把——第二把要求写，被第一把的共享位挡死，`freopen_s` 失败并把 `stdout` 置 NULL；改道后第一条 println 走 CRT 无效参数检查 → fail-fast。GUI 进程 stderr 是黑洞，panic/fail-fast 信息一个字都留不下，只有 NATIVEGUI_CRASH_FILE 的面包屑（只有两行 WM_SIZE note）可看——「窗口建好就死、死因不明」的表象即由此来。
+- 修法（gui/win/stub.c 改道段）：①`CreateFileW` 共享位补全 `FILE_SHARE_READ | FILE_SHARE_WRITE`，让 `freopen_s` 的第二把开得进来；②`freopen_s` 失败（返回流为 NULL）时回落到 `NUL` 设备再开一次——「流恒有效」这条底线保住，写入被丢弃好过失命。
+- 排查教训：①`0xC0000409` 是 fail-fast，绕过 VEH，NATIVEGUI_CRASH_LOG 的面包屑 dump 拿不到现场，只能靠改道后的 println 逐步插桩；②`Start-Process` 拉起 GUI 进程时标准句柄为 NULL，println/panic 全走黑洞——**ssh 复现要么走 `moon run` 管道，要么给 LOG_FILE 且必须先修好本条**，否则读数全是黑洞、还把排查引向歧途（本轮先误判为提交回归，二分数轮全被此 bug 污染）。
+- 附带澄清：本轮之前真机上「首帧后画面冻结」的观察（PROF 在画、route 在切、画面不更新）与此 bug 无关——那条线仍未复现定位，待 LOG_FILE 修好后按原计划取读数。
