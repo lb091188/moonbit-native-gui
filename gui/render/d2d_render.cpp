@@ -37,6 +37,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -221,11 +222,30 @@ static void cr_seed_target(CrSlot *s) {
   s->rt->SetTransform(keep);
 }
 
+// EndDraw 失败时该批绘制整体不提交：WIC 位图里留在会话开始时的旧像素，
+// 读回拷进调用方缓冲的也是旧帧——绘制在跑、屏上却冻住，且此前返回值从未
+// 被检查、完全无读数。这里把 HRESULT 落 stderr（进 NATIVEGUI_LOG_FILE 重
+// 定向），同一错误族只报一次不刷屏；失败后的恢复靠下一会话干净重开
+//（BeginDraw 新批 + 按记账重压裁剪），持续失败要看读数定位根因。
+static void cr_report_enddraw(HRESULT hr) {
+  if (SUCCEEDED(hr)) {
+    return;
+  }
+  static volatile LONG seen = 0;
+  LONG bit = 1L << ((hr >> 16) & 0x1F);
+  if (InterlockedOr(&seen, bit) & bit) {
+    return; // 该错误族已报过
+  }
+  fprintf(stderr, "nativegui-d2d: EndDraw 失败 hr=0x%08lX（该批绘制未提交，此族此后不重复报）\n",
+          (unsigned long)hr);
+  fflush(stderr);
+}
+
 static void cr_end_draw_and_copy(CrSlot *s) {
   if (!s->in_draw) {
     return;
   }
-  s->rt->EndDraw(nullptr, nullptr);
+  cr_report_enddraw(s->rt->EndDraw(nullptr, nullptr));
   s->in_draw = false;
   s->d2d_clips = 0; // EndDraw 会带走 Push 的裁剪，计数跟着归零
   IWICBitmapLock *lock = nullptr;
@@ -446,7 +466,7 @@ extern "C" void cr_reseed(int64_t id) {
     return;
   }
   if (s->in_draw) {
-    s->rt->EndDraw(nullptr, nullptr);
+    cr_report_enddraw(s->rt->EndDraw(nullptr, nullptr));
     s->in_draw = false;
   }
   // 播种要覆盖整幅：裸 BeginDraw（不带裁剪）→ 播种 → 按记账重压
