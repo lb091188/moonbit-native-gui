@@ -1095,6 +1095,14 @@ pub fn Painter::clip_bounds(self : Painter) -> (Int32, Int32, Int32, Int32) {
 }
 
 ///|
+/// 当前 save 栈深度（诊断）：帧末非零说明某控件 save/restore 不配对，平移
+/// 与裁剪会泄漏给后续兄弟（真机「悬停局部重绘后内容整体偏移/被裁」的
+/// 头号嫌疑）。
+pub fn Painter::stack_depth(self : Painter) -> Int {
+  self.stack.length()
+}
+
+///|
 /// 内容矩形是否画进当前裁剪框（设备空间）——轴对齐近似。给**不做视口剔除**的
 /// 系统后端（cairo / CoreGraphics / Direct2D，`Painter::raster()` 为 None）
 /// 做绘制记账：只按遍历记账会把「访问过」当「画到」。圆角裁剪只会更小，

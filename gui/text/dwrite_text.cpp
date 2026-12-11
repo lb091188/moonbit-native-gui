@@ -1201,6 +1201,11 @@ extern "C" int pt_draw_box_cr(int64_t cr_id, double x, double y, double box_w,
   }
   cr_pop_clip(cr_id);
   layout->Release();
+  if (FAILED(hr)) {
+    fprintf(stdout, "nativegui-text: pt_draw_box_cr 画笔失败 hr=0x%08lX\n",
+            (unsigned long)hr);
+    fflush(stdout);
+  }
   return SUCCEEDED(hr) ? 1 : 0;
 }
 
@@ -1516,11 +1521,16 @@ extern "C" int rt_draw_cr(int64_t cr_id, int64_t h, double x, double y,
   auto *rt = static_cast<ID2D1RenderTarget *>(cr_session_context(cr_id));
   PtwSession *s = ptw_session_of(h);
   if (rt == nullptr || s == nullptr) {
+    fprintf(stdout, "nativegui-text: rt_draw_cr 无会话 rt=%p session=%lld\n",
+            (void *)rt, (long long)h);
+    fflush(stdout);
     return 0;
   }
   IDWriteTextLayout *layout =
       ptw_session_layout(s, static_cast<int>(ceil(box_w)), true);
   if (layout == nullptr) {
+    fprintf(stdout, "nativegui-text: rt_draw_cr 布局失败 h=%lld\n", (long long)h);
+    fflush(stdout);
     return 0;
   }
   const int wrapped_axis = box_w > 0.0 && (s->wrap != 0 || s->ellipsize != 0);
@@ -1570,6 +1580,11 @@ extern "C" int rt_draw_cr(int64_t cr_id, int64_t h, double x, double y,
   }
   cr_pop_clip(cr_id);
   layout->Release();
+  if (FAILED(hr)) {
+    fprintf(stdout, "nativegui-text: rt_draw_cr 画笔失败 hr=0x%08lX r=%d\n",
+            (unsigned long)hr, r0);
+    fflush(stdout);
+  }
   return SUCCEEDED(hr) ? 1 : 0;
 }
 

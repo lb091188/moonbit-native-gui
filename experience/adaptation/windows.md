@@ -862,3 +862,16 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **真相**：`bin\` 里 16 个 exe 全是 **12-08 21:31** 同一时刻构建的旧产物；源码 md5 与本地最新提交完全一致（同步是好的），但 exe 三天没重建。更狠的是 12-08 的 exe 里**连 D2D 系统渲染后端都没有**（`abdb0142` 是 12-10 00:23 才提交），昨晚三条修复（EndDraw 检查 / L1 诊断口 / LOG_FILE 改道）一条都不在里面——所以复验必然「修了个寂寞」。
 - **规矩**：①用户说「打包产物已更新」时，**先 `Get-ChildItem bin\*.exe | Select LastWriteTime` 验时间戳**，与最近一次 `collect_bin` 的时间对得上再谈复验；②源码同步（`local_ci.sh sync` / tar 推单文件）只改工作树，**不改 bin**——`bin/` 由 `collect_bin` 清空重建，是唯一事实源；③只重建单个示例时要手动把 `_build/native/release/build/…/xxx.exe` 拷进 `bin/`，否则 bin 里仍是旧的那一份。
 - **代价记档**：本轮为确认这条事实花了约 6 次独立 C 探针与 3 次整包重建；如果第一步就验时间戳，可以直接跳到真因（PUSH_POP_UNBALANCED）。
+
+## 悬停后内容空白、移开恢复：裁剪栈存了用户坐标，`cr_flush` 在控件 translate 之后重压被二次变换 · 2026-12-11 帧 dump 取证与修复
+
+- **现象**：`components` 的「字体」页，鼠标悬停到文本区后，页面内容（字体盒文本、字距行、代码块左侧半截、行号）出现空白，移开鼠标恢复；富文本页同样。点按切页正常，只有 hover 触发的局部重绘后坏。
+- **取证手段（本轮新增，长期可用）**：`gui/widget/app.mbt` 的 `paint_frame` 加 `NATIVEGUI_FRAME_DUMP=<目录>` 诊断档——每帧把位图写 PNG（上限 300 帧），文件名带脏区 `frame-<seq>_d<x>x<y>w<w>h<h>.png`。视觉问题可在**无桌面会话**里离线取证：`PostMessage` 投 hover → 抓帧 → 拉回本地看图。本轮即靠它直接看到「字体盒空白、代码块左侧被裁」。
+  - 配套读数：PROF 行加 `dmg=`（脏区）与 `cb=`（画布重建次数）、`be=`（渲染后端档），PROF-PAINT 行在 `save` 栈非零或 `global_alpha≠1` 时报告。
+  - 判据链：整帧帧（`dmg=-1`）正常、局部帧（`dmg` 为小矩形）空白 → 锁定「局部重绘特有」；再二分（注释掉可疑的 `p.flush()` 重建一次）确认元凶。
+- **根因**：`CrSlot::clip_stack` 存的是**用户坐标**矩形，`PushAxisAlignedClip` 按**当时 CTM** 变换。控件绘制在 `paint_at` 里先 `p.save()` + `p.translate(rect 原点)`，随后 `on_draw` 中途调 `p.flush()`（= `cr_flush`：收笔读回 + 重开批次 + **按 clip_stack 重压裁剪**）。重压时 CTM 已带控件平移，裁剪框被再变换一次 → 整体偏移 → 该控件之后的内容被裁到错误窗口 → 左侧半截空白。整帧重绘时 `paint_frame` 不裁（`clip_stack` 空、无重压）所以正常；只有局部重绘（有脏区裁剪）才暴露。
+- **为什么现在才露**：上一轮修 `D2DERR_PUSH_POP_UNBALANCED`（收笔前 `pop_all_clips`）之后 EndDraw 不再整批丢弃、画面终于会刷新，这条被冻结掩盖的裁剪记账缺陷才显形。**修好一层会暴露下一层，逐层取证不能跳**。
+- **修法**（`gui/render/d2d_render.cpp`）：①`clip_stack` 改存**设备坐标**矩形——`d2r_push_clip` 用当前 CTM 把四角变换后取包围盒存栈（`d2r_device_rect`），调用方不再手动 `push_back` 用户矩形；②新增 `d2r_repush_clips`：重压时 `SetTransform(Identity)` + 按设备矩形 push + 恢复 CTM，与压入时的 CTM 无关；③`cr_begin_draw` 与 `cr_reseed` 的重压统一走它。
+- **回证**：同一套 `PostMessage` 网格 hover + 帧 dump——修复前 `frame-22` 字体盒空白、代码块左侧被裁；修复后同一帧 `dmg=180x66w848h668` 下内容完整（字体盒文本、字距 0、代码块行号全在），且 `p.flush()` 保持原样（不是靠删调用绕过）。`moon check` 零警告。
+- **教训**：①裁剪/变换这类「记账」在**有状态的设备后端**上必须存**设备坐标**或存**压入时的 CTM**，否则任何「中途重开批次」都会二次变换——cairo 直接画调用方缓冲没这个问题，只有 D2D 的 Push/Pop 有此坑；②`Painter::flush()` 在 D2D 上是「收笔读回 + 重开 + 重压」，是裁剪记账最容易出错的接缝，凡在控件 `translate` 之后调用都要按这条检查；③视觉 bug 的取证优先用帧 dump 而不是截图——不受会话类型影响，还能逐帧对比定位。
+

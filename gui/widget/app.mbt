@@ -1462,6 +1462,18 @@ let layout_log_last_w : Ref[Int32] = Ref(0)
 let strip_hits : Ref[Int32] = Ref(0)
 
 ///|
+/// 帧取证（诊断档）：`NATIVEGUI_FRAME_DUMP=<目录>` 时把每帧位图写 PNG
+/// （上限 300 帧防写爆）。视觉问题在无桌面会话里也能取证——拿到文件比对
+/// 即可，不必依赖肉眼或截图。每帧 PNG 编码有成本，只在排障时开。
+let frame_dump_seq : Ref[Int32] = Ref(0)
+
+///|
+/// 画布重建次数（诊断）：位图按窗复用，尺寸不变不该重建——次数增长说明
+/// 逐帧在换缓冲，脏区外的上一帧内容会随之丢失（真机「悬停后内容逐步空白」
+/// 的头号嫌疑）。
+let canvas_rebuilds : Ref[Int32] = Ref(0)
+
+///|
 /// NATIVEGUI_PROF=1 的周期读数：上次打印的时刻与 a11y 对账的上次时刻。
 let prof_log_last : Ref[Int64] = Ref(0)
 let a11y_sync_last : Ref[Int64] = Ref(0)
@@ -1553,6 +1565,7 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
     _ => {
       let b = @render.Bitmap::new(pw, ph)
       self.canvas = Some(b)
+      canvas_rebuilds.val = canvas_rebuilds.val + 1
       b
     }
   }
@@ -1690,6 +1703,26 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
   // 帧级文本批：整树画完先把待批段落位（C 侧一次 BeginDraw/EndDraw 提交 +
   // 并集读回混合），present 读到的才是完整帧
   @text.flush_pending()
+  // 诊断：帧末 save 栈与裁剪记账（NATIVEGUI_PROF=1，仅异常时打）——栈非零
+  // 即 save/restore 不配对，alpha 非 1 即透明度泄漏，二者都会连累后续帧内绘制
+  if @env.get_env_var("NATIVEGUI_PROF") is Some(_) &&
+    (p.stack_depth() != 0 || p.global_alpha() != 1.0) {
+    let (cx0, cy0, cx1, cy1) = p.clip_bounds()
+    println(
+      "PROF-PAINT stack=" +
+      p.stack_depth().to_string() +
+      " alpha=" +
+      p.global_alpha().to_string() +
+      " clip=" +
+      cx0.to_string() +
+      "," +
+      cy0.to_string() +
+      "," +
+      cx1.to_string() +
+      "," +
+      cy1.to_string(),
+    )
+  }
   p.end()
   // 帧尾语义对账：重扫整树快照，排在上屏前（读屏拿到的矩形必须是这一帧的）。
   // 滚动帧降频：惯性/回弹的每拍只是条带位移，读屏不需要逐帧的矩形刷新——
@@ -1715,6 +1748,29 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
   @win.a11y_set_window_origin(wox.to_double(), woy.to_double())
   @shell.atspi_tick()
   let t2 = @win.now_us()
+  // 帧取证（诊断档）：NATIVEGUI_FRAME_DUMP=<目录> 时把本帧位图写 PNG。
+  // 路径统一用 '/'（Windows 的宽字符文件 API 接受正斜杠）。
+  match @env.get_env_var("NATIVEGUI_FRAME_DUMP") {
+    Some(dir) =>
+      if dir.length() > 0 && frame_dump_seq.val < 300 {
+        let path =
+          dir +
+          "/frame-" +
+          frame_dump_seq.val.to_string() +
+          "_d" +
+          dmg_x.val.to_string() +
+          "x" +
+          dmg_y.val.to_string() +
+          "w" +
+          dmg_w.val.to_string() +
+          "h" +
+          dmg_h.val.to_string() +
+          ".png"
+        let _ = @render.png_write_bitmap(bm, path)
+        frame_dump_seq.val = frame_dump_seq.val + 1
+      }
+    None => ()
+  }
   self.session.window.present(
     bm.data,
     bm.width,
@@ -1742,6 +1798,18 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
       @base.paint_profile_summary() +
       " strip=" +
       strip_hits.val.to_string() +
+      " dmg=" +
+      dmg_x.val.to_string() +
+      "," +
+      dmg_y.val.to_string() +
+      "," +
+      dmg_w.val.to_string() +
+      "," +
+      dmg_h.val.to_string() +
+      " cb=" +
+      canvas_rebuilds.val.to_string() +
+      " be=" +
+      @render.backend_kind().to_string() +
       " tier=" +
       (if self.session.window.present_status() == "gpu" {
         "gpu"

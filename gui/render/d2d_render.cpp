@@ -136,10 +136,48 @@ static CrSlot cr_slots[CR_MAX];
 
 static void d2r_apply_blend(CrSlot *s, int mode);
 
-// D2D 裁剪栈的成对记账：所有 Push/Pop 都走这两个口。
+// 用户矩形 → 设备矩形（四角包围盒）：裁剪记账存设备坐标，重压时不依赖
+// 当时的 CTM。控件绘制在 p.translate 之后调 flush（cr_flush），重开批次
+// 会按**当时的 CTM** 重压裁剪栈——存用户坐标就会被控件平移再变换一次，
+// 裁剪框整体偏移、内容左半边被裁空（真机“悬停后内容空白、移开恢复”）。
+static D2D1_RECT_F d2r_device_rect(CrSlot *s, const D2D1_RECT_F &r) {
+  D2D1_MATRIX_3X2_F m;
+  s->rt->GetTransform(&m);
+  const FLOAT xs[4] = {r.left, r.right, r.left, r.right};
+  const FLOAT ys[4] = {r.top, r.top, r.bottom, r.bottom};
+  FLOAT lx = 1e30f, ly = 1e30f, hx = -1e30f, hy = -1e30f;
+  for (int i = 0; i < 4; i++) {
+    const FLOAT x = xs[i] * m._11 + ys[i] * m._21 + m._31;
+    const FLOAT y = xs[i] * m._12 + ys[i] * m._22 + m._32;
+    if (x < lx) lx = x;
+    if (x > hx) hx = x;
+    if (y < ly) ly = y;
+    if (y > hy) hy = y;
+  }
+  return D2D1::RectF(lx, ly, hx, hy);
+}
+
+// D2D 裁剪栈的成对记账：所有 Push/Pop 都走这两个口。存设备矩形给重压用。
 static void d2r_push_clip(CrSlot *s, const D2D1_RECT_F &r) {
+  D2D1_RECT_F dev = d2r_device_rect(s, r);
   s->rt->PushAxisAlignedClip(r, D2D1_ANTIALIAS_MODE_ALIASED);
   s->d2d_clips++;
+  s->clip_stack.push_back(dev);
+}
+
+// 重开绘制批次后按记账重压：设备矩形 + 恒等变换，与压入时的 CTM 无关。
+static void d2r_repush_clips(CrSlot *s) {
+  if (s->clip_stack.empty()) {
+    return;
+  }
+  D2D1_MATRIX_3X2_F keep;
+  s->rt->GetTransform(&keep);
+  s->rt->SetTransform(D2D1::Matrix3x2F::Identity());
+  for (const D2D1_RECT_F &dev : s->clip_stack) {
+    s->rt->PushAxisAlignedClip(dev, D2D1_ANTIALIAS_MODE_ALIASED);
+    s->d2d_clips++;
+  }
+  s->rt->SetTransform(keep);
 }
 
 static void d2r_pop_clip(CrSlot *s) {
@@ -283,10 +321,12 @@ static void cr_begin_draw(CrSlot *s) {
   if (!s->in_draw) {
     s->rt->BeginDraw();
     s->in_draw = true;
-    // EndDraw 会带走 Push 的裁剪：按记账重压（初始无裁剪时空栈即无操作）
-    for (const D2D1_RECT_F &r : s->clip_stack) {
-      d2r_push_clip(s, r);
-    }
+    // 重压裁剪前核对 CTM：clip_stack 存的是**用户坐标**，Push 按当前 CTM
+    // 变换。若收笔/重开时有未 restore 的 translate 残留，重压的裁剪框会
+    // 被平移带走（真机：悬停局部重绘后内容整体右移、左侧空白）。这里把
+    // 非零平移落一行读数，便于定位泄漏来源。
+    // EndDraw 会带走 Push 的裁剪：按记账重压（设备矩形 + 恒等变换）
+    d2r_repush_clips(s);
   }
 }
 
@@ -336,7 +376,6 @@ extern "C" void cr_push_box_clip(int64_t id, double x, double y, double w, doubl
   D2D1_RECT_F r = D2D1::RectF((FLOAT)x, (FLOAT)y, (FLOAT)(x + cw),
                               (FLOAT)(y + ch));
   d2r_push_clip(s, r);
-  s->clip_stack.push_back(r);
 }
 
 extern "C" void cr_pop_clip(int64_t id) {
@@ -455,6 +494,20 @@ extern "C" void cr_end(int64_t id) {
   if (s == nullptr) {
     return;
   }
+  // 会话结束核对 CTM：translate/scale 若在控件绘制里泄漏（save/restore 不
+  // 配对），残留在会话末尾；下一帧 cr_begin 会清零，但本帧后续内容已被推走
+  // （真机：悬停局部重绘后内容整体右移、左侧空白）。落一行读数定位来源。
+  {
+    D2D1_MATRIX_3X2_F m;
+    s->rt->GetTransform(&m);
+    if (m._31 != 0.0f || m._32 != 0.0f || m._11 != 1.0f || m._22 != 1.0f) {
+      fprintf(stdout,
+              "nativegui-d2d: 会话结束 CTM 残留 tx=%.1f ty=%.1f "
+              "scale=(%.3f,%.3f)\n",
+              (double)m._31, (double)m._32, (double)m._11, (double)m._22);
+      fflush(stdout);
+    }
+  }
   cr_end_draw_and_copy(s);
   s->clip_stack.clear();
   s->save_depth.clear();
@@ -485,9 +538,7 @@ extern "C" void cr_reseed(int64_t id) {
   s->rt->BeginDraw();
   s->in_draw = true;
   cr_seed_target(s);
-  for (const D2D1_RECT_F &r : s->clip_stack) {
-    d2r_push_clip(s, r);
-  }
+  d2r_repush_clips(s);
 }
 
 extern "C" void cr_flush(int64_t id) {
@@ -1025,7 +1076,6 @@ extern "C" void cr_clip_rect(int64_t id, double x, double y, double w, double h)
   D2D1_RECT_F r = D2D1::RectF((FLOAT)x, (FLOAT)y, (FLOAT)(x + w),
                               (FLOAT)(y + h));
   d2r_push_clip(s, r);
-  s->clip_stack.push_back(r);
 }
 
 extern "C" void cr_clip(int64_t id) {
@@ -1050,7 +1100,6 @@ extern "C" void cr_clip(int64_t id) {
     D2D1_RECT_F r = D2D1::RectF((FLOAT)minx, (FLOAT)miny, (FLOAT)maxx,
                                 (FLOAT)maxy);
     d2r_push_clip(s, r);
-    s->clip_stack.push_back(r);
   }
   cr_clear_path(s);
 }
