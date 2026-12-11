@@ -983,6 +983,10 @@ async fn win_route(module_root~ : String) -> String {
   }
   // 路径一律正斜杠（cl 对两种都接受，还免去 JSON 转义）
   let inc_norm = inc.replace(old="\\", new="/")
+  let no_delayload = match @env.get_env_var("NATIVE_GUI_FFMPEG_NO_DELAYLOAD") {
+    Some(v) => strip_spaces(v).length() > 0 && strip_spaces(v) != "0"
+    None => false
+  }
   // 各库路径单独加双引号：link_flags 会被按 shell 词法拆分，用户名含单引号
   // 的机器里路径自带未配对引号，整条 link_flags 会被静默丢弃（adaptation.md
   // 「同族第二条·撇号路径」教训）。
@@ -994,10 +998,6 @@ async fn win_route(module_root~ : String) -> String {
   let ready = ensure_win_runtime_dlls(module_root~)
   let bin_dir = win_runtime_dir(module_root~).replace(old="\\", new="/")
   let mut stub_cc = "/utf-8"
-  let no_delayload = match @env.get_env_var("NATIVE_GUI_FFMPEG_NO_DELAYLOAD") {
-    Some(v) => strip_spaces(v).length() > 0 && strip_spaces(v) != "0"
-    None => false
-  }
   if no_delayload {
     err("[ffmpeg prebuild]\nNATIVE_GUI_FFMPEG_NO_DELAYLOAD set\n  - note: dlls still need to be next to the exe (or PATH) before running")
   } else {
@@ -1005,6 +1005,16 @@ async fn win_route(module_root~ : String) -> String {
     // ffmpeg 时按「exe 同目录/PATH → 该目录」查找（macOS 的 -rpath 等价物）。
     // 值只能传裸路径记号：Windows 这条链上引号到不了宏，字符串化在
     // ffmpeg_win_dll.c 里做。
+    // 关键：stub 的 #pragma comment(linker,"/DELAYLOAD:...") 生成在 .obj 的
+    // .drectve 里，但 moon 的 native 流程先把 C obj 归档成 .a 再链 exe，
+    // .drectve 不从库成员传播——实测 dumpbin 里 5 支 dll 仍是普通静态导入、
+    // exe 启动即报「找不到 avcodec-63.dll」，lib/ 分层完全不生效。delayload
+    // 必须在**最终链接参数**里显式下发，delayimp.lib 同理。
+    for d in ["avformat-63.dll", "avcodec-63.dll", "swscale-10.dll",
+              "swresample-7.dll", "avutil-61.dll"] {
+      lib_parts.push("/DELAYLOAD:" + d)
+    }
+    lib_parts.push("delayimp.lib")
     let mut has_space = false
     for c in bin_dir {
       if c == ' ' || c == '\t' || c == '\n' {

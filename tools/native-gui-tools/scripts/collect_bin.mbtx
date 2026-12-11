@@ -245,7 +245,14 @@ async fn main {
           let src = "\{dll_src}/\{f}"
           let data = @fs.read_file(src)
           @fs.write_file("\{bin}/lib/\{f}", data)
-          println("lib/\{f}  (\{mib(@fs.file_size(src))})  ← \{src}")
+          // exe 同目录再平铺一份：Windows 加载器解析**静态导入**时只搜 exe
+          // 目录/系统/PATH，不进 lib/ 子目录。构建机 vcvars 未设（LIB 为空）
+          // 时 prebuild 下发的 /DELAYLOAD 因找不到 delayimp.lib 会静默失效，
+          // dll 就变成普通静态导入——实测双击 audio/video 直接报
+          // 「找不到 avcodec-63.dll」。平铺是发布包自包含的兜底，lib/ 那份
+          // 仍保留给动态加载链（vf_load_from_exe_lib 的 lib/ 档）。
+          @fs.write_file("\{bin}/\{f}", data)
+          println("\{f} + lib/\{f}  (\{mib(@fs.file_size(src))})  ← \{src}")
         }
       }
     } else {

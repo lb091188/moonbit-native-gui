@@ -883,4 +883,17 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **判别方法**：关窗后先点托盘**左键**——计数还涨说明 200ms 派发 tick 还活着（`dispatch_tray_event` / `dispatch_menu_command`）→ 锁定菜单句柄失效，而非消息泵停摆；左键也不涨才需要查 tick / 主窗关闭后的定时器生命周期。
 - **验证**：用户桌面复验为准（ssh 会话无托盘区，无法自动注入右键）。
 
+## A3 的 lib/ 分层为什么对 ffmpeg dll 不生效：静态导入 + 构建机 LIB 为空 · 2026-12-11
+
+- **现象**：`collect_bin` 把 ffmpeg dll 收进 `bin/lib/`，但把整包复制到仓库外双击 `audio.exe` / `video.exe` 直接报 Windows 对话框「由于找不到 avcodec-63.dll，无法继续执行代码」；把 dll 平铺到 exe 同目录即可启动。
+- **完整链条**：
+  1. `dumpbin /imports audio.exe` 显示 avcodec / avformat 是**普通静态导入**（「Section contains the following imports」），`/directives` 里零 delayload 记录
+  2. obj（`ffmpeg_win_dll.obj`）里 `/DELAYLOAD:avcodec-63.dll` 等五条与 `/DEFAULTLIB:delayimp.lib` **都在**——宏确实进了编译
+  3. moom 的 native 流程先把 C obj 归档成 `.a` 再链 exe，**`.drectve` 不从库成员传播**——光靠 pragma 的 /DELAYLOAD 到不了最终链接命令行（已把 /DELAYLOAD 与 delayimp.lib 显式加进 prebuild 的 `link_flags` 输出）
+  4. 构建机 `LIB` / `INCLUDE` 环境变量**为空**（VM 的 vcvars 被 reg 策略挡住，记录早有），即使 link_flags 带了裸名 `delayimp.lib` 也找不到——链接器静默忽略 /DELAYLOAD，dll 落回静态导入
+  5. Windows 加载器静态导入的搜索序只有 exe 目录 / 系统 / PATH，**不进 `lib/` 子目录**——于是「分层摆放」对静态导入完全无效
+- **修法（双保险）**：①`prebuild.mbtx` 把五条 `/DELAYLOAD:*.dll` 与 `delayimp.lib` 加进**最终链接参数**（环境正确的机器上恢复分层）；②`collect_bin.mbtx` 收集 dll 时**同时平铺一份到 `bin/` 根目录**——静态导入兜底，`lib/` 那份保留给动态加载链（`vf_load_from_exe_lib` 的 exe 目录 lib/ 档）。wgpu dll 是纯动态加载，只在 `lib/` 即可，不平铺。
+- **口径**：A3 的判据以「exe 同目录有 dll」为准；`lib/` 分层作为动态链的可选优化，不是自包含的充分条件。VM 上两个 moon 分属两用户（`administrator` 旧 20261126 / `noahliu` 新 20261207），ssh 跑构建默认用 administrator 的旧版——**验证构建要用 `C:\Users\noahliu\.moon\bin\moon.exe` 全路径或切到该用户**，否则版本不一致会让结论失真。
+
+
 
