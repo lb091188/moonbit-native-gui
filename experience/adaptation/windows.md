@@ -863,6 +863,14 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **规矩**：①用户说「打包产物已更新」时，**先 `Get-ChildItem bin\*.exe | Select LastWriteTime` 验时间戳**，与最近一次 `collect_bin` 的时间对得上再谈复验；②源码同步（`local_ci.sh sync` / tar 推单文件）只改工作树，**不改 bin**——`bin/` 由 `collect_bin` 清空重建，是唯一事实源；③只重建单个示例时要手动把 `_build/native/release/build/…/xxx.exe` 拷进 `bin/`，否则 bin 里仍是旧的那一份。
 - **代价记档**：本轮为确认这条事实花了约 6 次独立 C 探针与 3 次整包重建；如果第一步就验时间戳，可以直接跳到真因（PUSH_POP_UNBALANCED）。
 
+## `bin/` 被 mac 的 Mach-O exe 覆盖：sync 排除清单漏了平台相关产物 · 2026-12-12
+
+- **现象**：VM 上 `bin\*.exe` 全部报「此应用无法在你的电脑上运行」，双击无效。PE 头读数是 `CF FA ED FE`——**Mach-O 64-bit little-endian magic**，即 macOS 二进制；mtime 全是 12/8（mac 侧 `collect_bin` 的时间）。
+- **根因**：`scripts/local_ci.sh sync` 的排除清单里有 `_build` / `.mng` / `*.dll` / `docs/.vitepress/dist`，**漏了 `bin/`**。本地 mac 的 `bin/` 是 `collect_bin` 生成的 Mach-O 发布包，每次 sync 都整包覆盖到 win10（和 company Linux）副本，把 Windows PE 换成跑不起来的 Mach-O。用户之前能跑的那些 exe，都是我在 VM 本地用 moon 重编后单独拷进去的；一旦再跑 sync 又被覆盖。
+- **修法**：`sync` 排除清单加 `--exclude=bin`，三端 `bin/` 一律由各自机器的 `collect_bin` 生成，不跨机同步。VM 上坏的 exe 从 `_build/native/release/build/NoahLiu/<模块>/<模块>.exe` 重建（工具在 `native-gui-tools/<名>/` 多一层）。
+- **判据升级**：验打包产物不能只验时间戳——**时间戳对、PE 头错**照样跑不起来。两条一起验：mtime 应晚于最近一次 `collect_bin`；前两字节必须是 `MZ`（Windows）而不是 `CF FA ED FE`（Mach-O）或 `7F 45 4C 46`（ELF）。
+- **附带**：VM 上两个 moon 分属两用户（administrator 旧 `/ noahliu` 新）也已收口——`~/.ssh/config` 的 `Host win10` 从 `User Administrator` 改成 `User noahliu`（免密本来就通），以后 ssh 构建与用户桌面同一工具链。administrator 账户留着不用，未删（内置账户删除不可逆）。
+
 ## 悬停后内容空白、移开恢复：裁剪栈存了用户坐标，`cr_flush` 在控件 translate 之后重压被二次变换 · 2026-12-11 帧 dump 取证与修复
 
 - **现象**：`components` 的「字体」页，鼠标悬停到文本区后，页面内容（字体盒文本、字距行、代码块左侧半截、行号）出现空白，移开鼠标恢复；富文本页同样。点按切页正常，只有 hover 触发的局部重绘后坏。

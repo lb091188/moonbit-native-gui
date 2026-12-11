@@ -47,7 +47,10 @@ do_sync() {
   # docs/.vitepress/dist 与 .mng 是本地构建产物(文档站 build / mng package 出):
   # hash 命名的产物每构建一次就换名,同步进副本后下轮全算「删除项」,几百条直接
   # 闸住删除保护——两侧清单一律排除。
-  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude='._*' --exclude='*.dll' --exclude=docs/.vitepress/dist --exclude=.mng)
+  # bin/ 是**平台相关的发布产物**:collect_bin 在各自机器上生成,mac 侧是 Mach-O、
+  # win10 侧是 PE;同步过去会把 Windows exe 换成跑不起来的 Mach-O(报「此应用
+  # 无法在你的电脑上运行」),三端一律不收,由各机 collect_bin 自己管。
+  local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude=bin --exclude='._*' --exclude='*.dll' --exclude=docs/.vitepress/dist --exclude=.mng)
   rsync -a --delete "${excludes[@]}" \
     "$ROOT/" "$COMPANY_HOST:natigui/repo/" >/dev/null \
     && ok "sync:company Linux 挂载点" || bad "sync:company Linux 挂载点"
