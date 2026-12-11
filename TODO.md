@@ -218,9 +218,9 @@
 - [ ] **release-app CI 首跑**：推 tag `app-v0.1.0` 触发——打包腿出 DMG / zip、汇总腿出 `update.json` 并发 draft Release；win / linux job 骨架已注释预置，对应腿合入后取消注释启用
   - 执行者：用户执行。
   - update.json：只含 darwin-aarch64 的 zip 条目。
-- [ ] **A3 Windows 预编译包自包含复验**：执行者：用户执行——Windows 机 `moonx tools\native-gui-tools\scripts\collect_bin.mbtx` 后 `bin\` 应含 16 个 exe + `lib\`（ffmpeg 5 支 dll + wgpu_native.dll）+ `assets\audio`（1.mp3 / 1.lrc）+ `assets\video`（1.mp4 / 1.srt）
-  1. 整包复制 `bin\` 到仓库外任意目录，双击 `audio.exe` / `video.exe`——窗口出现且默认演示文件能播
-  2. 任一含 GPU 画布的示例应有画面——`lib\wgpu_native.dll` 命中，不落 CPU 降级
+- [ ] **A3 Windows 预编译包自包含复验**：执行者：用户执行——Windows 机 `moonx tools\native-gui-tools\scripts\collect_bin.mbtx` 后 `bin\` 应含 16 个 exe + `lib\`（**7 支 ffmpeg dll**，wgpu_native.dll 源缺失属预期不收）+ `assets\audio`（1.mp3 / 1.lrc）+ `assets\video`（1.mp4 / 1.srt）
+  1. 整包复制 `bin\` 到仓库外任意目录，双击 `audio.exe` / `video.exe`——窗口出现且默认演示文件能播；`lib\` 的 7 支 dll 是媒体可用前提
+  2. GPU 画布页显示降级文案、3D 段不可用即为通过——wgpu dll 未入库，不判失败；待「系统 GPU 直驱」提案（`proposals/系统GPU直驱.md`）落地后再恢复「有画面」判据
   3. 从别的目录命令行启动 `audio.exe`——演示文件仍能播，exe 目录档资产解析生效
   4. 删 `lib\` 再开 media 示例——出「媒体后端不可用」降级提示而非秒退
 

@@ -591,7 +591,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
 
 ### 工程与交付
 
-- 🚧 **Windows 预编译包自包含**：`collect_bin` 产物目录补 `lib/`（ffmpeg 运行期 dll + wgpu dll）与 `assets/`（audio/video 演示文件），整包复制即可发布
+- 🚧 **Windows 预编译包自包含**：`collect_bin` 产物目录补 `lib/`（**7 支 ffmpeg 运行期 dll**；wgpu dll 上游源未入库，暂不收，GPU 画布按降级档运行）与 `assets/`（audio/video 演示文件），整包复制即可发布
   - lib：发布包里放动态库的子目录；动态库是编译好的外部功能模块，exe 运行时按候选路径现找。
   - 加载链补 exe 目录 lib 档：ffmpeg 延迟加载链与 wgpu 三处候选序（`stub.c` / `probe.c` / `wgpu_core.c`）同步加 Windows 档
   - audio/video 资产解析补 exe 目录档，异目录启动也命中
