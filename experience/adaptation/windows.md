@@ -875,3 +875,12 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - **回证**：同一套 `PostMessage` 网格 hover + 帧 dump——修复前 `frame-22` 字体盒空白、代码块左侧被裁；修复后同一帧 `dmg=180x66w848h668` 下内容完整（字体盒文本、字距 0、代码块行号全在），且 `p.flush()` 保持原样（不是靠删调用绕过）。`moon check` 零警告。
 - **教训**：①裁剪/变换这类「记账」在**有状态的设备后端**上必须存**设备坐标**或存**压入时的 CTM**，否则任何「中途重开批次」都会二次变换——cairo 直接画调用方缓冲没这个问题，只有 D2D 的 Push/Pop 有此坑；②`Painter::flush()` 在 D2D 上是「收笔读回 + 重开 + 重压」，是裁剪记账最容易出错的接缝，凡在控件 `translate` 之后调用都要按这条检查；③视觉 bug 的取证优先用帧 dump 而不是截图——不受会话类型影响，还能逐帧对比定位。
 
+## 关窗后托盘右键菜单失效：wm_close 把托盘菜单一起 DestroyMenu 了 · 2026-12-11
+
+- **现象**：Windows 上 `hello.exe` 开/关一档子窗后，托盘图标还在、左键计数照常，但**右键菜单弹不出来**。
+- **根因**：`wm_close` 的菜单清理循环无条件 `DestroyMenu` + 清 `wm_menus[]` 全表；而托盘右键菜单复用同一张表（`wm_tray_set_menu` 只取 `wm_menus[h]` 的 HMENU 引用存进 `wm_trays[slot].menu`），关一扇窗就把托盘菜单销毁了，托盘槽留着悬垂 HMENU 给 `TrackPopupMenuEx` → 菜单不弹。注释写的是「拆掉本次会话建的菜单」，代码却没有任何归属过滤。mac / linux 臂的 `wm_close` 没有这段菜单清理，属 Windows 专有。
+- **修法**（`gui/win/stub.c`）：①新增 `wm_detach_tray_menus()`（定义放在 `wm_trays` 之后，`wm_close` 之前放前向声明——C 不能前向引用静态数组），关窗时先把「被任一托盘槽引用的 HMENU」从 `wm_menus[]` 摘出（置 NULL、不销毁）；②随后原有循环只销毁剩余的窗口菜单；③`wm_tray_remove` 负责销毁托盘菜单并同步清两张表，避免悬垂句柄与泄漏。所有权从「wm_menus 独占」变成「窗口菜单随窗销毁、托盘菜单随托盘销毁」。
+- **判别方法**：关窗后先点托盘**左键**——计数还涨说明 200ms 派发 tick 还活着（`dispatch_tray_event` / `dispatch_menu_command`）→ 锁定菜单句柄失效，而非消息泵停摆；左键也不涨才需要查 tick / 主窗关闭后的定时器生命周期。
+- **验证**：用户桌面复验为准（ssh 会话无托盘区，无法自动注入右键）。
+
+

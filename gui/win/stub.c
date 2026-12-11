@@ -1930,6 +1930,9 @@ void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
   wm_popup_materialize(w);
 }
 
+/* 前向声明：托盘表定义在下方，wm_close 要先摘出托盘菜单所有权 */
+static void wm_detach_tray_menus(void);
+
 void wm_close(int64_t id) {
   if (id <= 0 || id >= WM_MAX_WINDOWS) {
     return;
@@ -1950,7 +1953,12 @@ void wm_close(int64_t id) {
     // 「图标下」档挂着时销毁：窗没了残影才出来，所以清在这里而不是销毁之前
     wm_desk_repaint_host(w);
   }
-  // 拆掉本次会话建的所有菜单（W20a）：HMENU 归桩所有，随窗口销毁一起放
+  // 拆掉本窗建的菜单（W20a）：HMENU 归桩所有，随窗口销毁一起放。托盘
+  // 右键菜单复用同一张 wm_menus 表，但**生命周期归托盘**——关一扇窗不能
+  // 把它的菜单也 Destroy 掉（托盘槽还拿着那个句柄，之后右键 TrackPopupMenuEx
+  // 拿悬垂 HMENU，菜单弹不出来）。先把被托盘引用的菜单摘出所有权，再销毁
+  // 剩余的窗口菜单。辅助函数定义在托盘表之后（wm_trays 在此处尚未定义）。
+  wm_detach_tray_menus();
   for (int i = 1; i < WM_MAX_MENUS; i++) {
     if (wm_menus[i] != NULL) {
       DestroyMenu(wm_menus[i]);
@@ -2314,6 +2322,24 @@ typedef struct {
 } WmTray;
 
 static WmTray wm_trays[WM_MAX_TRAYS]; // 槽 0 未用，句柄 = 槽号（1 起）
+
+/* 关窗时把「被托盘引用的菜单」从 wm_menus 摘出所有权：托盘菜单生命周期归
+ * 托盘，不随窗口 DestroyMenu，否则托盘槽拿悬垂 HMENU、右键菜单弹不出来。 */
+static void wm_detach_tray_menus(void) {
+  for (int i = 1; i < WM_MAX_MENUS; i++) {
+    HMENU m = wm_menus[i];
+    if (m == NULL) {
+      continue;
+    }
+    for (int t = 1; t < WM_MAX_TRAYS; t++) {
+      if (wm_trays[t].used && wm_trays[t].menu == m) {
+        wm_menus[i] = NULL; // 所有权转给托盘槽，wm_tray_remove 负责销毁
+        break;
+      }
+    }
+  }
+}
+
 static HWND wm_tray_hwnd = NULL;
 static int wm_tray_events[WM_TRAY_EV_MAX];
 static int wm_tray_ev_head = 0;
@@ -2526,9 +2552,19 @@ void wm_tray_remove(int slot) {
     nid.uID = (UINT)slot;
     Shell_NotifyIconW(NIM_DELETE, &nid);
   }
+  HMENU old = wm_trays[slot].menu;
+  if (old != NULL) {
+    // 两张表都清，避免 wm_menus 留着已销毁的悬垂句柄
+    for (int i = 1; i < WM_MAX_MENUS; i++) {
+      if (wm_menus[i] == old) {
+        wm_menus[i] = NULL;
+      }
+    }
+    DestroyMenu(old);
+    wm_trays[slot].menu = NULL;
+  }
   wm_trays[slot].used = 0;
   wm_trays[slot].icon = NULL;
-  wm_trays[slot].menu = NULL;
   wm_trays[slot].tip[0] = L'\0';
 }
 
