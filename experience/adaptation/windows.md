@@ -845,3 +845,20 @@ Windows 真机 `moon run` 首次全量编译暴露——**全是 Windows-only �
 - 读数（showcase 经 ssh + LOG_FILE，30 秒）：`L1 探测未过，回退各臂原路径：wgpu 库装载失败（L1 回退原路径）`——VM 副本（本地与 `C:\natigui\repo`）**都没有 `modules/gui-gpu/vendor/lib/wgpu_native.dll`**（mac 本地 vendor/lib 只有 .a 与 .dylib，Windows dll 是 wgpu-native 上游 release 资产、无获取脚本入库）。L1 挂不上的另一档是 `NATIVEGUI_L1=0` 显式禁用（69404270 加的诊断口）。
 - 归因变化：冻结发生时窗口走 **CPU 贴帧**路径，与 GPU present 档无关；「VM 的 DX12/WARP 栈 present 报成功但屏不更新」的假设在「从未挂上」的事实面前不成立。同批读数：30 秒动画帧 **EndDraw 零失败**（64fb7f27 的错误族诊断无读数）——ssh 会话里 D2D 渲染链工作正常。
 - ssh 会话测不了冻结本身：GUI 在 session 0 等价位置无桌面合成、无 DWM、无视觉验证手段——**冻结复验必须用户在 RDP / 控制台会话做**，跑 showcase 带 `NATIVEGUI_LOG_FILE=C:\natigui\freeze.log`（现在真有读数了），若仍冻，freeze.log 里的 L1 行、EndDraw 行（若出现）就是下一步归因的直接证据。
+
+## 「点击不刷新 / 首帧后画面全冻」真凶：D2D 收笔前没拍完 PushAxisAlignedClip，EndDraw 报 PUSH_POP_UNBALANCED 整批丢弃 · 2026-12-11 决定性回证与修复
+
+- **怎么抓到的**：打包产物重建后（见下条工作流教训），用 `NATIVEGUI_PROF=1` + `NATIVEGUI_LOG_FILE` 起 components，`PostMessage` 直接投 `WM_LBUTTONDOWN/UP`（ssh 会话里 `SendKeys`/`AppMainWindowHandle` 都不可用，见下）点 7 个侧栏项，读数三条：①7 次点击全部生效——`SHOWCASE-ROUTE page=…` 一路切页，输入层与状态层完全正常；②`PROF frames=1→4→6→8` 重绘在跑、`tier=cpu`（VM 无 wgpu dll）；③**`nativegui-d2d: EndDraw 失败 hr=0x88990016`**——`0x88990016` = `D2DERR_PUSH_POP_UNBALANCED`。
+- **根因**：`ID2D1RenderTarget::EndDraw` 要求 `BeginDraw` 以来的所有 `PushAxisAlignedClip` 都先 `Pop`，否则整批绘制丢弃、返回该错误码；WIC 目标位图保留会话开始时的旧像素，读回拷进调用方缓冲的也是旧帧——**点得动、状态活、画面冻死**。`cr_end_draw_and_copy` 直接 `EndDraw` 再 `d2d_clips = 0`，而 MoonBit 侧的裁剪语义是**会话级**：`gui/widget/app.mbt` 的整帧损伤区裁剪 `p.clip_rect(...)` 不 `restore`（cairo / 纯光栅直接画在调用方缓冲上，靠每帧重置天然如此，不需要 pop）。D2D 是自持 WIC 缓冲，这层「会话结束即清裁剪」的翻译必须由适配层做。
+- **为什么首帧成功、之后全冻**：首帧走整窗路径不裁（`dmg` 为整帧），EndDraw 成功；首帧之后有损伤区 → 裁一刀不 pop → 每次收笔都 unbalanced。而且 EndDraw 失败后 D2D **内部裁剪栈不重置**，下个会话 `cr_begin_draw` 又按 `clip_stack` 重压，越积越多、永久失败——这是「冻在首帧」而非「偶尔卡一帧」的原因。
+- **修法**（`gui/render/d2d_render.cpp`）：`cr_end_draw_and_copy` 与 `cr_reseed` 的裸 `EndDraw` 之前都先 `d2r_pop_all_clips(s)`——把本会话所有 Push 配对拍掉再收笔，`clip_stack` 保留供 `cr_flush`/`cr_reseed` 之后重压，语义不变。`cr_begin` 原有的 `d2r_pop_all_clips` 从此是「永远 0 次」的兜底。
+- **A/B 回证**（同 VM、同探针、同点击序列）：修复前必现 `hr=0x88990016` → 修复后零失败行，`PROF frames` 正常增长、`SHOWCASE-ROUTE` 全切成功。修复前该行出现过，同时反证 D2D 后端在 release 档确实生效（否则诊断不会触发）。
+- **`PrintWindow` 不能当判据**：ssh 会话（session 0 等价位置）里 `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` 返回成功但抓到的采样像素全同（无桌面合成）——视觉判据只能由用户在有桌面的会话做。
+- **ssh 会话注入输入的正确姿势**：①`(Get-Process).MainWindowHandle` 恒 0（不填充），要 `EnumWindows` + `GetWindowThreadProcessId` 按 PID 枚举顶层窗口；②`[System.Windows.Forms.SendKeys]::SendWait` 报 `Win32Exception 拒绝访问`（非交互桌面）；③`PostMessage(hwnd, WM_MOUSEMOVE/LBUTTONDOWN/LBUTTONUP, …)` 可用——坐标 `lParam = (y<<16)|x`，窗口 `vis=False` 也照收。判据链：路由日志（输入生效）+ PROF frames（重绘在跑）+ EndDraw 行（提交是否成功），三层一读就定性。
+
+## 工作流教训：验证 Windows 打包产物前必须先验 exe 时间戳，源码同步 ≠ exe 重建 · 2026-12-11
+
+- **现象**：用户报「昨晚的修复没用，点击还是不刷新」，并说明「跑的是打包后的代码，代码已经更新了」。
+- **真相**：`bin\` 里 16 个 exe 全是 **12-08 21:31** 同一时刻构建的旧产物；源码 md5 与本地最新提交完全一致（同步是好的），但 exe 三天没重建。更狠的是 12-08 的 exe 里**连 D2D 系统渲染后端都没有**（`abdb0142` 是 12-10 00:23 才提交），昨晚三条修复（EndDraw 检查 / L1 诊断口 / LOG_FILE 改道）一条都不在里面——所以复验必然「修了个寂寞」。
+- **规矩**：①用户说「打包产物已更新」时，**先 `Get-ChildItem bin\*.exe | Select LastWriteTime` 验时间戳**，与最近一次 `collect_bin` 的时间对得上再谈复验；②源码同步（`local_ci.sh sync` / tar 推单文件）只改工作树，**不改 bin**——`bin/` 由 `collect_bin` 清空重建，是唯一事实源；③只重建单个示例时要手动把 `_build/native/release/build/…/xxx.exe` 拷进 `bin/`，否则 bin 里仍是旧的那一份。
+- **代价记档**：本轮为确认这条事实花了约 6 次独立 C 探针与 3 次整包重建；如果第一步就验时间戳，可以直接跳到真因（PUSH_POP_UNBALANCED）。

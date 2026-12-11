@@ -246,9 +246,17 @@ static void cr_end_draw_and_copy(CrSlot *s) {
   if (!s->in_draw) {
     return;
   }
+  // 收笔前必须把本会话所有 PushAxisAlignedClip 配对拍掉：D2D 要求
+  // EndDraw 时裁剪栈为空，否则返回 D2DERR_PUSH_POP_UNBALANCED(0x88990016)
+  // 并整批丢弃——WIC 位图保留旧像素，画面冻在上一帧。MoonBit 侧的裁剪语义
+  // 是「会话级」（如整帧损伤区裁剪不 restore，靠会话结束清理，cairo/光栅
+  // 直接画在调用方缓冲上天然如此），所以这层翻译由 D2D 适配负责。
+  // 失败后 D2D 内部栈不会重置，下个会话再重压就会越积越多、永久失败——
+  // 首帧成功、之后全冻的现场即由此而来。
+  d2r_pop_all_clips(s);
   cr_report_enddraw(s->rt->EndDraw(nullptr, nullptr));
   s->in_draw = false;
-  s->d2d_clips = 0; // EndDraw 会带走 Push 的裁剪，计数跟着归零
+  s->d2d_clips = 0; // 上面已拍完，这里归零是兜底（EndDraw 也会清裁剪状态）
   IWICBitmapLock *lock = nullptr;
   WICRect wr = {0, 0, s->w, s->h};
   if (SUCCEEDED(s->wic->Lock(&wr, WICBitmapLockRead, &lock))) {
@@ -467,8 +475,11 @@ extern "C" void cr_reseed(int64_t id) {
     return;
   }
   if (s->in_draw) {
+    // 同 cr_end_draw_and_copy：收笔前拍完裁剪，避免 PUSH_POP_UNBALANCED
+    d2r_pop_all_clips(s);
     cr_report_enddraw(s->rt->EndDraw(nullptr, nullptr));
     s->in_draw = false;
+    s->d2d_clips = 0;
   }
   // 播种要覆盖整幅：裸 BeginDraw（不带裁剪）→ 播种 → 按记账重压
   s->rt->BeginDraw();
