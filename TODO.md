@@ -87,8 +87,10 @@
 - [ ] **mng icons**：`mng icons <任一 1024 PNG> -o /tmp/ic`——mac 出 `.ico` + `.icns` + `.iconset` 十档；linux / win 只出 ico 并提示 icns 跳过；取证 `file` 应识别 MS Windows icon resource
   - .ico / .icns / .iconset：Windows 图标、macOS 图标、macOS 图标集三种图标文件形态。
   - 自动化候选：产物档数与 `file` 判据可进 mac 腿脚本，未落地。
-- [ ] **mng ffmpeg-dll**：`mng ffmpeg-dll --dry-run` 打印计划不落盘；去 `--dry-run` 后 audio / video exe 旁应齐 5 支 dll；`--run` 起示例
+- [x] **mng ffmpeg-dll**：`mng ffmpeg-dll --dry-run` 打印计划不落盘；去 `--dry-run` 后 audio / video exe 旁应齐 5 支 dll；`--run` 起示例
   - 平台：Windows。
+  - 已验 2026-12-12：dry-run 打 7 条 PLAN（5 必需 + 2 可选）不落盘；执行后 `_build\...\native-gui-examples-audio\` 齐 7 支 dll（「补 5 支」）。
+  - 口径澄清：目标是 moon 构建产物（`_build`），不是 `bin\` 发布包——发布包 dll 由 `collect_bin` 平铺。`--run` 未验。
 - [ ] **工程面板**：已有工程裸 `mng` 应开「mng 工程面板」窗：
   - 前提：体检 ready 有效；ready 是 doctor 体检全绿后写入的就绪标记。
   - 界定：非五步向导。
@@ -136,13 +138,16 @@
      - 需居中的容器显式传 `align_items=Center`。
 - [ ] **新窗首帧**：`cd examples/hello` 依次开三档子窗，**不动鼠标**每扇窗内容立即可见
   - 回归判据：不再白屏等鼠标。
-- [ ] **托盘图标与右键菜单**：hello 按 HL-3.1～3.3、system 按 SC-11.6 走——mac 腿已验 2026-12-08，剩 Windows / Linux 两腿
+  - 已验 2026-12-12：Windows 腿通过（三档子窗内容即时可见）；mac 腿待验。
+- [ ] **托盘图标与右键菜单**：hello 按 HL-3.1～3.3、system 按 SC-11.6 走——mac 腿已验 2026-12-08、**Windows 腿已验 2026-12-12**，剩 Linux 腿
+  - 2026-12-12 Windows 修掉「关窗后右键菜单失效」：`wm_close` 原无条件 `DestroyMenu` 全表把托盘菜单一起销毁，改关窗时先摘出托盘引用的菜单（所有权转托盘）、`wm_tray_remove` 负责销毁（commit `d1e58738`）。
   - 托盘：系统桌面上通知区域的小图标，点它弹菜单。
   - 图标：纯月兔剪影——只有兔子头脸、不带窗口；浅色 / 深色模式下纯黑 / 纯白剪影，Windows / Linux 跟随系统明暗换黑白。
   - 右键菜单 hello：右键托盘弹「关于窗 / 分隔线 / 退出」；「关于窗」开一次关于窗再点收一次；「退出」整应用退出、托盘图标不残留。
   - 右键菜单 system：右键菜单默认已挂且选中项回调跑到——「冒个提示 / 退出」。
 - [ ] **hello 开关窗**：同一档按钮「打开 → 关闭」单例；子窗标题栏关闭后 ≤200ms 按钮回「打开」；提示语为单页组件与开发工具说明、无热更字样
   - 判据：重复点不叠加。
+  - 已验 2026-12-12：Windows 腿通过；mac 腿待验。
 - [ ] **sysmonitor 改版**：按 `测试文档/测试用例.md` 第 9 节 SM-1.1～1.7、SM-2.1～2.6、SM-3.1～3.7 走
   - 左栏六项菜单：处理器 / 内存 / 网络 / 磁盘 / 显卡 / 进程；右栏窄于 400 时横向滚动；CPU 各核小图换行。
   - 左栏精简：CPU 与显卡型号移到右栏详情页；内存只留利用率 / 物理内存 / SWAP；磁盘只留「读」「写」两行速率，不再逐行列挂载点。
@@ -150,6 +155,7 @@
   - 进程页：搜索 / 结束 / 中文状态 / 列宽拖动 / 表格填满；按钮后新增「内存 RSS」读数——未选中显示「—」，选中显示该行数值，多选只取第一行，搜索排序后读数仍对应当前选中行。
   - 重点回看：左栏是否清爽、磁盘读写速率与磁盘详情页一致、其它交互没退化。
 - [ ] **窗口功能迁 hello**：hello 整页纵滚——mng 入门页 → 基本窗口示例 → 三段窗口功能；透明测试窗卡片外**透出桌面不呈黑底**；components 侧栏不再有「窗口」页；用例 HL-4.1~4.3
+  - 已验 2026-12-12：Windows 腿透明窗通过（tier=cpu 档）；mac / Linux 待验。
   - 三段窗口功能：窗口 API / 多窗口 / 透明度，瘦身定案。
   - 透明度段无「背景穿透」按钮，主窗不提供。
   - 透出判据：mac 透明档已拦 GPU 档。
@@ -185,6 +191,7 @@
   - 平台：mac。
   - 缺省：`urgent=true` 为缺省档。
   - 其余平台读数：Linux 报 `dbus`、Windows 报 `win-balloon`。
+  - 已验 2026-12-12：Windows 腿「后端可用 + 三按钮都出横幅」通过（Windows 不区分 urgent，属设计行为）；urgent 二档差异仍需 mac `.app` 形态验。
 - [ ] **终端控件真机验收·真机残余**：模型 / ANSI / 绘制 / 输入四面已有 `gui/ui` 四个 wbtest 无头守护；真机入口已开——components 侧栏新「终端」页（`examples/components/pages/terminal_demo.mbt`：16 / 256 / truecolor 三档喂色样本、OSC·DCS 清洗样本、键入回显、清空），`moon run examples/components` 进页按下列面验——执行者：用户执行
   - 终端控件：库里的 `terminal`，等宽网格显示命令行文字，喂文本即可用。
   - 验收面：三档着色观感（点三个喂色按钮）；清洗样本后不花屏、标题串与 DCS 串不出现；回看缓冲、滚动条与拖选；终端内键入出「回显> 」行。
@@ -218,9 +225,11 @@
 - [ ] **release-app CI 首跑**：推 tag `app-v0.1.0` 触发——打包腿出 DMG / zip、汇总腿出 `update.json` 并发 draft Release；win / linux job 骨架已注释预置，对应腿合入后取消注释启用
   - 执行者：用户执行。
   - update.json：只含 darwin-aarch64 的 zip 条目。
-- [ ] **A3 Windows 预编译包自包含复验**：执行者：用户执行——Windows 机 `moonx tools\native-gui-tools\scripts\collect_bin.mbtx` 后 `bin\` 应含 16 个 exe + `lib\`（**7 支 ffmpeg dll**，wgpu_native.dll 源缺失属预期不收）+ `assets\audio`（1.mp3 / 1.lrc）+ `assets\video`（1.mp4 / 1.srt）
-  1. 整包复制 `bin\` 到仓库外任意目录，双击 `audio.exe` / `video.exe`——窗口出现且默认演示文件能播；`lib\` 的 7 支 dll 是媒体可用前提
-  2. GPU 画布页显示降级文案、3D 段不可用即为通过——wgpu dll 未入库，不判失败；待「系统 GPU 直驱」提案（`proposals/系统GPU直驱.md`）落地后再恢复「有画面」判据
+- [x] **A3 Windows 预编译包自包含复验**：✅ 已验 2026-12-12。`bin\` 16 个 exe + `lib\` 7 支 ffmpeg dll + assets，整包复制仓库外双击 media 能播
+  - 复验中修掉两处：`lib\` 分层对静态导入无效 → `collect_bin` 同时平铺 dll 到 exe 同目录（`d9a23ac8`）；`sync` 把 mac 的 Mach-O exe 覆盖到 win 副本 → 排除 `bin/`（`a6ef380a`）
+  - 残余：`cost_bench.exe` 拷回后仍非 PE，非关键基准工具未修；GPU 画布无画面属预期（wgpu dll 未入库）
+  - 后续：`proposals/系统GPU直驱.md` 落地后恢复「GPU 画布有画面」判据
+
   3. 从别的目录命令行启动 `audio.exe`——演示文件仍能播，exe 目录档资产解析生效
   4. 删 `lib\` 再开 media 示例——出「媒体后端不可用」降级提示而非秒退
 
