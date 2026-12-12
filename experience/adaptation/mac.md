@@ -546,3 +546,5 @@ mac 跑 showcase「GPU 画布」页报「GPU 画布建不出（400x240；驱动�
 - **通用通道**：`wm_take_repaint_request` / `Window::take_repaint_request`。mac 在**窗口显示完成**（`wm_show`）、**弹层内容就绪**（`wm_popup_materialize`）、**外部 `request_redraw`** 三处置位，主循环 `step_tail` 每拍取一次并 `schedule_paint`。与 `need_draw` 分开——后者是 C 自己的贴帧标志（WM_PAINT / expose 消费），两套语义不能混用。
 - **为什么 mac 独有**：Windows 的 `ShowWindow` 会触发 WM_PAINT 把桩持有的帧面贴上去，GTK 的 map 触发 expose 同理，两者都不需要框架补画；mac 的 Metal 直上屏绕过了这条回调链，才需要显式请求。
 - **判据**：托盘菜单开窗、页面按钮开窗、原生弹层重开，手不动鼠标都应立即有内容。
+
+- **「时好时坏」的追加根因**：`CAMetalLayer.drawableSize` 全仓从未显式设置，靠 layer bounds 自动推导；窗口刚 `orderFront` 时 view 可能还没布局、bounds 为 0，`nextDrawable` 返回 nil，帧被**静默丢弃**。同一操作因此时而正常时而空白——不要按「偶发」放过去，先查 drawable 尺寸这类「平台自己推断」的值。修法：每帧 present 前按客户区物理尺寸钉 `drawableSize` 与 `contentsScale`。
