@@ -11594,6 +11594,20 @@ static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
     }
     s->l1.on = 1;
   }
+  // drawableSize 必须显式同步：CAMetalLayer 默认随 layer 的 bounds 推导，而
+  // 窗口刚 orderFront 时 view 尚未布局、bounds 可能还是 0——此时 nextDrawable
+  // 返回 nil，帧被静默丢弃（真机：同一个开窗操作时而正常、时而空白）。每帧
+  // 按客户区物理尺寸钉一次，跨缩放档拖窗也自动跟上。
+  {
+    CAMetalLayer *ml = (CAMetalLayer *)s.view.layer;
+    if (ml != nil && [ml isKindOfClass:[CAMetalLayer class]]) {
+      ml.contentsScale = wm_scale_of(s);
+      CGSize want = CGSizeMake((CGFloat)sw, (CGFloat)sh);
+      if (!CGSizeEqualToSize(ml.drawableSize, want)) {
+        ml.drawableSize = want;
+      }
+    }
+  }
   return wm_l1_window_present(&s->l1, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
 }
 
