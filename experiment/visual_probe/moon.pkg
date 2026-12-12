@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/env",
+  "NoahLiu/native-gui/base",
+  "NoahLiu/native-gui/style",
+  "NoahLiu/native-gui/ui",
+  "NoahLiu/native-gui/uitest",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"
