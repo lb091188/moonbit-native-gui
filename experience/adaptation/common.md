@@ -2363,3 +2363,11 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **为什么不换事件模型**：`on_hover_change(self, on: Bool)` 本来就是进/出两态、只在 `hovered` 翻转时派发、且带父链语义（等价 CSS `:hover`），模型没有问题。缺的是「谁算悬停目标」这一层。
 - **判据**：`widget_wbtest` 新增「满窗浮层让出悬停、保留点击，子浮层仍认领」——图层空白处 `hit_test` 命中图层、`hover_hit_test` 命中页面控件；气泡范围内两个入口都命中气泡。全量 `moon test` 1482 全绿。
 - **后续可收紧**：`cursor_at` 仍走 `hit_path`（基于 `hit_test`），当前靠「图层无 `cursor_request`」自然落到页面，语义正确但依赖巧合；要更明确可以改成 hover 旁路。
+
+## 圆角裁切必须在 `on_draw` 之前就决定：新增 `on_pre_paint` 钩子 · 2026-12-12
+
+- **现象**：输入框右侧「清空」按钮的直角底色压掉输入框右下圆角（自绘内容溢出圆角；同类形态在圆角卡片、代码块、提示条上都会出现）。
+- **根因**：`paint_at` 在调用 `on_draw` **之前**就要判定「要不要按圆角裁自绘内容」（`clip_pre`），而组件的惯例是在 `on_draw` 里同时写 `clip_rounded` 与 `style_clip_radius`。**首帧永远读到旧值**，于是只能走「自绘后补裁」——那条只护子树，自绘内容（清空底色这类）不吃裁切。注释里「组件读样式半径的现行惯例」就是这个坑的化石。
+- **修法**：新增 `Widget::on_pre_paint` 钩子，`paint_at` 在裁切决策前调用；组件把「要不要裁 / 半径多少」搬进钩子（按本帧样式算），`on_draw` 里不再声明。八个组件迁入：entry / code_editor / datepicker×3 / datetime / display / message_box×2 / nav / overlay。
+- **为什么不是「组件自己裁一趟」**：那是逐个打补丁；系统后端的圆角裁剪还是近似实现（精确 mask 未做），每个组件都要重复一遍。钩子把决策时机修对，组件只表达意图。
+- **边界**：`view` 的裁切是条件式的（有底色/边框才裁），无条件置真会破坏 `overflow: visible`（真机白盒 `blend_overflow_wbtest` 当场红）——这类组件保留原条件，只是搬进钩子或维持原状。

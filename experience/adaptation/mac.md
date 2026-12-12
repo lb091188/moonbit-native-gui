@@ -536,3 +536,13 @@ mac 跑 showcase「GPU 画布」页报「GPU 画布建不出（400x240；驱动�
 - **修法**：改成 `byte > b1` 才换行——行尾贴本行右缘。顺带修正了同一函数的另一处语义：光标落在行尾时应显示在本行末，而不是下一行开头。
 - **Windows 无同款**：DWrite 走 `HitTestTextPosition(widx, FALSE, …)`，对行尾返回的就是本行右缘。新加的多行用例在 win 腿同样全绿，说明两边语义在此处本就不同，不要照抄判断给 dwrite 侧。
 - **回归用例**：`gui/ui/richsel_wbtest.mbt` 新增「多行全选：高亮的行盒覆盖与文字行对齐」——窄盒折出多行后全选，逐行扫描行盒中线断言区间内存在高亮像素；另断言每行**行首**字节的 `caret_x` 落在该行左缘，防止改过头把下一行行首算到上一行右缘。
+
+## 「新窗打开空白、动鼠标才出内容」：补一条平台→框架的「请重绘」通道 · 2026-12-12
+
+- **现象**：托盘右键菜单里点「关于窗」，窗口出来了但内容空白；鼠标动一下才出现。页面按钮开窗正常——两条路径的唯一差别是「首帧被画掉的时机」。
+- **两层原因**：
+  1. 首帧 present 发生在窗口真正上屏之前，`CAMetalLayer` 尚未完成布局、drawable 尺寸无效，合成器把首帧丢弃；而 `l1.on` 之后 `drawRect:` 直接交帧给 Metal，CG 兜底也不存在了。修在 `wm_l1_try`（**所有窗口共用的入口**）：`![s.win isVisible]` 时不挂 Metal（先走 CPU 贴帧），挂层后强制 `layoutSubtreeIfNeeded`/`layoutIfNeeded` 再 bind 与 present。
+  2. 补画依赖 `mount` 里的三拍延时重试（30/120/400ms），只在「框架挂内容」的窗口成立；**没有任何「C 侧请求重绘 → 框架补一帧」的通用通道**。于是凡是首帧早于上屏被丢、又不在 mount 路径上的场景都会复发。
+- **通用通道**：`wm_take_repaint_request` / `Window::take_repaint_request`。mac 在**窗口显示完成**（`wm_show`）、**弹层内容就绪**（`wm_popup_materialize`）、**外部 `request_redraw`** 三处置位，主循环 `step_tail` 每拍取一次并 `schedule_paint`。与 `need_draw` 分开——后者是 C 自己的贴帧标志（WM_PAINT / expose 消费），两套语义不能混用。
+- **为什么 mac 独有**：Windows 的 `ShowWindow` 会触发 WM_PAINT 把桩持有的帧面贴上去，GTK 的 map 触发 expose 同理，两者都不需要框架补画；mac 的 Metal 直上屏绕过了这条回调链，才需要显式请求。
+- **判据**：托盘菜单开窗、页面按钮开窗、原生弹层重开，手不动鼠标都应立即有内容。
