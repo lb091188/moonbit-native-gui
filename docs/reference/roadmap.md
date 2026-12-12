@@ -179,6 +179,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - 平台状态：🚧已合入待真机
 - ✅ **GPU 合成**：独立模块 `modules/gui-gpu`，主包零依赖
   - 定位：可选后端。
+  - 窗口呈现档（L1）已于 2026-12-12 剥离：窗口一律走 CPU 光栅贴帧，模块保留给 GPU 画布与 3D 等显式用例。
   - 构建级下载失败即降级；运行级 dlopen 探测回退 Cairo / 纯光栅
   - dlopen：运行时按名字加载动态库的系统接口，用它探测 GPU 库在不在。
   - 整窗 present 纹理合成
@@ -494,7 +495,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 每次一弹的操作提权随各自能力批处理
   - 提权：即管理员授权。
 - 🚧 **环境判定库 native-env**：独立零依赖模块，VM、容器、GPU 档三判定加会话/桌面识别
-  - 已接入 gui：GPU 档环境闸经 `@env.gpu_tier()` 单源判定，首个窗口挂载前交给窗口层 C 桩（`wm_gpu_env_gate`），窗口层内联判定退为库未接入时的兜底
+  - GPU 档判定仍在库内（`gpu_tier`），但窗口呈现档已剥离，不再接入窗口层
   - 便捷层 `is_vm` / `vm_brand` / `is_container` / `container_kind` / `gpu_tier` / `session_kind` / `desktop_kind`；`detect()` 全采报告带信号明细与置信分
   - 平台实现：Windows CPUID 位 + 厂商签名串 + Hyper-V 宿主特判 + SMBIOS 厂商串 + 适配器关键词 + DXGI 软件旗标；macOS hw.model + kern.hv_vmm_present + Metal 默认设备；Linux systemd 同款容器判定链 + DMI 厂商串 + MAC 前缀 + 渲染节点
   - 判定顺序固定容器 → 虚拟机 → GPU；零错误类型，读不到当信号缺失返回 Unknown
@@ -694,7 +695,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 收益读数：双腿已采齐（2026-12-07）——mac `paint_full` 2.45ms/帧对 `paint_clip` 0.20ms/帧（240 行，倍数 12.3），win 8.1 对 0.75（倍数 10.8），visit/skip 双平台逐位一致；mac 较 2026-11-21 基线近乎减半为滚动治理批叠加收益
 - ⏳ **CPU 视觉能力补足批（余项）**：五批已全部落地并移入「已实现 · 渲染与绘制」，真机观感 SC-17.1～17.6 已三端验毕（2026-11-21），此处剩成本读数一格尾账
   - 成本读数尾账：win / linux 补跑 `experiment/anim_cost_bench` 旋转小控件档（mac 已 20 帧合计 0ms、与同尺寸裸图元同档）。
-- ⏳ **GPU 上屏档加固与 Windows 帧节奏**：Windows 真机 GPU 档没挂上、动画帧被系统定时器量化，五批修复
+- ❌ **GPU 上屏档加固与 Windows 帧节奏（已取消）**：窗口呈现档已剥离，回归纯 CPU 光栅；以下为历史记录，不再推进
   - 起因：Windows 真机 components 观察——GPU 档未挂上、动画全在 CPU、PROF 帧间隔被 15.6ms 系统定时器量化成 44fps 整
   - 批 1 探测改按显卡判：适配器型号含硬件显卡名即放行，CPU hypervisor 位降为兜底
     - hypervisor 位：CPUID 报告「跑在虚拟机里」的处理器标志位；物理机开 Hyper-V 或内核隔离时也会置位。

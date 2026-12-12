@@ -274,9 +274,6 @@ extern "c" fn wm_window_request_redraw(id : Int64) -> Unit = "wm_window_request_
 extern "c" fn wm_take_repaint_request(id : Int64) -> Int32 = "wm_take_repaint_request"
 
 ///|
-extern "c" fn wm_l1_health(id : Int64) -> Int32 = "wm_l1_health"
-
-///|
 extern "c" fn wm_window_had_focus(id : Int64) -> Int32 = "wm_window_had_focus"
 
 ///|

@@ -70,36 +70,7 @@ int32_t wm_a11y_focus(void);
  * macOS AX 的 press 同压这一档，MoonBit 侧 a11y_action_poll 解码派发）。 */
 #define WM_UIA_ACT_CLICK 1
 
-/* GPU present 档（L1）每窗状态与入口：三臂共有，实现在文件末「实现 TU」段
- * （平台臂在文件前部就要用，这里前置声明，与读屏动作队列同户型）。 */
-typedef struct WmL1 {
-  void *surface;
-  void *tex;
-  void *tex_view;
-  void *bind;
-  int sw, sh; // surface 已配尺寸（窗口客户区）
-  int tw, th; // 上传纹理已配尺寸（位图）
-  int on;     // GPU 档挂上：各臂贴像素路径据此停手
-  int dead;   // 该窗永久回退（对象建不出 / present 失败）
-  int stale;  // 离开过最小化：下次呈现前强制走 surface 重建重配
-  int fail_streak; // 连续取不到有效 drawable 的次数（mac 上首帧窗口未布局会踩）
-  char note[96]; // 本窗回退原因（呈现档读数用；挂上 GPU 时为空）
-  int src_stype;              // 0 = 未暂存；否则 WGPUSType_SurfaceSource* 值
-  unsigned char src_desc[64]; // 建 surface 的平台源描述符整块（重建时照抄）
-} WmL1;
-int wm_l1_available(void);
-WmL1 *wm_l1_slot(int64_t id); // 各臂给窗口的 L1 槽（无窗/无表回 NULL）
 void *wm_window_present_status(int64_t id); // 每窗呈现档读数（Bytes 回文）
-void *wm_l1_surface_xlib(WmL1 *st, void *display, uint64_t window);
-void *wm_l1_surface_hwnd(WmL1 *st, void *hinstance, void *hwnd);
-void *wm_l1_surface_metal(WmL1 *st, void *layer);
-int wm_l1_window_bind(WmL1 *st, void *surface, int sw, int sh, int bw, int bh);
-int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh, int dx, int dy, int dw, int dh);
-int wm_l1_window_repaint(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh);
-void wm_l1_window_drop(WmL1 *st);
-void *wm_l1_gpu_status(void);
 
 /* 崩溃取证（Windows 诊断档，实现在 crash_log.c）：
  * NATIVEGUI_CRASH_LOG=1 时记录面包屑并在异常时落 mng_crash.log；
@@ -199,7 +170,6 @@ typedef struct {
   unsigned char *dib_bits;
   int dib_w;
   int dib_h;
-  WmL1 l1; // GPU present 档（L1）每窗状态（核心在文件末实现 TU 段）
   int cursor_kind;   // 0 默认/1 手/2 文本/3 横向/4 纵向
   char commit[256];  // 已提交文本（UTF-8；WM_IME_COMPOSITION 的 GCS_RESULTSTR）
   int commit_len;
@@ -803,12 +773,6 @@ static LRESULT CALLBACK wm_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SIZE: {
       WmWindow *w = wm_of(hwnd);
       if (w != NULL && wp == SIZE_MINIMIZED) {
-        // 最小化：客户区变 0×0，但 width/height 刻意不跟着归零（GUI 逻辑尺寸
-        // 应当保持），于是呈现路径会拿着旧尺寸去 acquire 一个真实为 0 的
-        // surface——wgpu 那里直接 panic（本机实测：任务栏点一下必崩，
-        // 0xE06D7363 出自 wgpu_native.dll 的 SurfaceGetCurrentTexture）。
-        // 标记一下：还原后先重配 swapchain 再呈现。
-        w->l1.stale = 1;
         return 0;
       }
       if (w != NULL && wp != SIZE_MINIMIZED) {
@@ -827,10 +791,6 @@ static LRESULT CALLBACK wm_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             char nbuf[64];
             snprintf(nbuf, sizeof nbuf, "size -> %dx%d", cw, ch);
             wm_crash_note(nbuf);
-          } else if (w->l1.stale) {
-            // 从最小化还原、且尺寸没变：WM_SIZE 不会置脏，但遮挡期间屏幕内容
-            // 已不保证有效；GPU 档下 WM_PAINT 又不画东西，必须主动要一帧
-            w->need_draw = 1;
           }
         }
       }
@@ -848,11 +808,8 @@ static LRESULT CALLBACK wm_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       PAINTSTRUCT ps;
       HDC dc = BeginPaint(hwnd, &ps);
       if (w != NULL) {
-        wm_crash_mark("wm_paint", w->l1.on, w->pending_w);
-        if (w->l1.on) {
-          // GPU 档：像素经 swapchain 直接上屏，GDI 这一趟什么都不画
-          //（BeginPaint/EndPaint 只为把脏区销掉）
-        } else if (w->trans_mode == 1) {
+        wm_crash_mark("wm_paint", 0, w->pending_w);
+        if (w->trans_mode == 1) {
           // 逐像素档：合成面已由 UpdateLayeredWindow 整块替换，GDI 这一趟什么
           // 都不该画（画了就不透）；BeginPaint/EndPaint 只为把脏区销掉
         } else if ((w->dib != NULL || w->frame != NULL) && w->pending_w > 0 &&
@@ -1366,10 +1323,6 @@ int wm_take_repaint_request(int64_t id) {
   return 0;
 }
 
-int wm_l1_health(int64_t id) {
-  (void)id;
-  return 0;
-}
 
 /* 隐藏驻留（W23）：SW_HIDE + 记客户区左上角的屏幕坐标供 show 复位。
  * 幂等：已隐藏再调直接返回。 */
@@ -1797,82 +1750,6 @@ int wm_focus_owner(int64_t id) {
   return 1;
 }
 
-// ---- GPU present 档（L1）Win32 适配：surface 源 = 窗 HWND；贴像素路径
-// （WM_PAINT 的 wm_blit）在 l1.on 时停手。逐像素透明档（trans_mode==1）
-// 不走 GPU——合成面由 UpdateLayeredWindow 管。核心在文件末实现 TU 段。 ----
-// 前置声明：实现在文件末 TU 段，MSVC 对先调用后定义按隐式 int 声明处理，
-// 与 void 定义冲突报 C2371（GCC/Clang 宽容所以 mac/linux 不炸）
-static void l1_note_set(WmL1 *st, const char *reason);
-
-WmL1 *wm_l1_slot(int64_t id) {
-  if (id <= 0 || id >= WM_MAX_WINDOWS || wm_windows[id].hwnd == NULL) {
-    return NULL;
-  }
-  return &wm_windows[id].l1;
-}
-
-static int wm_l1_try(WmWindow *w, const unsigned char *rgba, int bw, int bh,
-                     int dx, int dy, int dw, int dh) {
-  if (w->trans_mode == 1) {
-    l1_note_set(&w->l1, "逐像素透明档不走 GPU");
-    return 0;
-  }
-  if (!wm_l1_available() || w->l1.dead) {
-    return 0;
-  }
-  wm_crash_mark("l1.try", bw, bh);
-  // 最小化 / 客户区 0×0：绝不能再碰 swapchain。wgpu 的 surface 背后是真实的
-  // DXGI swapchain，客户区归零时 acquire 会在 wgpu 内部直接 panic
-  // （0xE06D7363，本机实测：任务栏点一下必崩）。这里当作「本帧已处理」返回，
-  // 既不 acquire 也不回退 CPU 路径；还原时由 stale 标记触发重配。
-  if (IsIconic(w->hwnd)) {
-    static int noted;
-    if (!noted) {
-      noted = 1;
-      wm_crash_note("l1: 最小化，跳过 present（还原后再重配 swapchain）");
-    }
-    w->l1.stale = 1;
-    return 1;
-  }
-  RECT cr;
-  if (GetClientRect(w->hwnd, &cr) && (cr.right <= 0 || cr.bottom <= 0)) {
-    w->l1.stale = 1;
-    return 1;
-  }
-  if (!w->l1.on) {
-    if (w->width < 1 || w->height < 1) {
-      return 0; // 0×0（最小化）：不标记死，下帧再试
-    }
-    wm_crash_mark("l1.bind", w->width, w->height);
-    void *surf = wm_l1_surface_hwnd(&w->l1, (void *)GetModuleHandle(NULL),
-                                    (void *)w->hwnd);
-    if (surf == NULL) {
-      l1_note_set(&w->l1, "surface 建不出");
-      w->l1.dead = 1;
-      return 0;
-    }
-    // L1 的 sw/sh 是 surface（客户区）物理尺寸：账本是逻辑单位，按窗级
-    // 因子折算（位图 bw/bh 恒物理，两口径分离）
-    int sw = wm_physical_of(w->hwnd, w->width);
-    int sh = wm_physical_of(w->hwnd, w->height);
-    int r = wm_l1_window_bind(&w->l1, surf, sw, sh, bw, bh);
-    if (r != 1) {
-      l1_note_set(&w->l1, "帧对象建不出");
-      wm_l1_window_drop(&w->l1);
-      w->l1.dead = 1;
-      return 0;
-    }
-    w->l1.on = 1;
-  }
-  wm_crash_mark("l1.present", w->width, w->height);
-  return wm_l1_window_present(
-      &w->l1, rgba, bw, bh, wm_physical_of(w->hwnd, w->width),
-      wm_physical_of(w->hwnd, w->height), wm_physical_of(w->hwnd, dx),
-      wm_physical_of(w->hwnd, dy),
-      wm_physical_of(w->hwnd, dx + dw) - wm_physical_of(w->hwnd, dx),
-      wm_physical_of(w->hwnd, dy + dh) - wm_physical_of(w->hwnd, dy));
-}
-
 // 与 GTK 分支同一条修复：present 的像素必须拷进桩自己的缓冲——贴像素在
 // 下一次 WM_PAINT 里，那之间 MoonBit 侧那块局部 Bitmap 可能已被 GC 回收。
 void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
@@ -1885,13 +1762,6 @@ void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
     return;
   }
   wm_crash_mark("present", width, height);
-  // GPU 档（L1）：Bitmap 上传纹理 → 全屏 quad → swapchain present；返回 0
-  // （没挂上/本帧失败）时逐字回退下面的帧拷贝 + InvalidateRect 路径
-  if (wm_l1_try(w, rgba, width, height, dx, dy, dw, dh)) {
-    wm_popup_materialize(w);
-    return;
-  }
-  wm_crash_mark("present.cpu", width, height);
   // 复制进桩持有的帧面（帧缓冲归桩所有的理由见 WmWindow.frame 的注释）：
   // 逐像素档写 frame（UpdateLayeredWindow 的数据源）；普通档写 DIB section
   // 位面（WM_PAINT 的 BitBlt 源），建不起才退 frame + StretchDIBits 旧路径。
@@ -1977,7 +1847,6 @@ void wm_close(int64_t id) {
     }
   }
   // 帧拷贝与逐像素提交面归桩所有，拆窗前先放掉（memset 之后就拿不到指针了）
-  wm_l1_window_drop(&w->l1);
   wm_layer_release(w);
   wm_dib_release(w);
   free(w->frame);
@@ -5212,9 +5081,6 @@ void wm_window_set_popup(int64_t id, int64_t owner_id, int want_focus) {
                    SWP_FRAMECHANGED);
   w->popup = 1;
   w->want_focus = want_focus;
-  // 弹层窗不走 GPU present 档：内容小、随开随关，纯光栅贴帧缓冲更稳——
-  // swapchain 首帧在窗上屏前提交会丢（mac 真机同款症状：菜单空白、动鼠标才出内容）
-  w->l1.dead = 1;
 }
 
 // 这扇窗拿到过键盘焦点没有：浮层「失焦即收起」的武装判据（见 WmWindow.focus_gained）
@@ -5870,7 +5736,7 @@ int32_t yi_insp_getuid(void) { return 0; }
 #if defined(__has_include)
 #if __has_include(<X11/extensions/shape.h>)
 #include <X11/extensions/shape.h> // XShape*：L1 子窗口的空输入形状（符号在 libXext）
-#define WM_L1_XSHAPE 1
+#define WM_HAS_XSHAPE 1
 #endif
 #endif
 
@@ -5919,7 +5785,6 @@ typedef struct {
   int pending_h;
   unsigned char *backing; // 后端自己拥有的帧缓冲（跨到下一次 draw 回调仍有效）
   size_t backing_cap;
-  WmL1 l1; // GPU present 档（L1）每窗状态（核心在文件末实现 TU 段）
   int trans_want; // 透明意图（wm_set_transparent_bg 记账；逐像素命中形态的开关）
   int ct_want;  // 整窗点击穿透意图（wm_set_click_through 记账）
   int ct2_mode; // 当前 input region 形态：0=整窗 1=逐像素 2=整窗穿透
@@ -5954,9 +5819,6 @@ typedef struct {
   // L1 窗口呈现的承载子窗口（口径见 adaptation.md「Linux L1 子窗口承载
   // 落地」节）：全客户区大小、空输入形状（点击穿透回 GTK）、压在兄弟子件
   // 最底层。0 = 未建。
-  Window l1_child;
-  int l1_child_w; // 已同步到子窗口的尺寸
-  int l1_child_h;
 } WmWindow;
 
 static WmWindow wm_windows[WM_MAX_WINDOWS];
@@ -6164,11 +6026,6 @@ double wm_scale(int64_t id) {
 static gboolean wm_on_draw(GtkWidget *area, cairo_t *cr, gpointer data) {
   (void)area;
   WmWindow *w = (WmWindow *)data;
-  // GPU 档挂上时 cairo **停手**：像素经 L1 子窗口的 swapchain 直接上屏，
-  // 这里的绘制被子窗口盖住反正不可见（两路互覆坑见 adaptation.md）。
-  if (w->l1.on) {
-    return FALSE;
-  }
   // 只在这里贴像素：GdkWindow 的生命周期由 GTK/WM 管，在 draw 之外拿它的
   // cairo 画会在窗口被销毁后打到死窗口上（实测 X 错误 RenderBadPicture）
   if (w->pending != NULL && w->pending_w > 0 && w->pending_h > 0) {
@@ -6336,9 +6193,6 @@ static void wm_on_destroy(GtkWidget *widget, gpointer data) {
   w->pending = NULL;
   w->need_draw = 0;
   w->closing = 1; // 窗口没了也等于该退出了
-  // L1 子窗口随父窗口在 X 侧一起没了：这里只清 XID 防悬垂，绝不能再
-  // XDestroyWindow（BadWindow）
-  w->l1_child = 0;
 }
 
 static gboolean wm_on_delete(GtkWidget *window, GdkEvent *event, gpointer data) {
@@ -6542,10 +6396,6 @@ int wm_take_repaint_request(int64_t id) {
   return 0;
 }
 
-int wm_l1_health(int64_t id) {
-  (void)id;
-  return 0;
-}
 
 /* 隐藏驻留（W23）：gtk_widget_hide 撤 map + XWithdrawWindow 向 WM 撤管。
  * 语义区别于 XIconifyWindow（最小化进任务栏），这里是完全消失、进程照活。
@@ -6745,12 +6595,12 @@ int wm_set_transparent_bg(int64_t id, int on) {
 
 /* 点击穿透（W-CT）：XShape 空输入形状让整窗对鼠标让路（与 L1 子窗口同一
  * 手法），恢复时用整窗矩形重打输入形状。X11-only——Wayland 下没有 X11
- * 连接回 Unsupported；shape.h 没编进（WM_L1_XSHAPE 未定义）同 Unsupported。 */
+ * 连接回 Unsupported；shape.h 没编进（WM_HAS_XSHAPE 未定义）同 Unsupported。 */
 int wm_set_click_through(int64_t id, int on) {
   if (id <= 0 || id >= WM_MAX_WINDOWS) return 1;
   WmWindow *w = &wm_windows[id];
   if (w->window == NULL) return 1;
-#ifndef WM_L1_XSHAPE
+#ifndef WM_HAS_XSHAPE
   (void)on;
   return 1;
 #else
@@ -6844,7 +6694,7 @@ static int wm_ct2_build(WmWindow *w, XRectangle *out, int cap) {
 // 按当前意图打 input region：整窗穿透 > 透明档逐像素 > 整窗恢复。每帧帧变
 // 后调（逐像素 region 要跟帧走）；形态没变且不是逐像素时跳过重打。
 static void wm_ct2_sync(WmWindow *w) {
-#ifndef WM_L1_XSHAPE
+#ifndef WM_HAS_XSHAPE
   (void)w;
 #else
   if (w->window == NULL) return;
@@ -6967,171 +6817,6 @@ int wm_event(int64_t id) {
   return 0;
 }
 
-// ---- GPU present 档（L1）GTK 适配：surface 源 = 自管 X 子窗口；贴像素
-// 路径（wm_on_draw 的 cairo）在 l1.on 时停手。共享核心在文件末「实现
-// TU」段。 ----
-
-#if defined(WM_L1_XSHAPE)
-
-// L1 承载子窗口：present 到 GTK 顶层 GdkWindow 会被 GTK 每帧的整窗合成
-// 贴图覆盖（窗口停在首帧，实测记录见 adaptation.md）。给 GPU 一扇 GTK
-// 不绘制的子窗口——X 对父窗口的绘制被子窗口裁掉，present 内容得以留屏。
-static void wm_l1_child_destroy(WmWindow *w) {
-  if (w->l1_child != 0) {
-    XDestroyWindow((Display *)gdk_x11_get_default_xdisplay(), w->l1_child);
-    w->l1_child = 0;
-  }
-}
-
-static int wm_l1_child_ensure(WmWindow *w) {
-  if (w->l1_child != 0) {
-    return 1;
-  }
-  GdkWindow *parent = gtk_widget_get_window(w->window);
-  if (parent == NULL || w->width < 1 || w->height < 1) {
-    return 0; // 未 realize / 0×0：不标记死，下帧再试
-  }
-  Display *dpy = (Display *)gdk_x11_get_default_xdisplay();
-  Window pxid = gdk_x11_window_get_xid(parent);
-  XWindowAttributes pa;
-  if (XGetWindowAttributes(dpy, pxid, &pa) == 0) {
-    return 0;
-  }
-  XSetWindowAttributes swa;
-  memset(&swa, 0, sizeof swa);
-  swa.override_redirect = True; // 不参与 WM
-  swa.event_mask = 0;           // 不收事件（输入穿透由空 shape 保证）
-  // 子窗是 X 原语，收物理像素：逻辑账本 × 因子，与 L1 surface 同口径——
-  // 逻辑值直传在缩放档下只铺出窗口左上角
-  int cw = wm_gtk_phys(w, w->width);
-  int ch = wm_gtk_phys(w, w->height);
-  if (cw < 1 || ch < 1) {
-    return 0; // 未 realize / 0×0：不标记死，下帧再试
-  }
-  Window child =
-      XCreateWindow(dpy, pxid, 0, 0, (unsigned)cw, (unsigned)ch,
-                    0, pa.depth, InputOutput, pa.visual,
-                    CWOverrideRedirect | CWEventMask, &swa);
-  if (child == 0) {
-    w->l1.dead = 1;
-    return 0;
-  }
-  // 空输入形状：点击/键盘全落到父窗口，事件链一行不改；Shape 不可用则
-  // 子窗口会变输入黑洞，本档整体不可用
-  int ev_base = 0, err_base = 0;
-  if (XShapeQueryExtension(dpy, &ev_base, &err_base) == 0) {
-    XDestroyWindow(dpy, child);
-    w->l1.dead = 1;
-    return 0;
-  }
-  XShapeCombineRectangles(dpy, child, ShapeInput, 0, 0, NULL, 0, ShapeSet,
-                          Unsorted);
-  XMapWindow(dpy, child);
-  XLowerWindow(dpy, child); // 原生子件（webview 等）保持在其上
-  XFlush(dpy);
-  w->l1_child = child;
-  w->l1_child_w = cw;
-  w->l1_child_h = ch;
-  return 1;
-}
-
-// 子窗口几何跟住客户区，物理像素口径（surface 的释放/重配由共享核心按尺寸
-// 自查）
-static void wm_l1_child_sync(WmWindow *w) {
-  if (w->l1_child == 0) {
-    return;
-  }
-  int cw = wm_gtk_phys(w, w->width);
-  int ch = wm_gtk_phys(w, w->height);
-  if (w->l1_child_w == cw && w->l1_child_h == ch) {
-    return;
-  }
-  XMoveResizeWindow((Display *)gdk_x11_get_default_xdisplay(), w->l1_child, 0,
-                    0, (unsigned)cw, (unsigned)ch);
-  w->l1_child_w = cw;
-  w->l1_child_h = ch;
-  XFlush((Display *)gdk_x11_get_default_xdisplay());
-}
-
-static int wm_l1_try(WmWindow *w, const unsigned char *rgba, int bw, int bh,
-                     int dx, int dy, int dw, int dh) {
-  // 非 X11 会话（Wayland 原生）没有 XID 可挂 surface——永久走 cairo
-  // （Wayland 会话臂是后续批，方案「fallback 探测粒度」）
-  if (!wm_l1_available() || w->l1.dead ||
-      !GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
-    return 0;
-  }
-  // 逐像素透明档仍走 cairo（Win32 臂同口径）：透明档对 window 设
-  // app_paintable，L1 子窗口是 opaque 的
-  if (gtk_widget_get_app_paintable(w->window)) {
-    return 0;
-  }
-  // 未 map（最小化/隐藏）：present 打在不可见的 surface 上会失败并把该窗标死；
-  // 本帧交给 cairo 路径留帧，恢复由 map 事件重配 + 重放。
-  if (!gtk_widget_get_mapped(w->window)) {
-    return 0;
-  }
-  if (!wm_l1_child_ensure(w)) {
-    return 0;
-  }
-  wm_l1_child_sync(w);
-  if (!w->l1.on) {
-    void *surf = wm_l1_surface_xlib(&w->l1, (void *)gdk_x11_get_default_xdisplay(),
-                                    (uint64_t)w->l1_child);
-    if (surf == NULL) {
-      wm_l1_child_destroy(w);
-      w->l1.dead = 1;
-      return 0;
-    }
-    // L1 的 sw/sh 是 surface（客户区）物理尺寸：账本是逻辑单位，按窗级
-    // 因子折算（位图 bw/bh 恒物理，两口径分离）——win 臂同口径
-    int sw = wm_gtk_phys(w, w->width);
-    int sh = wm_gtk_phys(w, w->height);
-    if (sw < 1 || sh < 1) {
-      return 0; // 0×0（最小化）：不标记死，下帧再试
-    }
-    int r = wm_l1_window_bind(&w->l1, surf, sw, sh, bw, bh);
-    if (r != 1) {
-      wm_l1_window_drop(&w->l1);
-      wm_l1_child_destroy(w);
-      w->l1.dead = 1;
-      return 0;
-    }
-    w->l1.on = 1;
-  }
-  // 脏区逻辑折物理照 win 臂公式：终点与起点各自折算后取差，分母非整除时
-  // 不丢行
-  return wm_l1_window_present(
-      &w->l1, rgba, bw, bh, wm_gtk_phys(w, w->width), wm_gtk_phys(w, w->height),
-      wm_gtk_phys(w, dx), wm_gtk_phys(w, dy),
-      wm_gtk_phys(w, dx + dw) - wm_gtk_phys(w, dx),
-      wm_gtk_phys(w, dy + dh) - wm_gtk_phys(w, dy));
-}
-
-#else /* !WM_L1_XSHAPE：没编进 shape 头，本档不可用 */
-
-static void wm_l1_child_destroy(WmWindow *w) {
-  (void)w;
-}
-
-static int wm_l1_try(WmWindow *w, const unsigned char *rgba, int bw, int bh,
-                     int dx, int dy, int dw, int dh) {
-  (void)w;
-  (void)rgba;
-  (void)bw;
-  (void)bh;
-  (void)dx;
-  (void)dy;
-  (void)dw;
-  (void)dh;
-  return 0;
-}
-
-static void wm_l1_child_sync(WmWindow *w) {
-  (void)w;
-}
-
-#endif
 
 // map / 从最小化恢复：0×0 期间按规则跳过重配，这一拍补一次重配并把最近一帧
 // 重放一次——静止内容（hello）不必等下一次应用绘制；随后标脏，内容已变的
@@ -7140,16 +6825,6 @@ static gboolean wm_on_map(GtkWidget *widget, GdkEvent *ev, gpointer data) {
   (void)widget;
   (void)ev;
   WmWindow *w = (WmWindow *)data;
-  if (w->l1.on && w->pending != NULL && w->pending_w > 0 && w->pending_h > 0 &&
-      w->width > 0 && w->height > 0) {
-    wm_l1_child_sync(w);
-    if (!wm_l1_window_repaint(&w->l1, w->pending, w->pending_w, w->pending_h,
-                              wm_gtk_phys(w, w->width),
-                              wm_gtk_phys(w, w->height))) {
-      // 重配失败由共享核心标 dead：交 cairo 贴最近一帧
-      gtk_widget_queue_draw(w->area);
-    }
-  }
   w->need_draw = 1;
   return FALSE;
 }
@@ -7179,13 +6854,6 @@ static void wm_store_frame(WmWindow *w, const unsigned char *rgba, int width,
   w->pending_h = height;
 }
 
-WmL1 *wm_l1_slot(int64_t id) {
-  if (id <= 0 || id >= WM_MAX_WINDOWS || wm_windows[id].area == NULL) {
-    return NULL;
-  }
-  return &wm_windows[id].l1;
-}
-
 void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
                 int dx, int dy, int dw, int dh) {
   if (id <= 0 || id >= WM_MAX_WINDOWS) {
@@ -7201,13 +6869,6 @@ void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
   wm_store_frame(w, rgba, width, height);
   // 透明档的逐像素 input region 要跟帧走（W-CT2）：帧数据落定后重打
   wm_ct2_sync(w);
-  // GPU 档（L1）：Bitmap 上传纹理 → 全屏 quad → swapchain present。返回 0
-  // （没挂上/本帧失败）时逐字回退下面的 cairo 路径——贴的还是同一份
-  // Bitmap，逐像素一致。
-  if (wm_l1_try(w, rgba, width, height, dx, dy, dw, dh)) {
-    wm_popup_materialize(w);
-    return;
-  }
   // 脏区跟随（滚动帧只贴视口条带）：draw 回调的 cairo 自带 damage 裁剪，
   // queue_draw_area 比整窗 queue_draw 少一整窗的 cairo 重贴
   if (dx >= 0 && dw > 0 && dh > 0) {
@@ -7243,15 +6904,11 @@ void wm_close(int64_t id) {
   }
   // 已被 WM 销毁过则 window 为 NULL，只清记录即可
   if (w->window != NULL) {
-    wm_l1_child_destroy(w); // 趁 XID 有效先拆 L1 承载子窗口
     gtk_widget_destroy(w->window);
     w->window = NULL;
     w->area = NULL;
   }
   w->pending = NULL;
-  // GPU present 档的每窗对象跟着释放（进程级 instance/device/管线不随窗
-  // 释放，进程退出时由 OS/驱动收拾）
-  wm_l1_window_drop(&w->l1);
   // 帧缓冲是后端 malloc 的，槽位复用前必须还掉（memset 只会把指针清没、
   // 留下泄漏，下一扇窗复用同一槽时 cap 也一起归零）
   free(w->backing);
@@ -7294,15 +6951,6 @@ int64_t wm_surface_new(int64_t window_id, int kind, int x, int y, int w,
   gtk_fixed_put(GTK_FIXED(win->fixed), c, x, y);
   gtk_widget_set_size_request(c, w > 1 ? w : 1, h > 1 ? h : 1);
   gtk_widget_show_all(c);
-  // 挂原生子件的窗退回 cairo 呈现：L1 承载子窗口是自管 X 子窗口，与 webview
-  // 的原生窗口共存时网页不出像素（2026-11-06 探针：L1 子窗口在 → 网页区显 L1
-  // 底色，unmap/destroy 后立即恢复；顺序是「webview 先建、L1 后建」才正常，
-  // 而示例是首帧后才建 webview）。子件在的窗不存在回 GPU 的场景，直接永久
-  // 回退：拆掉已建的子窗口，下一帧 cairo 补画（wm_on_draw 见 pending 为空会
-  // 置 need_draw 请 MoonBit 重画）。
-  wm_l1_child_destroy(win);
-  wm_l1_window_drop(&win->l1);
-  win->l1.dead = 1;
   if (win->area != NULL) {
     gtk_widget_queue_draw(win->area);
   }
@@ -7379,7 +7027,7 @@ int64_t wm_shell_caps(void) {
   if (gd != NULL) {
     Display *d = gdk_x11_display_get_xdisplay(gd);
     if (d != NULL) {
-#ifdef WM_L1_XSHAPE
+#ifdef WM_HAS_XSHAPE
       // 点击穿透走 XShape 空输入形状，只要扩展在位，不需要合成器
       {
         int ev_base = 0, err_base = 0;
@@ -7431,8 +7079,6 @@ void wm_window_set_popup(int64_t id, int64_t owner_id, int want_focus) {
   }
   w->popup = 1;
   w->want_focus = want_focus;
-  // 弹层窗不走 GPU present 档：内容小、随开随关，cairo 贴帧缓冲更稳
-  w->l1.dead = 1;
 }
 
 // 这扇窗拿到过键盘焦点没有：浮层「失焦即收起」的武装判据（见 WmWindow.focus_gained）
@@ -9721,7 +9367,7 @@ void wm_inst_release(void) {}
 // - **坐标与尺度**：整栈逻辑单位口径，Cocoa 的点（point）就是 MoonBit 的
 //   窗口单位，账本、事件、矩形出口全部直通无换算。点↔像素的比例只留在
 //   两处贴帧消费点——drawRect 把物理位图折回点摆位、逐像素透明命中把视图
-//   点乘回 backing 像素——以及 L1 的 surface 尺寸折算（wm_l1_try）与
+//   点乘回 backing 像素——以及
 //   wm_scale 出口。绘制区视图**不设 isFlipped**：非翻转视图里
 //   `CGContextDrawImage` 的图像第一行正好落在矩形顶边（与本栈 Bitmap 同向），
 //   鼠标 y 用 `bounds.height - p.y` 换。
@@ -9869,7 +9515,6 @@ typedef struct {
   int want_focus; // 弹层要不要键盘焦点：0 = 不激活（菜单/下拉，键盘归 owner）
   int pending_show; // 弹层延迟显示：等首帧内容 present 后再上屏（防空框/空白帧）
   unsigned char *backing; // 本层拥有的帧缓冲（present 拷进来，drawRect 贴它）
-  WmL1 l1; // GPU present 档（L1）每窗状态（核心在文件末实现 TU 段）
   int backing_w;
   int backing_h;
   size_t backing_cap;
@@ -10136,6 +9781,18 @@ static uint32_t wm_keysym_of(NSEvent *ev) {
   (void)sender;
   self->closing = 1; // 不在这里销毁：拆对象由 MoonBit 侧看到事件 3 后调 wm_close
   return NO;
+}
+
+// 遮挡状态变化：从「完全不可见」恢复时必须主动补一帧。L1 在遮挡期间跳过
+// present（wgpu 返回 Occluded），CPU 档的 drawRect 在遮挡期间同样不会被调，
+// 不补这一帧，窗口恢复可见后就是一块空白，直到用户动鼠标。
+- (void)windowDidChangeOcclusionState:(NSNotification *)note {
+  (void)note;
+  if (([self.win occlusionState] & NSWindowOcclusionStateVisible) != 0) {
+    self->need_draw = 1;
+    self->repaint_req = 1;
+    [self.view setNeedsDisplay:YES];
+  }
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)note {
@@ -10853,9 +10510,6 @@ static NSString *wm_a11y_ax_role(const char *role) {
   if (s == nil) {
     return;
   }
-  if (s->l1.on) {
-    return; // GPU 档：像素经 swapchain 直接上屏，CG 这一趟什么都不画
-  }
   if (s->backing == NULL || s->backing_w < 1 || s->backing_h < 1) {
     s->need_draw = 1; // 还没有帧可贴：请 MoonBit 画第一帧
     return;
@@ -11149,20 +10803,6 @@ int wm_take_repaint_request(int64_t id) {
 /* 呈现档健康读数（自动化验收用）：0 = 未挂 GPU 档（CPU 贴帧），
  * 1 = 已挂且健康，2 = 已回退（dead）。无头探针据此断言「开窗后要么
  * 挂上、要么已回退」，不会停在一个既不挂也不画的状态。 */
-int wm_l1_health(int64_t id) {
-  @autoreleasepool {
-    WMState *s = wm_state(id);
-    if (s == nil) {
-      return 0;
-    }
-    if (s->l1.dead) {
-      return 2;
-    }
-    return s->l1.on ? 1 : 0;
-  }
-}
-
-// 隐藏驻留（W23）：orderOut 撤出屏幕、进程照活，语义区别于 miniaturize
 // （最小化进 Dock）。Cocoa 的 frame 不随 orderOut 丢，makeKeyAndOrderFront
 // 原位唤回，无需像 GTK/Win32 那样另存坐标。幂等：已隐藏再调直接返回。
 void wm_hide(int64_t id) {
@@ -11255,15 +10895,6 @@ int wm_set_transparent_bg(int64_t id, int on) {
       return 1;
     }
     s->transparent = on ? 1 : 0;
-    // 半路开透明且已挂 GPU 档：摘掉 Metal 层退回 drawRect 的 CG 直贴
-    // （BGRA 预乘带 alpha，配 clearColor/opaque:NO 才真透）。dead 挡住后续
-    // present 重挂；退回后 backing 若无帧，drawRect 经 need_draw 请一帧
-    if (on && s->l1.on) {
-      wm_l1_window_drop(&s->l1);
-      s->l1.on = 0;
-      s->l1.dead = 1;
-      [s.view setWantsLayer:NO];
-    }
     [s.win setOpaque:on ? NO : YES];
     [s.win setBackgroundColor:on ? [NSColor clearColor]
                                  : [NSColor windowBackgroundColor]];
@@ -11552,108 +11183,6 @@ void wm_request_focus(int64_t id) {
   }
 }
 
-// ---- GPU present 档（L1）mac 适配：surface 源 = view 的 CAMetalLayer；
-// 贴像素路径（drawRect: 的 CG 直贴）在 l1.on 时停手。核心在文件末实现
-// TU 段。 ----
-// GPU 档死亡收尾：摘掉 Metal 层退回 drawRect 的 CG 直贴（与透明档 10794 同
-// 形态）。layer-backed 视图上 drawRect 的 CG 内容不可见——不摘层，L1 中途
-// 死亡（设备丢失 / present 连败）就把该窗钉死在永久灰屏上。drop 清掉每窗
-// wgpu 对象（surface/纹理/暂存）。
-static void wm_l1_fallback_view(WMState *s) {
-  // 只要视图上还挂着 Metal 层就摘掉，不能只认 `dead && on`：present 失败时
-  // 共享核心可能已把 on 置 0，而层还在——layer-backed 视图上 drawRect 的
-  // CG 内容不可见，这一帧的 CPU 兜底像素就永远贴不出来（真机：开窗随机空白，
-  // 且鼠标未引起悬停变化时不会再有下一帧，一直空白）。是否永久回退由
-  // `l1.dead` 决定，这里只管让本帧可见。
-  BOOL gpu_attached = s->l1.on || s->l1.surface != NULL;
-  if (gpu_attached) {
-    wm_l1_window_drop(&s->l1);
-    s->l1.on = 0;
-    [s.view setWantsLayer:NO];
-  }
-}
-
-WmL1 *wm_l1_slot(int64_t id) {
-  WMState *s = wm_state(id);
-  return s != nil ? &s->l1 : NULL;
-}
-
-static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
-  if (!wm_l1_available() || s->l1.dead || s->transparent) {
-    wm_l1_fallback_view(s);
-    return 0; // 透明档不走 GPU（对齐 Win32 支）：swapchain 帧没有 alpha 语义，
-              // 透不出桌面（真机：透明测试窗整窗黑底）
-  }
-  // L1 的 sw/sh 是 surface（客户区）物理尺寸：账本是逻辑点，按所在屏因子折算
-  CGFloat sc = wm_scale_of(s);
-  int sw = (int)((double)s->width * sc + 0.5);
-  int sh = (int)((double)s->height * sc + 0.5);
-  if (!s->l1.on) {
-    if (sw < 1 || sh < 1) {
-      return 0; // 0×0（最小化）：不标记死，下帧再试
-    }
-    // 窗口还没真正在屏上时不挂 Metal：此时挂的 CAMetalLayer 尚未完成布局，
-    // drawable 尺寸无效，首帧 present 会被合成器丢弃；而 l1.on 之后 drawRect
-    // 直接交帧给 Metal，CG 兜底也没了——真机症状「新窗/关于窗打开空白，动
-    // 鼠标才出内容」。先返回 0 让调用方走 CPU 贴帧，窗口显示后再挂。
-    if (![s.win isVisible]) {
-      return 0;
-    }
-    // 视图改走 layer-backing：Metal 层挂上去（原 drawRect: 的 CG 直贴在
-    // l1.on 时停手，见 drawRect:）
-    [s.view setWantsLayer:YES];
-    // 三个可用 drawable：合成器最多压着两个，60Hz 逐帧上屏时不必在
-    // getCurrentTexture 上干等（两个时约每两帧等满一帧，实测 present 6–8ms）
-    CAMetalLayer *l1_layer = [CAMetalLayer layer];
-    l1_layer.maximumDrawableCount = 3;
-    l1_layer.displaySyncEnabled = YES;
-    [s.view setLayer:l1_layer];
-    // 挂层会重建 backing，尺寸要到下一次布局才生效：这里强制同步布局，
-    // 保证紧接着的 bind 与 present 拿到有效 drawable（否则首帧照旧被丢）。
-    [s.view layoutSubtreeIfNeeded];
-    [s.win layoutIfNeeded];
-    void *surf = wm_l1_surface_metal(&s->l1, (__bridge void *)s.view.layer);
-    if (surf == NULL) {
-      s->l1.dead = 1;
-      [s.view setWantsLayer:NO]; // 视图已 layer-backed：不摘层 CG 帧不可见（灰屏）
-      return 0;
-    }
-    int r = wm_l1_window_bind(&s->l1, surf, sw, sh, bw, bh);
-    if (r != 1) {
-      wm_l1_window_drop(&s->l1);
-      s->l1.dead = 1;
-      [s.view setWantsLayer:NO];
-      return 0;
-    }
-    s->l1.on = 1;
-  }
-  // drawableSize 必须显式同步：CAMetalLayer 默认随 layer 的 bounds 推导，而
-  // 窗口刚 orderFront 时 view 尚未布局、bounds 可能还是 0——此时 nextDrawable
-  // 返回 nil，帧被静默丢弃（真机：同一个开窗操作时而正常、时而空白）。每帧
-  // 按客户区物理尺寸钉一次，跨缩放档拖窗也自动跟上。
-  {
-    CAMetalLayer *ml = (CAMetalLayer *)s.view.layer;
-    if (ml != nil && [ml isKindOfClass:[CAMetalLayer class]]) {
-      ml.contentsScale = wm_scale_of(s);
-      CGSize want = CGSizeMake((CGFloat)sw, (CGFloat)sh);
-      if (!CGSizeEqualToSize(ml.drawableSize, want)) {
-        ml.drawableSize = want;
-      }
-    }
-  }
-  int l1r = wm_l1_window_present(&s->l1, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
-  if (l1r != 1) {
-    // 本帧已交 CPU 兜底：摘层让 drawRect 的 CG 像素真正可见。偶发失败
-    // （首帧 drawable 无效）还要补一次重试，否则静止窗口在 GPU 档恢复前
-    // 一直停在 CPU 帧——补一帧，fail_streak 到 2 即永久回退，不会空转。
-    wm_l1_fallback_view(s);
-    if (!s->l1.dead) {
-      s->repaint_req = 1;
-    }
-    return 0;
-  }
-  return 1;
-}
 
 // present：把帧拷进本层缓冲再请重画（真正的贴像素在下一次 drawRect:，
 // 那时窗口与数据都一定还活着——与 GTK 支同一条实测结论）。
@@ -11668,14 +11197,6 @@ void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
     if (s == nil || rgba == NULL || width < 1 || height < 1) {
       return;
     }
-    // GPU 档（L1）：Bitmap 上传纹理 → 全屏 quad → swapchain present；返回 0
-    // （没挂上/本帧失败）时逐字回退下面的帧拷贝 + setNeedsDisplay 路径。
-    // 本帧失败把 l1 置 dead 的，当场摘 Metal 层——CG 帧要真的可见
-    if (wm_l1_try(s, rgba, width, height)) {
-      wm_popup_materialize(s);
-      return;
-    }
-    wm_l1_fallback_view(s);
     size_t need = (size_t)width * (size_t)height * (size_t)4;
     if (s->backing_cap < need) {
       unsigned char *nb = (unsigned char *)realloc(s->backing, need);
@@ -11699,7 +11220,6 @@ void wm_close(int64_t id) {
     if (s == nil) {
       return;
     }
-    wm_l1_window_drop(&s->l1); // GPU 档每窗对象（surface/纹理/暂存）
     wm_dragdnd_disable(id); // 拖放注册要在视图还活着时撤（同 Win32 支）
     // 归属本窗的原生子件槽一起清（视图随窗口销毁）
     for (int i = 1; i < WM_MAX_SURFACES; i++) {
@@ -12094,9 +11614,6 @@ void wm_window_set_popup(int64_t id, int64_t owner_id, int want_focus) {
     [s.win setHasShadow:NO];
     [s.win setHidesOnDeactivate:NO];
     s->borderless = 1;
-    // 弹层窗不走 GPU present 档：Metal 首帧在窗口上屏前提交会丢（真机症状：
-    // 菜单空白、动鼠标才出内容——动鼠标触发重绘补帧）。纯 CG 贴帧缓冲更稳。
-    s->l1.dead = 1;
     // 换风格连带换主题框架，那一拍量到的尺寸不可信（见 syncSize 的零读数纪律）：
     // 按当前真实内容边界把账本重算一次，并请重绘，别把首帧留给一个 0 尺寸。
     [s syncSize];
@@ -14751,11 +14268,6 @@ int32_t wm_ev_axis(int64_t id) { (void)id; return 0; }
 double wm_ev_button_f(int64_t id) { (void)id; return 0.0; }
 double wm_ev_axis_f(int64_t id) { (void)id; return 0.0; }
 
-WmL1 *wm_l1_slot(int64_t id) {
-  (void)id;
-  return NULL;
-}
-
 void wm_present(int64_t id, const unsigned char *rgba, int width, int height,
                 int dx, int dy, int dw, int dh) {
   (void)id;
@@ -15156,10 +14668,6 @@ int wm_take_repaint_request(int64_t id) {
   return 0;
 }
 
-int wm_l1_health(int64_t id) {
-  (void)id;
-  return 0;
-}
 int wm_window_had_focus(int64_t id) { (void)id; return 0; }
 void wm_window_move(int64_t id, int x, int y) { (void)id; (void)x; (void)y; }
 void wm_window_origin(int64_t id, int32_t *out_x, int32_t *out_y) {
@@ -15225,12 +14733,32 @@ int64_t wm_shell_caps(void) {
     defined(WM_STUB_LINUX_PLACEHOLDER) || \
     (!defined(__linux__) && !defined(__APPLE__))
 
-/* GPU 档环境闸的结论由 MoonBit 侧 native-env 单源给出（首个窗口挂载前调用）：
- * 1 允许 / 0 禁用 / -1 未判（未判时回落到本文件的内联判定，兼容裸接入场景）。
- * 虚拟化与虚拟显卡的判据只在 native-env 留一份，这里不再重复实现。 */
-static int g_gpu_env_gate = -1;
+/* 进程级呈现档读数：GPU 呈现档已剥离，恒为 CPU 光栅贴帧。 */
+void *wm_l1_gpu_status(void) {
+  static const char msg[] = "cpu：GPU 呈现档已剥离，纯光栅贴帧";
+  int n = (int)(sizeof msg - 1);
+  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
+  if (b != NULL) {
+    for (int i = 0; i < n; i++) {
+      b[i] = (unsigned char)msg[i];
+    }
+  }
+  return b;
+}
 
-void wm_gpu_env_gate(int32_t verdict) { g_gpu_env_gate = (int)verdict; }
+/* 呈现档读数：GPU 呈现档已剥离，所有窗恒为 CPU 光栅贴帧。 */
+void *wm_window_present_status(int64_t id) {
+  (void)id;
+  static const char msg[] = "cpu";
+  int n = (int)(sizeof msg - 1);
+  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
+  if (b != NULL) {
+    for (int i = 0; i < n; i++) {
+      b[i] = (unsigned char)msg[i];
+    }
+  }
+  return b;
+}
 
 /* ================= 语义快照存储（所有平台同一份，平台臂只读） ================= */
 
@@ -15427,1354 +14955,5 @@ int32_t wm_a11y_focus_notify_count(void) {
 }
 
 
-/* ================= GPU present 档（L1，三臂共享核心） =================
- * 语义：wm_present 从「Bitmap 拷进后端缓冲 → 下一次 draw/WM_PAINT 里贴」
- * 升级成「Bitmap 上传纹理 → 全屏 textured quad → swapchain present」；
- * GPU 不可用（没 vendor 归档 / 驱动起不来 / 平台没 surface 源）逐字回退
- * 原路径——回退后贴的还是同一份 Bitmap，**逐像素一致**。
- *
- * 三条纪律：
- * ① wgpu 走 dlopen / LoadLibrary（gui 主模块不占链接面；vendor 头经
- *    __has_include 相对取——缺归档整节编译不进，行为恒等于改造前）；
- * ② 探测进程级一次：.so 缺 / 驱动无后端 = 永久缓存不再试；未 ready
- *    （未 realize、0×0、surface 源没就绪）= 臂侧判「可重试」；对象真建不出
- *    / present 回非 Success = 该窗永久回退（方案「fallback 探测粒度」）；
- * ③ GPU 挂上后各臂的贴像素路径**停手**（GTK 的 draw / Win32 的 WM_PAINT /
- *    mac 的 drawRect——两路互相覆盖，adaptation.md 已记的坑）。
- *
- * 每窗只持 surface/上传纹理/暂存/bindgroup（WmL1，文件头定义）；
- * instance/device/queue/管线/采样器/bgl 进程级跨窗复用。v29 future 风格
- * API（2026-11-04 本机预实证口径）：adapter/device 经回调拿
- * （AllowSpontaneous + wgpuInstanceProcessEvents 泵）。上传纹理
- * BGRA8Unorm——MoonBit 位图是 ARGB32（内存字节 B,G,R,A），与三平台地表
- * 格式同字节序，**零转换**；nearest 采样 1:1 保回退逐像素一致。 */
-
-#if defined(__has_include)
-#if __has_include("../../modules/gui-gpu/vendor/include/webgpu/webgpu.h")
-#define MNG_L1_WGPU_REAL 1
-#include "../../modules/gui-gpu/vendor/include/webgpu/webgpu.h"
-#endif
-#endif
-
-#if defined(MNG_L1_WGPU_REAL)
-
-// ---- 诊断口：NATIVEGUI_GPU_LOG=1 时往 stderr 打 L1 关键拍 ----
-// （探测结论、首窗挂上；门控同 NATIVEGUI_LAYOUT_LOG 一族）
-static int l1_log_on(void) {
-  const char *env = getenv("NATIVEGUI_GPU_LOG");
-  return env != NULL && env[0] != 0 && strcmp(env, "0") != 0;
-}
-
-// NATIVEGUI_L1=0 显式禁 GPU present 档（诊断/自救口，同 NATIVEGUI_GPU_LOG
-// 一族）：虚拟机/驱动栈上 swapchain 可能「present 报成功但屏不更新」——
-// 整窗冻在首帧、而输入与状态照常。设 0 强制走 CPU 贴帧路径。
-static int l1_env_disabled(void) {
-  const char *env = getenv("NATIVEGUI_L1");
-  return env != NULL && strcmp(env, "0") == 0;
-}
-
-static void l1_log(const char *fmt, ...) {
-  char buf[512];
-  va_list ap;
-  va_start(ap, fmt);
-  vsnprintf(buf, sizeof buf, fmt, ap);
-  va_end(ap);
-  if (l1_log_on()) {
-    // LOG_FILE 改道后 stderr 落 NUL（两流同文件 UCRT 必撞 sharing violation），
-    // 诊断走 stdout 流随日志落盘；未改道场景 stdout 本就是终端/管道，等价
-    fputs("NATIVEGUI_GPU_LOG: ", stdout);
-    fputs(buf, stdout);
-    fputc('\n', stdout);
-    fflush(stdout);
-  }
-  // 取证档（NATIVEGUI_CRASH_LOG=1）也落一份：GUI 子系统进程没有终端，
-  // stderr 在 PowerShell 里还会因环境变量大小写重名而无法重定向
-  wm_crash_note(buf);
-}
-
-// ---- wgpu 函数指针表（PFN typedef 取 vendor 头，不手抄签名） ----
-#define MNG_L1_FN(name) static WGPUProc##name p_wgpu##name = NULL;
-MNG_L1_FN(CreateInstance)
-MNG_L1_FN(InstanceCreateSurface)
-MNG_L1_FN(InstanceRequestAdapter)
-MNG_L1_FN(InstanceProcessEvents)
-MNG_L1_FN(AdapterRequestDevice)
-MNG_L1_FN(AdapterGetInfo)
-MNG_L1_FN(AdapterInfoFreeMembers)
-MNG_L1_FN(DeviceGetQueue)
-MNG_L1_FN(DeviceCreateBuffer)
-MNG_L1_FN(DeviceCreateTexture)
-MNG_L1_FN(DeviceCreateShaderModule)
-MNG_L1_FN(DeviceCreateRenderPipeline)
-MNG_L1_FN(DeviceCreateSampler)
-MNG_L1_FN(DeviceCreateBindGroup)
-MNG_L1_FN(DeviceCreateCommandEncoder)
-MNG_L1_FN(QueueWriteTexture)
-MNG_L1_FN(CommandEncoderBeginRenderPass)
-MNG_L1_FN(CommandEncoderFinish)
-MNG_L1_FN(RenderPassEncoderSetPipeline)
-MNG_L1_FN(RenderPassEncoderSetBindGroup)
-MNG_L1_FN(RenderPassEncoderDraw)
-MNG_L1_FN(RenderPassEncoderEnd)
-MNG_L1_FN(QueueSubmit)
-MNG_L1_FN(TextureCreateView)
-MNG_L1_FN(RenderPipelineGetBindGroupLayout)
-MNG_L1_FN(SurfaceConfigure)
-MNG_L1_FN(SurfaceGetCurrentTexture)
-MNG_L1_FN(SurfaceGetCapabilities)
-MNG_L1_FN(SurfaceCapabilitiesFreeMembers)
-MNG_L1_FN(SurfacePresent)
-MNG_L1_FN(BindGroupRelease)
-MNG_L1_FN(BufferRelease)
-MNG_L1_FN(TextureViewRelease)
-MNG_L1_FN(TextureRelease)
-MNG_L1_FN(SurfaceRelease)
-MNG_L1_FN(CommandBufferRelease)
-MNG_L1_FN(CommandEncoderRelease)
-MNG_L1_FN(RenderPassEncoderRelease)
-
-// ---- 进程级状态：库句柄 + 探测结果 + 跨窗复用对象 ----
-static void *g_l1_lib;
-static int g_l1_probed;
-static int g_l1_ok;
-static WGPUInstance g_l1_inst;
-static WGPUDevice g_l1_device;
-static WGPUQueue g_l1_queue;
-static WGPURenderPipeline g_l1_pipeline;
-static WGPUSampler g_l1_sampler;
-static WGPUBindGroupLayout g_l1_bgl;
-static char g_l1_missing[160];
-
-// ---- dlopen 层（POSIX dlopen / Win32 LoadLibrary；与 gui-gpu 的
-// probe.c、triangle.c 同户型——跨模块不复用 C，各写一份、注释互引） ----
-#if defined(_WIN32)
-static void *l1_dlopen(const char *p) {
-  return (void *)LoadLibraryA(p);
-}
-static void *l1_dlsym(void *h, const char *n) {
-  return (void *)GetProcAddress((HMODULE)h, n);
-}
-#else
-#include <dlfcn.h>
-#include <unistd.h> // getcwd（仓库布局候选）
-static void *l1_dlopen(const char *p) {
-  return dlopen(p, RTLD_NOW | RTLD_LOCAL);
-}
-static void *l1_dlsym(void *h, const char *n) {
-  return dlsym(h, n);
-}
-#endif
-
-// 库名按平台取 vendor 归档的实际产物：Windows dll / Linux .so / mac .dylib
-// （Windows 产物无 lib 前缀；漏了这条 Windows 上候选整链落空）。
-#if defined(_WIN32)
-#define L1_LIB_BASE "wgpu_native.dll"
-#elif defined(__APPLE__)
-#define L1_LIB_BASE "libwgpu_native.dylib"
-#else
-#define L1_LIB_BASE "libwgpu_native.so"
-#endif
-
-// 发布包分层形态候选：<exe 目录>/lib/<lib>——collect_bin 的 bin/ + lib/ 布局。
-// Windows 档；POSIX 发布形态是 .app 与系统安装，不加这级。拼出完整候选路径
-// 返回 1；exe 路径取不到返回 0（与 probe.c / wgpu_core.c 同口径）。
-#if defined(_WIN32)
-static int l1_exe_lib_candidate(char *out, size_t cap, const char *name) {
-  char exe[1024];
-  DWORD n = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
-  if (n <= 0 || n >= (DWORD)sizeof exe) {
-    return 0;
-  }
-  char *slash = strrchr(exe, '\\');
-  char *fslash = strrchr(exe, '/');
-  if (fslash && (!slash || fslash > slash)) {
-    slash = fslash;
-  }
-  if (!slash) {
-    return 0;
-  }
-  *slash = 0;
-  return snprintf(out, cap, "%s/lib/%s", exe, name) < (int)cap;
-}
-#endif
-
-// 候选序与 gui-gpu 的 probe.c / wgpu_core.c 一致：环境变量 → exe 目录 lib/ 档
-// （Windows）→ vendor 相对路径
-// → 仓库布局逐级向上 → 系统名（dlopen/LoadLibrary 试错，不需要 stat；发行的
-// 应用走不到仓库布局那两级，裸名走平台搜索序——Windows 把 dll 放 exe 旁即可）。
-static int l1_load_lib(void) {
-  if (g_l1_lib) {
-    return 1;
-  }
-  const char *env = getenv("MNG_WGPU_LIB");
-  // 显式关闭档：off/0/none 不再尝试任何候选，L1 永久回退 CPU 路径。
-  // wgpu-native 对 configure 的校验失败是进程级 panic（桩侧拦不住），无 GPU
-  // 的 CI runner（xvfb 软渲染队列族不兼容实测炸过）与用户排障都靠这个关。
-  if (env && (!strcmp(env, "off") || !strcmp(env, "0") || !strcmp(env, "none"))) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "MNG_WGPU_LIB=%s（显式关闭 L1）", env);
-    return 0;
-  }
-  if (env && env[0]) {
-    g_l1_lib = l1_dlopen(env);
-  }
-  // 发布包形态候选：<exe 目录>/lib/<lib>——env 之后、仓库相对档之前
-#if defined(_WIN32)
-  if (!g_l1_lib) {
-    char cand[1200];
-    if (l1_exe_lib_candidate(cand, sizeof cand, L1_LIB_BASE)) {
-      g_l1_lib = l1_dlopen(cand);
-    }
-  }
-#endif
-  if (!g_l1_lib) {
-    g_l1_lib = l1_dlopen("vendor/lib/" L1_LIB_BASE);
-  }
-  if (!g_l1_lib) {
-    g_l1_lib = l1_dlopen("vendor/" L1_LIB_BASE);
-  }
-  // 仓库布局候选：从 cwd 逐级向上找 <anc>/vendor/lib/<lib> 与
-  // <anc>/modules/gui-gpu/vendor/lib/<lib>——应用从 examples/<name> 或仓库根
-  // 跑都能找到模块 vendor。三平台同形：Windows 取 cwd 用 GetCurrentDirectoryA
-  // （POSIX 用 getcwd），LoadLibraryA 接受 '/' 作分隔符。
-  if (!g_l1_lib) {
-    char anc[1024];
-    int have_cwd = 0;
-#if defined(_WIN32)
-    DWORD wn = GetCurrentDirectoryA((DWORD)sizeof anc, anc);
-    have_cwd = (wn > 0 && wn < (DWORD)sizeof anc);
-#else
-    have_cwd = (getcwd(anc, sizeof anc) != NULL);
-#endif
-    if (have_cwd) {
-      for (int hop = 0; hop < 16 && !g_l1_lib; hop++) {
-        char cand[1200];
-        snprintf(cand, sizeof cand, "%s/vendor/lib/%s", anc, L1_LIB_BASE);
-        g_l1_lib = l1_dlopen(cand);
-        if (!g_l1_lib) {
-          snprintf(cand, sizeof cand, "%s/modules/gui-gpu/vendor/lib/%s", anc,
-                   L1_LIB_BASE);
-          g_l1_lib = l1_dlopen(cand);
-        }
-        char *slash = strrchr(anc, '/');
-#if defined(_WIN32)
-        // Windows cwd 用反斜杠：取两种分隔符里更靠右的那个；截到盘符根
-        // （如 "D:"）就停，别把盘符再截成空串
-        char *bslash = strrchr(anc, '\\');
-        if (!slash || (bslash && bslash > slash)) {
-          slash = bslash;
-        }
-#endif
-        if (!slash || slash == anc || (size_t)(slash - anc) <= 2) {
-          break;
-        }
-        *slash = 0;
-      }
-    }
-  }
-  if (!g_l1_lib) {
-    g_l1_lib = l1_dlopen(L1_LIB_BASE);
-  }
-  if (!g_l1_lib) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "wgpu 库装载失败（L1 回退原路径）");
-    return 0;
-  }
-  return 1;
-}
-
-static int l1_load_syms(void) {
-#define MNG_L1_LOAD(name)                                         \
-  do {                                                            \
-    p_wgpu##name = (WGPUProc##name)l1_dlsym(g_l1_lib, "wgpu" #name); \
-    if (!p_wgpu##name) {                                          \
-      snprintf(g_l1_missing, sizeof g_l1_missing,                 \
-               "wgpu 库缺符号 wgpu" #name "（L1 回退原路径）");   \
-      return 0;                                                   \
-    }                                                             \
-  } while (0)
-  MNG_L1_LOAD(CreateInstance);
-  MNG_L1_LOAD(InstanceCreateSurface);
-  MNG_L1_LOAD(InstanceRequestAdapter);
-  MNG_L1_LOAD(InstanceProcessEvents);
-  MNG_L1_LOAD(AdapterRequestDevice);
-  MNG_L1_LOAD(DeviceGetQueue);
-  MNG_L1_LOAD(DeviceCreateBuffer);
-  MNG_L1_LOAD(DeviceCreateTexture);
-  MNG_L1_LOAD(DeviceCreateShaderModule);
-  MNG_L1_LOAD(DeviceCreateRenderPipeline);
-  MNG_L1_LOAD(DeviceCreateSampler);
-  MNG_L1_LOAD(DeviceCreateBindGroup);
-  MNG_L1_LOAD(DeviceCreateCommandEncoder);
-  MNG_L1_LOAD(QueueWriteTexture);
-  MNG_L1_LOAD(CommandEncoderBeginRenderPass);
-  MNG_L1_LOAD(CommandEncoderFinish);
-  MNG_L1_LOAD(RenderPassEncoderSetPipeline);
-  MNG_L1_LOAD(RenderPassEncoderSetBindGroup);
-  MNG_L1_LOAD(RenderPassEncoderDraw);
-  MNG_L1_LOAD(RenderPassEncoderEnd);
-  MNG_L1_LOAD(QueueSubmit);
-  MNG_L1_LOAD(TextureCreateView);
-  MNG_L1_LOAD(RenderPipelineGetBindGroupLayout);
-  MNG_L1_LOAD(SurfaceConfigure);
-  MNG_L1_LOAD(SurfaceGetCurrentTexture);
-  MNG_L1_LOAD(SurfacePresent);
-  // 能力查询/结构释放按可选符号加载：老库没有时按平台保守选档，不整体回退 L1
-  p_wgpuSurfaceGetCapabilities =
-      (WGPUProcSurfaceGetCapabilities)l1_dlsym(g_l1_lib,
-                                               "wgpuSurfaceGetCapabilities");
-  p_wgpuSurfaceCapabilitiesFreeMembers =
-      (WGPUProcSurfaceCapabilitiesFreeMembers)l1_dlsym(
-          g_l1_lib, "wgpuSurfaceCapabilitiesFreeMembers");
-  // 适配器型号查询同按可选：老库没有时型号按未知处理，环境闸兜底
-  p_wgpuAdapterGetInfo =
-      (WGPUProcAdapterGetInfo)l1_dlsym(g_l1_lib, "wgpuAdapterGetInfo");
-  p_wgpuAdapterInfoFreeMembers =
-      (WGPUProcAdapterInfoFreeMembers)l1_dlsym(g_l1_lib,
-                                               "wgpuAdapterInfoFreeMembers");
-  MNG_L1_LOAD(BindGroupRelease);
-  MNG_L1_LOAD(BufferRelease);
-  MNG_L1_LOAD(TextureViewRelease);
-  MNG_L1_LOAD(TextureRelease);
-  MNG_L1_LOAD(SurfaceRelease);
-  MNG_L1_LOAD(CommandBufferRelease);
-  MNG_L1_LOAD(CommandEncoderRelease);
-  MNG_L1_LOAD(RenderPassEncoderRelease);
-#undef MNG_L1_LOAD
-  return 1;
-}
-
-// ---- future 风格回调（AllowSpontaneous：ProcessEvents 里触发） ----
-static volatile int l1_ad_got;
-static WGPURequestAdapterStatus l1_ad_status;
-static WGPUAdapter l1_adapter;
-static void l1_on_adapter(WGPURequestAdapterStatus status, WGPUAdapter adapter,
-                          WGPUStringView message, void *u1, void *u2) {
-  (void)message;
-  (void)u1;
-  (void)u2;
-  l1_ad_status = status;
-  l1_adapter = adapter;
-  l1_ad_got = 1;
-}
-
-static volatile int l1_dev_got;
-static WGPURequestDeviceStatus l1_dev_status;
-static void l1_on_device(WGPURequestDeviceStatus status, WGPUDevice device,
-                         WGPUStringView message, void *u1, void *u2) {
-  (void)message;
-  (void)u1;
-  (void)u2;
-  l1_dev_status = status;
-  g_l1_device = device;
-  l1_dev_got = 1;
-}
-
-// 轮询泵：自发回调只在 ProcessEvents 里触发，1ms 步进等到置位或超时。
-static int l1_pump(WGPUInstance inst, volatile int *flag, int max_ms) {
-  int waited = 0;
-  while (!*flag && waited < max_ms) {
-    p_wgpuInstanceProcessEvents(inst);
-    if (*flag) {
-      return 1;
-    }
-#if defined(_WIN32)
-    Sleep(1);
-#else
-    usleep(1000);
-#endif
-    waited += 1;
-  }
-  return *flag ? 1 : 0;
-}
-
-static WGPUStringView l1_sv(const char *s) {
-  WGPUStringView v;
-  v.data = s;
-  v.length = strlen(s);
-  return v;
-}
-
-// 全屏 textured quad：无顶点缓冲，三个顶点覆盖 NDC（大三角形技巧），
-// UV 越界靠 ClampToEdge；采样上传纹理（位图 BGRA8Unorm）。
-static const char L1_WGSL[] =
-    "struct VOut {\n"
-    "  @builtin(position) pos : vec4f,\n"
-    "  @location(0) uv : vec2f,\n"
-    "}\n"
-    "@group(0) @binding(1) var tx : texture_2d<f32>;\n"
-    "@group(0) @binding(0) var samp : sampler;\n"
-    "@vertex fn vs_main(@builtin(vertex_index) i : u32) -> VOut {\n"
-    "  var p = array<vec2f, 3>(vec2f(-1.0, -3.0), vec2f(-1.0, 1.0), vec2f(3.0, 1.0));\n"
-    "  var t = array<vec2f, 3>(vec2f(0.0, 2.0), vec2f(0.0, 0.0), vec2f(2.0, 0.0));\n"
-    "  var out : VOut;\n"
-    "  out.pos = vec4f(p[i], 0.0, 1.0);\n"
-    "  out.uv = t[i];\n"
-    "  return out;\n"
-    "}\n"
-    "@fragment fn fs_main(in : VOut) -> @location(0) vec4f {\n"
-    "  return textureSampleLevel(tx, samp, in.uv, 0.0);\n"
-    "}\n";
-
-// ---- 进程级探测（一次；instance/device/queue/管线/采样器/bgl 跨窗复用） ----
-
-#if defined(_WIN32)
-// 虚拟机 / 虚拟显卡环境不启用 GPU 档：此类环境（QEMU/KVM GPU-PV 等）实测
-// surface 一经 Configure 后的重配与释放在 wgpu 内部 panic 且不可捕获（见
-// windows.md 2026-11-21 定案），而 VM 里 CPU 路径足够。识别走显示适配器
-// 名关键词，保守匹配——漏一个新虚拟化平台只是多一层运行时回退兜底。
-static int l1_on_virtual_gpu(void) {
-  // 第一层：CPUID hypervisor 位（leaf 1 ECX bit 31）——任何 hypervisor
-  // 下都置位，不依赖显卡命名
-  int regs[4];
-  __cpuid(regs, 1);
-  if ((regs[2] & (1 << 31)) != 0) {
-    l1_log("CPUID hypervisor 位置位——虚拟化环境，GPU 档不启用");
-    return 1;
-  }
-  // 第二层：适配器名关键词兜底（直通/嵌套虚拟化下 hypervisor 位可能不可见）
-  DISPLAY_DEVICEW dd;
-  int i = 0;
-  while (1) {
-    memset(&dd, 0, sizeof dd);
-    dd.cb = sizeof dd;
-    if (!EnumDisplayDevicesW(NULL, i, &dd, 0)) {
-      break;
-    }
-    wchar_t *n = dd.DeviceString;
-    if (wcsstr(n, L"Virtual") != NULL || wcsstr(n, L"VMware") != NULL ||
-        wcsstr(n, L"QEMU") != NULL || wcsstr(n, L"QXL") != NULL ||
-        wcsstr(n, L"Red Hat") != NULL || wcsstr(n, L"VBox") != NULL ||
-        wcsstr(n, L"Hyper-V") != NULL || wcsstr(n, L"Parallels") != NULL ||
-        wcsstr(n, L"Virtio") != NULL || wcsstr(n, L"Basic Render") != NULL ||
-        wcsstr(n, L"Basic Display") != NULL) {
-      char narrow[160];
-      WideCharToMultiByte(CP_UTF8, 0, n, -1, narrow, (int)sizeof narrow, NULL, NULL);
-      l1_log("虚拟显卡（%s）——GPU 档不启用，走 CPU 路径", narrow);
-      return 1;
-    }
-    i++;
-  }
-  return 0;
-}
-#elif defined(__linux__)
-// Linux 同一条闸（deepin 20.9 VMware 真机崩溃补齐，2026-11-22）：VM 里的
-// Vulkan 多为 lavapipe 软件实现，adapter 枚举得到、整链探通，但 X11 surface
-// 不支持其队列族——configure 在 wgpu 内部校验 panic，进程级 abort 拦不住。
-// VM 里 CPU 路径足够，与 Windows 定案同口径。
-static int l1_file_has(const char *path, const char *needle) {
-  FILE *f = fopen(path, "r");
-  if (f == NULL) {
-    return 0;
-  }
-  char line[512];
-  while (fgets(line, sizeof line, f) != NULL) {
-    if (strstr(line, needle) != NULL) {
-      fclose(f);
-      return 1;
-    }
-  }
-  fclose(f);
-  return 0;
-}
-
-static int l1_on_virtual_gpu(void) {
-  // 第一层：/proc/cpuinfo 的 hypervisor 标志（x86 上 QEMU/KVM/VMware/VBox
-  // 全置位）；容器读到的是宿主机档案——物理机宿主不受影响
-  if (l1_file_has("/proc/cpuinfo", "hypervisor")) {
-    l1_log("cpuinfo hypervisor 标志在——虚拟化环境，GPU 档不启用");
-    return 1;
-  }
-  // 第二层：DMI 厂商/产品名关键词兜底（嵌套虚拟化等标志位不可见的形态）
-  static const char *dmi_files[] = {
-      "/sys/class/dmi/id/sys_vendor",
-      "/sys/class/dmi/id/product_name",
-      "/sys/class/dmi/id/board_vendor",
-      NULL,
-  };
-  static const char *keys[] = {
-      "VMware", "QEMU",    "KVM", "VirtualBox", "VBox",
-      "Xen",    "Hyper-V", "Parallels", "Virtio", "BHYVE",
-      NULL,
-  };
-  char buf[512];
-  for (int i = 0; dmi_files[i]; i++) {
-    FILE *f = fopen(dmi_files[i], "r");
-    if (f == NULL) {
-      continue;
-    }
-    if (fgets(buf, sizeof buf, f) != NULL) {
-      for (int k = 0; keys[k]; k++) {
-        if (strstr(buf, keys[k]) != NULL) {
-          fclose(f);
-          l1_log("DMI 命中 %s（%s）——GPU 档不启用，走 CPU 路径", keys[k],
-                 dmi_files[i]);
-          return 1;
-        }
-      }
-    }
-    fclose(f);
-  }
-  return 0;
-}
-#endif
-
-// 段 A：装载符号 + instance + adapter。0 = 失败（g_l1_missing 已写原因）。
-static int l1_probe_adapter(void) {
-  if (!l1_load_lib() || !l1_load_syms()) {
-    return 0;
-  }
-  WGPUInstanceDescriptor idesc;
-  memset(&idesc, 0, sizeof idesc);
-  g_l1_inst = p_wgpuCreateInstance(&idesc);
-  if (g_l1_inst == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "wgpuCreateInstance 失败");
-    return 0;
-  }
-  // adapter（future：回调 + 泵）
-  WGPURequestAdapterCallbackInfo acb;
-  memset(&acb, 0, sizeof acb);
-  acb.mode = WGPUCallbackMode_AllowSpontaneous;
-  acb.callback = l1_on_adapter;
-  WGPURequestAdapterOptions aopt;
-  memset(&aopt, 0, sizeof aopt);
-  l1_ad_got = 0;
-  (void)p_wgpuInstanceRequestAdapter(g_l1_inst, &aopt, acb);
-  if (!l1_pump(g_l1_inst, &l1_ad_got, 5000) ||
-      l1_ad_status != WGPURequestAdapterStatus_Success || l1_adapter == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing,
-             "RequestAdapter 未成功（驱动无可用后端？）");
-    return 0;
-  }
-  return 1;
-}
-
-// ---- 适配器型号读取与分档：环境闸的主判据换成显卡本身 ----
-// 型号是硬件显卡就放行，型号是虚拟/软件渲染就拦下，型号未知才轮到 CPU 侧
-// 环境闸（l1_on_virtual_gpu）。背景：物理机开 Hyper-V / 内核隔离 / WSL2 时
-// CPUID hypervisor 位同样置位，按位拦会把真机误判成虚拟机（native-env
-// vm.mbt 已记「裸机误报头号来源」并特判；2026-11-25 Windows 真机 components
-// 实测 GPU 档被它挡住，任务管理器应用名下无 GPU 引擎）。
-static char g_l1_adapter_desc[160];
-static int g_l1_adapter_kind; // 0 未知 1 硬件 2 虚拟或软件渲染
-static int g_l1_adapter_backend; // WGPUBackendType 原值，诊断用
-static int g_l1_adapter_type;    // WGPUAdapterType 原值，诊断用
-
-static char l1_lower_ch(char c) {
-  return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
-}
-
-// 型号串里找关键词（ASCII 大小写不敏感的子串匹配）
-static int l1_desc_has(const char *kw) {
-  size_t klen = strlen(kw);
-  if (klen == 0) {
-    return 0;
-  }
-  for (const char *h = g_l1_adapter_desc; *h; h++) {
-    size_t i = 0;
-    while (i < klen && h[i] &&
-           l1_lower_ch(h[i]) == l1_lower_ch(kw[i])) {
-      i++;
-    }
-    if (i == klen) {
-      return 1;
-    }
-    if (!h[i]) {
-      break;
-    }
-  }
-  return 0;
-}
-
-// 关键词表与 l1_on_virtual_gpu 的适配器名表同源；软件渲染各家的名字一并收
-static const char *const l1_adapter_virtual_kw[] = {
-    "virtual", "vmware", "qemu", "qxl", "red hat", "vbox", "virtualbox",
-    "hyper-v", "parallels", "virtio", "basic render", "basic display",
-    "llvmpipe", "lavapipe", "swiftshader", "software", NULL,
-};
-static const char *const l1_adapter_hw_kw[] = {
-    "nvidia", "geforce", "quadro", "amd", "radeon", "intel", "arc", "iris",
-    "uhd", "apple", "adreno", "snapdragon", "qualcomm", NULL,
-};
-
-static void l1_read_adapter_info(void) {
-  if (p_wgpuAdapterGetInfo == NULL || l1_adapter == NULL) {
-    return; // 老库或无 adapter：型号未知，环境闸兜底
-  }
-  WGPUAdapterInfo info;
-  memset(&info, 0, sizeof info);
-  if (p_wgpuAdapterGetInfo(l1_adapter, &info) != WGPUStatus_Success) {
-    return;
-  }
-  g_l1_adapter_backend = (int)info.backendType;
-  g_l1_adapter_type = (int)info.adapterType;
-  // 描述串优先，空则退设备名、再退厂商串
-  const WGPUStringView *pick = &info.description;
-  if (pick->data == NULL || pick->length == 0) {
-    pick = &info.device;
-  }
-  if (pick->data == NULL || pick->length == 0) {
-    pick = &info.vendor;
-  }
-  if (pick->data != NULL && pick->length > 0) {
-    size_t n = pick->length;
-    if (n >= sizeof g_l1_adapter_desc) {
-      n = sizeof g_l1_adapter_desc - 1;
-    }
-    memcpy(g_l1_adapter_desc, pick->data, n);
-    g_l1_adapter_desc[n] = 0;
-  }
-  if (p_wgpuAdapterInfoFreeMembers != NULL) {
-    p_wgpuAdapterInfoFreeMembers(info);
-  }
-  if (info.adapterType == WGPUAdapterType_CPU) {
-    g_l1_adapter_kind = 2;
-    return;
-  }
-  for (int i = 0; l1_adapter_virtual_kw[i]; i++) {
-    if (l1_desc_has(l1_adapter_virtual_kw[i])) {
-      g_l1_adapter_kind = 2;
-      return;
-    }
-  }
-  for (int i = 0; l1_adapter_hw_kw[i]; i++) {
-    if (l1_desc_has(l1_adapter_hw_kw[i])) {
-      g_l1_adapter_kind = 1;
-      return;
-    }
-  }
-}
-
-// 段 B：device / queue / 管线 / 采样器 / bind group layout。
-static void l1_probe_device(void) {
-  // device（future 同款）
-  WGPURequestDeviceCallbackInfo dcb;
-  memset(&dcb, 0, sizeof dcb);
-  dcb.mode = WGPUCallbackMode_AllowSpontaneous;
-  dcb.callback = l1_on_device;
-  WGPUDeviceDescriptor ddesc;
-  memset(&ddesc, 0, sizeof ddesc);
-  l1_dev_got = 0;
-  (void)p_wgpuAdapterRequestDevice(l1_adapter, &ddesc, dcb);
-  if (!l1_pump(g_l1_inst, &l1_dev_got, 5000) ||
-      l1_dev_status != WGPURequestDeviceStatus_Success || g_l1_device == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "RequestDevice 未成功");
-    return;
-  }
-  g_l1_queue = p_wgpuDeviceGetQueue(g_l1_device);
-  if (g_l1_queue == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "DeviceGetQueue 失败");
-    return;
-  }
-  // shader + 管线（nearest 采样 + ClampToEdge）
-  WGPUShaderSourceWGSL wsrc;
-  memset(&wsrc, 0, sizeof wsrc);
-  wsrc.chain.sType = WGPUSType_ShaderSourceWGSL;
-  wsrc.code = l1_sv(L1_WGSL);
-  WGPUShaderModuleDescriptor smd;
-  memset(&smd, 0, sizeof smd);
-  smd.nextInChain = &wsrc.chain;
-  WGPUShaderModule mod = p_wgpuDeviceCreateShaderModule(g_l1_device, &smd);
-  if (mod == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "WGSL 着色器创建失败");
-    return;
-  }
-  WGPUColorTargetState ct;
-  memset(&ct, 0, sizeof ct);
-  ct.format = WGPUTextureFormat_BGRA8Unorm;
-  ct.writeMask = WGPUColorWriteMask_All;
-  WGPUFragmentState frag;
-  memset(&frag, 0, sizeof frag);
-  frag.module = mod;
-  frag.entryPoint = l1_sv("fs_main");
-  frag.targetCount = 1;
-  frag.targets = &ct;
-  WGPUVertexState vert;
-  memset(&vert, 0, sizeof vert);
-  vert.module = mod;
-  vert.entryPoint = l1_sv("vs_main");
-  WGPURenderPipelineDescriptor pd;
-  memset(&pd, 0, sizeof pd);
-  pd.vertex = vert;
-  pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-  pd.primitive.frontFace = WGPUFrontFace_CCW;
-  pd.primitive.cullMode = WGPUCullMode_None;
-  pd.multisample.count = 1;
-  // C 桩 memset 吃不到头文件默认值：mask 默认应为 0xFFFFFFFF，清零后所有
-  // 样本被遮掉，quad 一条像素都不出（clear 仍落 → 整窗黑）
-  pd.multisample.mask = 0xFFFFFFFFu;
-  pd.fragment = &frag;
-  g_l1_pipeline = p_wgpuDeviceCreateRenderPipeline(g_l1_device, &pd);
-  if (g_l1_pipeline == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "渲染管线创建失败");
-    return;
-  }
-  WGPUSamplerDescriptor sd;
-  memset(&sd, 0, sizeof sd);
-  sd.addressModeU = WGPUAddressMode_ClampToEdge;
-  sd.addressModeV = WGPUAddressMode_ClampToEdge;
-  sd.addressModeW = WGPUAddressMode_ClampToEdge;
-  sd.magFilter = WGPUFilterMode_Nearest;
-  sd.minFilter = WGPUFilterMode_Nearest;
-  // wgpu v29 校验：lodMaxClamp 与 maxAnisotropy 零值直接 abort（C 桩 memset
-  // 清零吃不到头文件默认值 lodMaxClamp=32 / maxAnisotropy=1），与 gui-gpu
-  // canvas.c 钉过的同一口径
-  sd.lodMinClamp = 0.0;
-  sd.lodMaxClamp = 32.0;
-  sd.maxAnisotropy = 1;
-  g_l1_sampler = p_wgpuDeviceCreateSampler(g_l1_device, &sd);
-  if (g_l1_sampler == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "采样器创建失败");
-    return;
-  }
-  g_l1_bgl = p_wgpuRenderPipelineGetBindGroupLayout(g_l1_pipeline, 0);
-  if (g_l1_bgl == NULL) {
-    snprintf(g_l1_missing, sizeof g_l1_missing, "取管线 bind group layout 失败");
-    return;
-  }
-  g_l1_ok = 1;
-}
-
-// 进程级探测主流程：装 adapter → 读型号分档 → 环境闸 → 建 device。
-static void l1_probe(void) {
-  if (g_l1_probed) {
-    return;
-  }
-  g_l1_probed = 1;
-  g_l1_ok = 0;
-  g_l1_missing[0] = 0;
-  if (l1_env_disabled()) {
-    snprintf(g_l1_missing, sizeof g_l1_missing,
-             "NATIVEGUI_L1=0 显式禁用，GPU 档不启用");
-    l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
-    return;
-  }
-  if (!l1_probe_adapter()) {
-    l1_log("L1 探测未过，回退各臂原路径：%s",
-           g_l1_missing[0] ? g_l1_missing : "原因未记");
-    return;
-  }
-  l1_read_adapter_info();
-#if defined(_WIN32) || defined(__linux__)
-  // 适配器分档先行：型号是硬件显卡就放行（CPU hypervisor 位不影响——物理机
-  // 开 Hyper-V / 内核隔离时也置位）；型号是虚拟/软件渲染就拦下；型号未知才
-  // 轮到 CPU 侧环境闸（hypervisor 位 / 虚拟显卡名 / DMI）兜底
-  if (g_l1_adapter_kind == 2) {
-    snprintf(g_l1_missing, sizeof g_l1_missing,
-             "适配器非硬件显卡（%s）——GPU 档不启用", g_l1_adapter_desc);
-    l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
-    return;
-  }
-  if (g_l1_adapter_kind == 0 &&
-      (g_gpu_env_gate == 0 ||
-       (g_gpu_env_gate < 0 && l1_on_virtual_gpu()))) {
-    snprintf(g_l1_missing, sizeof g_l1_missing,
-             g_gpu_env_gate == 0 ? "环境判定库判定虚拟化/软渲染，GPU 档不启用"
-                                 : "虚拟机环境，GPU 档不启用");
-    l1_log("L1 探测未过，回退各臂原路径：%s", g_l1_missing);
-    return;
-  }
-#endif
-  l1_probe_device();
-  if (g_l1_ok) {
-    l1_log("L1 探测通过：窗口呈现可挂 GPU 档（%s，backend=%d type=%d）",
-           g_l1_adapter_desc[0] ? g_l1_adapter_desc : "适配器型号未知",
-           g_l1_adapter_backend, g_l1_adapter_type);
-  } else {
-    l1_log("L1 探测未过，回退各臂原路径：%s",
-           g_l1_missing[0] ? g_l1_missing : "原因未记");
-  }
-}
-
-int wm_l1_available(void) {
-  l1_probe();
-  return g_l1_ok;
-}
-
-// ---- 每窗帧对象：释放（不动 surface / on / dead） ----
-static void l1_note_set(WmL1 *st, const char *reason) {
-  if (st == NULL || reason == NULL) {
-    return;
-  }
-  snprintf(st->note, sizeof st->note, "%s", reason);
-}
-
-static void l1_release_frame(WmL1 *st) {
-  if (st->bind != NULL) {
-    p_wgpuBindGroupRelease(st->bind);
-    st->bind = NULL;
-  }
-  if (st->tex_view != NULL) {
-    p_wgpuTextureViewRelease(st->tex_view);
-    st->tex_view = NULL;
-  }
-  if (st->tex != NULL) {
-    p_wgpuTextureRelease(st->tex);
-    st->tex = NULL;
-  }
-  st->sw = 0;
-  st->sh = 0;
-  st->tw = 0;
-  st->th = 0;
-}
-
-// 配 surface 前选合成 alpha 档：优先 Opaque（不透明窗），surface 不支持时取
-// 列表首个——X11 surface 常见 [PreMultiplied, Inherit]，硬给 Opaque 会让
-// wgpu 校验直接 panic（Linux 真机崩溃：wgpuSurfaceConfigure Validation Error
-// "Requested alpha mode Opaque is not in the list of supported alpha modes"）。
-// 能力查询符号不可用（老库）时按平台保守选：X11 用 Inherit，win/mac 用 Opaque。
-static WGPUCompositeAlphaMode l1_pick_alpha_mode(WGPUSurface surface) {
-  if (p_wgpuSurfaceGetCapabilities != NULL) {
-    WGPUSurfaceCapabilities caps;
-    memset(&caps, 0, sizeof caps);
-    if (p_wgpuSurfaceGetCapabilities(surface, l1_adapter, &caps) ==
-        WGPUStatus_Success) {
-      WGPUCompositeAlphaMode pick = WGPUCompositeAlphaMode_Opaque;
-      int found = 0;
-      for (size_t i = 0; i < caps.alphaModeCount; i++) {
-        if (caps.alphaModes[i] == WGPUCompositeAlphaMode_Opaque) {
-          found = 1;
-          break;
-        }
-      }
-      if (!found && caps.alphaModeCount > 0) {
-        pick = caps.alphaModes[0];
-      }
-      if (p_wgpuSurfaceCapabilitiesFreeMembers != NULL) {
-        p_wgpuSurfaceCapabilitiesFreeMembers(caps);
-      }
-      return pick;
-    }
-  }
-#if defined(WM_STUB_GTK)
-  return WGPUCompositeAlphaMode_Inherit;
-#else
-  return WGPUCompositeAlphaMode_Opaque;
-#endif
-}
-
-// 配 surface（sw/sh = 客户区尺寸）+ 建帧对象（bw/bh = 位图尺寸）。
-// 1 = 成；-1 = 真失败（调用方标记该窗永久回退）。
-static int l1_bind_frame(WmL1 *st, int sw, int sh, int bw, int bh) {
-  // surface 与 adapter 不兼容（典型：软渲染 Vulkan 的队列族不支持呈现）时
-  // get_capabilities 先行返回 Error——直接 configure 会在 wgpu-native 内部
-  // 校验 panic（进程级 abort，桩侧拦不住）；按纪律②在此判死、永久回退。
-  // 能力查询符号缺失（老 vendor 归档）时同样判死：没有防线的 configure
-  // 一样会炸，宁可不链 GPU。
-  if (p_wgpuSurfaceGetCapabilities == NULL) {
-    l1_log("L1: 老库缺 GetCapabilities——无防线，永久回退");
-    return -1;
-  }
-  {
-    WGPUSurfaceCapabilities caps;
-    memset(&caps, 0, sizeof caps);
-    if (p_wgpuSurfaceGetCapabilities(st->surface, l1_adapter, &caps) !=
-        WGPUStatus_Success) {
-      l1_log("L1: surface 与 adapter 不兼容（capabilities=Error）——永久回退");
-      return -1;
-    }
-    if (p_wgpuSurfaceCapabilitiesFreeMembers != NULL) {
-      p_wgpuSurfaceCapabilitiesFreeMembers(caps);
-    }
-  }
-  WGPUSurfaceConfiguration cfg;
-  memset(&cfg, 0, sizeof cfg);
-  cfg.device = g_l1_device;
-  cfg.format = WGPUTextureFormat_BGRA8Unorm;
-  cfg.usage = WGPUTextureUsage_RenderAttachment;
-  cfg.width = (uint32_t)sw;
-  cfg.height = (uint32_t)sh;
-  cfg.alphaMode = l1_pick_alpha_mode(st->surface);
-  cfg.presentMode = WGPUPresentMode_Fifo;
-  wm_crash_mark("l1.cfg", sw, sh);
-  p_wgpuSurfaceConfigure(st->surface, &cfg);
-  st->sw = sw;
-  st->sh = sh;
-  // 上传纹理（BGRA8Unorm 与位图字节序一致，零转换）
-  WGPUTextureDescriptor td;
-  memset(&td, 0, sizeof td);
-  td.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
-  td.dimension = WGPUTextureDimension_2D;
-  td.size.width = (uint32_t)bw;
-  td.size.height = (uint32_t)bh;
-  td.size.depthOrArrayLayers = 1;
-  td.format = WGPUTextureFormat_BGRA8Unorm;
-  td.mipLevelCount = 1;
-  td.sampleCount = 1;
-  st->tex = p_wgpuDeviceCreateTexture(g_l1_device, &td);
-  if (st->tex == NULL) {
-    return -1;
-  }
-  st->tw = bw;
-  st->th = bh;
-  st->tex_view = p_wgpuTextureCreateView(st->tex, NULL);
-  if (st->tex_view == NULL) {
-    return -1;
-  }
-  // bind group：binding 0 = 采样器，binding 1 = 上传纹理视图（与 shader 对齐）
-  WGPUBindGroupEntry entries[2];
-  memset(entries, 0, sizeof entries);
-  entries[0].binding = 0;
-  entries[0].sampler = g_l1_sampler;
-  entries[1].binding = 1;
-  entries[1].textureView = st->tex_view;
-  WGPUBindGroupDescriptor bgd;
-  memset(&bgd, 0, sizeof bgd);
-  bgd.layout = g_l1_bgl;
-  bgd.entryCount = 2;
-  bgd.entries = entries;
-  st->bind = p_wgpuDeviceCreateBindGroup(g_l1_device, &bgd);
-  if (st->bind == NULL) {
-    return -1;
-  }
-  return 1;
-}
-
-// surface 源描述符暂存：wm_l1_surface_* 建面时把整块源描述符抄进每窗状态
-static void l1_stash_source(WmL1 *st, const void *desc, size_t len, int stype) {
-  if (len > sizeof st->src_desc) {
-    return;
-  }
-  memcpy(st->src_desc, desc, len);
-  st->src_stype = stype;
-}
-
-void *wm_l1_surface_xlib(WmL1 *st, void *display, uint64_t window) {
-  WGPUSurfaceSourceXlibWindow xsrc;
-  memset(&xsrc, 0, sizeof xsrc);
-  xsrc.chain.sType = WGPUSType_SurfaceSourceXlibWindow;
-  xsrc.display = display;
-  xsrc.window = window;
-  l1_stash_source(st, &xsrc, sizeof xsrc, WGPUSType_SurfaceSourceXlibWindow);
-  WGPUSurfaceDescriptor sdesc;
-  memset(&sdesc, 0, sizeof sdesc);
-  sdesc.nextInChain = &xsrc.chain;
-  return (void *)p_wgpuInstanceCreateSurface(g_l1_inst, &sdesc);
-}
-
-void *wm_l1_surface_hwnd(WmL1 *st, void *hinstance, void *hwnd) {
-  WGPUSurfaceSourceWindowsHWND wsrc;
-  memset(&wsrc, 0, sizeof wsrc);
-  wsrc.chain.sType = WGPUSType_SurfaceSourceWindowsHWND;
-  wsrc.hinstance = hinstance;
-  wsrc.hwnd = hwnd;
-  l1_stash_source(st, &wsrc, sizeof wsrc, WGPUSType_SurfaceSourceWindowsHWND);
-  WGPUSurfaceDescriptor sdesc;
-  memset(&sdesc, 0, sizeof sdesc);
-  sdesc.nextInChain = &wsrc.chain;
-  return (void *)p_wgpuInstanceCreateSurface(g_l1_inst, &sdesc);
-}
-
-void *wm_l1_surface_metal(WmL1 *st, void *layer) {
-  WGPUSurfaceSourceMetalLayer msrc;
-  memset(&msrc, 0, sizeof msrc);
-  msrc.chain.sType = WGPUSType_SurfaceSourceMetalLayer;
-  msrc.layer = layer;
-  l1_stash_source(st, &msrc, sizeof msrc, WGPUSType_SurfaceSourceMetalLayer);
-  WGPUSurfaceDescriptor sdesc;
-  memset(&sdesc, 0, sizeof sdesc);
-  sdesc.nextInChain = &msrc.chain;
-  return (void *)p_wgpuInstanceCreateSurface(g_l1_inst, &sdesc);
-}
-
-int wm_l1_window_bind(WmL1 *st, void *surface, int sw, int sh, int bw, int bh) {
-  st->surface = surface;
-  int r = l1_bind_frame(st, sw, sh, bw, bh);
-  if (r == 1) {
-    l1_log("窗口呈现挂上 GPU 档（surface %dx%d，位图 %dx%d）", sw, sh, bw, bh);
-  }
-  return r;
-}
-
-// 诊断档（NATIVEGUI_GPU_DEBUG，窗口呈现验收判据）：green=只清绿不画 quad
-// （present 可见性）；rainbow=每帧换清屏色（后续 present 不被覆盖）。
-// 默认关。
-static int l1_debug_mode(void) {
-  static int mode = -1;
-  if (mode < 0) {
-    mode = 0;
-    const char *v = getenv("NATIVEGUI_GPU_DEBUG");
-    if (v != NULL) {
-      if (strcmp(v, "green") == 0) {
-        mode = 1;
-      } else if (strcmp(v, "rainbow") == 0) {
-        mode = 2;
-      }
-    }
-  }
-  return mode;
-}
-
-// GPU 上屏一帧。1 = 已上屏（或无事可上）；0 = 本帧回退原路径。
-// GPU 上屏一帧。1 = 已上屏（或无事可上）；0 = 本帧回退原路径。
-// dx/dy/dw/dh = 本帧脏区（物理像素，与位图同坐标；负 = 整帧）——增量上传
-// 只写脏区子矩形，纹理其余部分保留上一帧内容（滚动条带帧只传视口条带）。
-int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh, int dx, int dy, int dw, int dh) {
-  // 诊断档（NATIVEGUI_L1_FORCE_FAIL=1）：只让首次 present 失败一次，用来
-  // 验证「失败帧必须回落 CPU 可见」这条路径，而不是静默当成功。默认关。
-  {
-    static int forced = 0;
-    const char *ff = getenv("NATIVEGUI_L1_FORCE_FAIL");
-    if (!forced && ff != NULL && ff[0] == '1') {
-      forced = 1;
-      fprintf(stderr, "L1-FORCED-FAIL\n");
-      st->fail_streak = 1;
-      return 0;
-    }
-  }
-  // 客户区 0×0（最小化）：没东西可上，当已处理
-  if (sw < 1 || sh < 1) {
-    return 1;
-  }
-  wm_crash_mark("l1.frame", sw, sh);
-  // 最小化回来过：swapchain 在遮挡期间可能已被丢弃/改了尺寸，先把已配尺寸
-  // 打回 0 逼下面走重配（重配是幂等的，代价只有重建帧对象一次）
-  if (st->stale) {
-    st->stale = 0;
-    st->sw = 0;
-    st->sh = 0;
-  }
-  // 尺寸变了（客户区或位图）：释放帧对象重配（surface 不变——同一 native 窗）。
-  // Windows 不再「尺寸变化永久回退」——那条兜底是 vendor wgpu 在虚拟显卡栈上
-  // 再 Configure 会 panic 才加的（2026-11-21 定案），批 1 探测改按适配器型号
-  // 判定后虚拟显卡进不了 GPU 档；真硬件显卡走标准重配（与 mac/Linux 同流）。
-  if (st->sw != sw || st->sh != sh || st->tw != bw || st->th != bh) {
-    wm_crash_mark("l1.rebind", sw, sh);
-    l1_release_frame(st);
-    if (l1_bind_frame(st, sw, sh, bw, bh) != 1) {
-      l1_note_set(st, "重配失败");
-      st->on = 0;
-      st->dead = 1;
-      return 0;
-    }
-  }
-  // 上传：QueueWriteTexture 直写纹理——无 256 行距对齐、无暂存、无中间拷贝；
-  // 脏区（物理像素，负 = 整帧）只写子矩形，纹理其余部分保留上一帧内容
-  int ux = 0;
-  int uy = 0;
-  int uw = bw;
-  int uh = bh;
-  if (dx >= 0 && dy >= 0 && dw > 0 && dh > 0) {
-    ux = dx;
-    uy = dy;
-    uw = dw;
-    uh = dh;
-    if (ux > bw) {
-      ux = bw;
-    }
-    if (uy > bh) {
-      uy = bh;
-    }
-    if (ux + uw > bw) {
-      uw = bw - ux;
-    }
-    if (uy + uh > bh) {
-      uh = bh - uy;
-    }
-  }
-  if (uw < 1 || uh < 1) {
-    return 1; // 脏区裁空：没有可上传的像素
-  }
-  WGPUTexelCopyTextureInfo up;
-  memset(&up, 0, sizeof up);
-  up.texture = st->tex;
-  up.aspect = WGPUTextureAspect_All;
-  up.origin.x = (uint32_t)ux;
-  up.origin.y = (uint32_t)uy;
-  up.origin.z = 0;
-  WGPUTexelCopyBufferLayout lay;
-  memset(&lay, 0, sizeof lay);
-  // 布局 offset 相对 data 指针：脏区起点已折进指针（rgba + 偏移），
-  // 这里必须保持 0——再折一次 wgpu 会按 offset+size 越界校验 panic
-  lay.offset = 0;
-  lay.bytesPerRow = (uint32_t)bw * 4;
-  // 未设步长填哨兵 UINT32_MAX；memset 留下的 0 会被当字面量零校验 abort
-  lay.rowsPerImage = WGPU_COPY_STRIDE_UNDEFINED;
-  WGPUExtent3D ext;
-  ext.width = (uint32_t)uw;
-  ext.height = (uint32_t)uh;
-  ext.depthOrArrayLayers = 1;
-  wm_crash_mark("l1.up", uw, uh);
-  p_wgpuQueueWriteTexture(g_l1_queue, &up,
-                          rgba + ((size_t)uy * (size_t)bw + (size_t)ux) * 4,
-                          ((size_t)(uh - 1) * (size_t)bw + (size_t)uw) * 4,
-                          &lay, &ext);
-  // 取这一帧的 swapchain 纹理（上传已排队，无需 encoder 兜提交）
-  WGPUSurfaceTexture stx;
-  memset(&stx, 0, sizeof stx);
-  p_wgpuSurfaceGetCurrentTexture(st->surface, &stx);
-  wm_crash_mark("l1.tex", (long)stx.status, 0);
-  if (stx.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
-      stx.texture == NULL) {
-    if (stx.status == WGPUSurfaceGetCurrentTextureStatus_Outdated) {
-      // 窗口尺寸变了 surface 还没跟上：重配，本帧丢（下一帧补）
-      WGPUSurfaceConfiguration cfg;
-      memset(&cfg, 0, sizeof cfg);
-      cfg.device = g_l1_device;
-      cfg.format = WGPUTextureFormat_BGRA8Unorm;
-      cfg.usage = WGPUTextureUsage_RenderAttachment;
-      cfg.width = (uint32_t)sw;
-      cfg.height = (uint32_t)sh;
-      cfg.alphaMode = l1_pick_alpha_mode(st->surface);
-      cfg.presentMode = WGPUPresentMode_Fifo;
-      p_wgpuSurfaceConfigure(st->surface, &cfg);
-      st->sw = sw;
-      st->sh = sh;
-    }
-    if (stx.texture != NULL) {
-      p_wgpuTextureRelease(stx.texture);
-    }
-    st->fail_streak++;
-    // 连续两帧拿不到 drawable（mac 上首帧窗口未布局时 nextDrawable 为 nil；
-    // wgpu 会回非 Optimal）→ 该窗永久回退 CPU 贴帧。
-    if (st->fail_streak >= 2) {
-      l1_note_set(st, "连续取不到 drawable，GPU 档回退 CPU 贴帧");
-      st->dead = 1;
-    }
-    // 本帧没上屏就必须回 0 让调用方走 CPU 贴帧，不能当成功吞掉：首帧
-    // drawable 无效是偶发的（窗口尚未布局），吞掉后既没有像素也不会有
-    // 下一次绘制，屏就一直空白（真机：同一个开窗操作时好时坏）。
-    return 0;
-  }
-  st->fail_streak = 0;
-  WGPUCommandEncoder enc = p_wgpuDeviceCreateCommandEncoder(g_l1_device, NULL);
-  if (enc == NULL) {
-    l1_note_set(st, "encoder 建不出");
-    st->on = 0;
-    st->dead = 1;
-    p_wgpuTextureRelease(stx.texture);
-    return 0;
-  }
-  WGPUTextureView view = p_wgpuTextureCreateView(stx.texture, NULL);
-  if (view == NULL) {
-    // 纹理视图建不出重试也无意义：直接永久回退，本帧交 CPU 贴帧
-    l1_note_set(st, "纹理视图建不出，GPU 档回退 CPU 贴帧");
-    st->dead = 1;
-    p_wgpuCommandEncoderRelease(enc);
-    p_wgpuTextureRelease(stx.texture);
-    return 0;
-  }
-  WGPURenderPassColorAttachment att;
-  memset(&att, 0, sizeof att);
-  att.view = view;
-  att.loadOp = WGPULoadOp_Clear;
-  att.storeOp = WGPUStoreOp_Store;
-  att.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
-  int dbg = l1_debug_mode();
-  if (dbg == 1) { // green：纯绿清屏
-    att.clearValue.r = 0.0;
-    att.clearValue.g = 1.0;
-    att.clearValue.b = 0.0;
-    att.clearValue.a = 1.0;
-  } else if (dbg == 2) { // rainbow：清屏色随帧循环
-    static unsigned dbg_frame = 0;
-    double t = (double)(dbg_frame++ % 120u) / 120.0;
-    att.clearValue.r = t;
-    att.clearValue.g = 1.0 - t;
-    att.clearValue.b = t < 0.5 ? t * 2.0 : (1.0 - t) * 2.0;
-    att.clearValue.a = 1.0;
-  } else {
-    att.clearValue.r = 0.0;
-    att.clearValue.g = 0.0;
-    att.clearValue.b = 0.0;
-    att.clearValue.a = 1.0;
-  }
-  WGPURenderPassDescriptor rp;
-  memset(&rp, 0, sizeof rp);
-  rp.colorAttachmentCount = 1;
-  rp.colorAttachments = &att;
-  WGPURenderPassEncoder pass = p_wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  if (dbg == 0) { // 诊断档只看 clear 色，不画 quad
-    p_wgpuRenderPassEncoderSetPipeline(pass, g_l1_pipeline);
-    p_wgpuRenderPassEncoderSetBindGroup(pass, 0, st->bind, 0, NULL);
-    p_wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-  }
-  p_wgpuRenderPassEncoderEnd(pass);
-  p_wgpuRenderPassEncoderRelease(pass);
-  WGPUCommandBuffer cb = p_wgpuCommandEncoderFinish(enc, NULL);
-  if (cb == NULL) {
-    // 命令缓冲建不出同样重试无意义：永久回退，本帧交 CPU 贴帧
-    l1_note_set(st, "命令缓冲建不出，GPU 档回退 CPU 贴帧");
-    st->dead = 1;
-    p_wgpuTextureViewRelease(view);
-    p_wgpuCommandEncoderRelease(enc);
-    if (stx.texture != NULL) {
-      p_wgpuTextureRelease(stx.texture);
-    }
-    return 0;
-  }
-  p_wgpuQueueSubmit(g_l1_queue, 1, &cb);
-  p_wgpuTextureViewRelease(view);
-  p_wgpuCommandBufferRelease(cb);
-  p_wgpuCommandEncoderRelease(enc);
-  // swapchain 纹理的引用必须活过 Present：中途归零 wgpu 视作「surface 已无
-  // 当前纹理」，Present 直接 Error——放行放在 Present 之后（含失败分支）
-  WGPUStatus ps = p_wgpuSurfacePresent(st->surface);
-  if (stx.texture != NULL) {
-    p_wgpuTextureRelease(stx.texture);
-  }
-  p_wgpuInstanceProcessEvents(g_l1_inst);
-  if (ps != WGPUStatus_Success) {
-    // 设备/表面丢了：该窗永久回退（本帧也当没上屏）
-    l1_note_set(st, "present 失败");
-    st->on = 0;
-    st->dead = 1;
-    return 0;
-  }
-  return 1;
-}
-
-// 重配后立即重放最近一帧（GTK 臂 map / 窗口恢复路径）：尺寸账本清零强制
-// 走 surface 重配，再把同一张位图 present 一次——静止内容（hello）恢复后
-// 不必等下一次应用绘制；0×0 最小化期间照旧跳过重配，恢复这一拍由这里补上。
-int wm_l1_window_repaint(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh) {
-  if (st->surface == NULL || rgba == NULL || bw < 1 || bh < 1 || sw < 1 ||
-      sh < 1) {
-    return 0;
-  }
-  l1_release_frame(st);
-  return wm_l1_window_present(st, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
-}
-
-void wm_l1_window_drop(WmL1 *st) {
-  l1_release_frame(st);
-#if !defined(_WIN32)
-  if (st->surface != NULL) {
-    p_wgpuSurfaceRelease(st->surface);
-    st->surface = NULL;
-  }
-#endif
-  st->on = 0;
-}
-
-// 状态读数（诊断/演示用，MoonBit 侧 @win.gpu_present_status 消费）：
-// 回文 Bytes 按 moonbit_make_bytes 契约（本文件头部声明，签名对齐
-// ~/.moon/include/moonbit.h）。
-void *wm_l1_gpu_status(void) {
-  l1_probe();
-  const char *s = g_l1_ok ? "on" : (g_l1_missing[0] ? g_l1_missing : "探测未过");
-  int n = (int)strlen(s);
-  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
-  if (b != NULL) {
-    memcpy(b, s, (size_t)n);
-  }
-  return b;
-}
-
-// 每窗呈现档实时读数：挂上 GPU 给 "gpu"；本窗回退给 "cpu：<本窗原因>"，本窗
-// 没记原因再退进程级探测结论；窗口已拆给 "无窗"。PROF 与 GPU 画布页消费。
-void *wm_window_present_status(int64_t id) {
-  // 槽号越界与空窗判定住各臂 wm_l1_slot 内（占位臂恒 NULL）——本节全臂共享，
-  // 不能引臂内常量 WM_MAX_WINDOWS（占位档未定义，bare 容器编归档时露馅）。
-  WmL1 *st = wm_l1_slot(id);
-  char buf[128];
-  const char *s = "无窗";
-  if (st != NULL) {
-    if (st->on && !st->dead) {
-      s = "gpu";
-    } else if (st->note[0]) {
-      snprintf(buf, sizeof buf, "cpu：%s", st->note);
-      s = buf;
-    } else {
-      l1_probe();
-      if (g_l1_missing[0]) {
-        snprintf(buf, sizeof buf, "cpu：%s", g_l1_missing);
-        s = buf;
-      } else {
-        s = "cpu";
-      }
-    }
-  }
-  int n = (int)strlen(s);
-  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
-  if (b != NULL) {
-    memcpy(b, s, (size_t)n);
-  }
-  return b;
-}
-
-#else /* 没有 wgpu vendor 头（归档没下载）：整节编译不进，行为恒等于改造前 */
-
-int wm_l1_available(void) {
-  return 0;
-}
-void *wm_l1_surface_xlib(WmL1 *st, void *display, uint64_t window) {
-  (void)st;
-  (void)display;
-  (void)window;
-  return NULL;
-}
-void *wm_l1_surface_hwnd(WmL1 *st, void *hinstance, void *hwnd) {
-  (void)st;
-  (void)hinstance;
-  (void)hwnd;
-  return NULL;
-}
-void *wm_l1_surface_metal(WmL1 *st, void *layer) {
-  (void)st;
-  (void)layer;
-  return NULL;
-}
-void *wm_l1_gpu_status(void) {
-  static const char msg[] = "wgpu vendor 归档缺（gui-gpu 未装），L1 未编译";
-  int n = (int)(sizeof msg - 1);
-  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
-  if (b != NULL) {
-    for (int i = 0; i < n; i++) {
-      b[i] = (unsigned char)msg[i];
-    }
-  }
-  return b;
-}
-void *wm_window_present_status(int64_t id) {
-  (void)id;
-  static const char msg[] = "cpu：wgpu vendor 归档缺（gui-gpu 未装），L1 未编译";
-  int n = (int)(sizeof msg - 1);
-  unsigned char *b = (unsigned char *)moonbit_make_bytes(n, 0);
-  if (b != NULL) {
-    for (int i = 0; i < n; i++) {
-      b[i] = (unsigned char)msg[i];
-    }
-  }
-  return b;
-}
-int wm_l1_window_bind(WmL1 *st, void *surface, int sw, int sh, int bw, int bh) {
-  (void)st;
-  (void)surface;
-  (void)sw;
-  (void)sh;
-  (void)bw;
-  (void)bh;
-  return -1;
-}
-int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh, int dx, int dy, int dw, int dh) {
-  (void)st;
-  (void)rgba;
-  (void)bw;
-  (void)bh;
-  (void)sw;
-  (void)sh;
-  (void)dx;
-  (void)dy;
-  (void)dw;
-  (void)dh;
-  return 0;
-}
-int wm_l1_window_repaint(WmL1 *st, const unsigned char *rgba, int bw, int bh,
-                         int sw, int sh) {
-  (void)st;
-  (void)rgba;
-  (void)bw;
-  (void)bh;
-  (void)sw;
-  (void)sh;
-  return 0;
-}
-void wm_l1_window_drop(WmL1 *st) {
-  (void)st;
-}
-
-#endif /* MNG_L1_WGPU_REAL */
 
 #endif /* 语义快照存储：仅实现 TU */

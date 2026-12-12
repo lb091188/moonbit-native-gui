@@ -549,6 +549,7 @@ mac 跑 showcase「GPU 画布」页报「GPU 画布建不出（400x240；驱动�
 
 - **「时好时坏」的追加根因**：`CAMetalLayer.drawableSize` 全仓从未显式设置，靠 layer bounds 自动推导；窗口刚 `orderFront` 时 view 可能还没布局、bounds 为 0，`nextDrawable` 返回 nil，帧被**静默丢弃**。同一操作因此时而正常时而空白——不要按「偶发」放过去，先查 drawable 尺寸这类「平台自己推断」的值。修法：每帧 present 前按客户区物理尺寸钉 `drawableSize` 与 `contentsScale`。
 
+- **2026-12-12 收口：窗口呈现档 L1 已整体剥离**。上面的 drawable / present 竞态在 L1 里反复出现（Occluded 被当失败、摘层后 drawRect 不落地），而 CPU 光栅输出是确定的（视觉基线三端 0 像素差）。决定不再修 L1，窗口一律走 CPU 光栅贴帧；`modules/gui-gpu` 保留为 GPU 画布/3D 的显式用例，不接入窗口呈现。以下为剥离前的排查记录，留作历史。
 - **残余根因：失败被当成成功吞掉**。`wm_l1_window_present` 在「取不到有效 drawable（fail_streak 尚为 1）」「纹理视图建不出」「命令缓冲建不出」三处都 `return 1`，上层按「本帧已上屏」处理，`l1.on` 保持为真；而 `drawRect:` 在 `l1.on` 时直接 return，CG 兜底像素不可见。首帧 drawable 无效是偶发的，一旦踩中且没有下一次绘制（鼠标未引起悬停变化就不会置脏），窗口就一直空白。表现为与输入方式无关的随机空白。
   - **修法**：任何「本帧没真正上屏」的路径一律返回 0，让 `wm_present` 走 CPU 贴帧；`wm_l1_fallback_view` 的摘层判据从 `dead && on` 放宽为「只要还有 GPU 对象/`on` 为真就摘层」——present 失败时共享核心可能已把 `on` 置 0，只认 `dead && on` 会漏掉、层留在视图上继续挡 CG。
   - **重试**：偶发失败（`fail_streak == 1`）在 `wm_l1_try` 里置 `repaint_req` 补一帧，让 GPU 档恢复；连续两帧失败才 `dead` 永久回退 CPU，不会空转。

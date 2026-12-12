@@ -22,26 +22,14 @@
 - 窗口材质调研线：[proposals/window-material.md](proposals/window-material.md) 调研稿已成稿未入库；下一步写 S1 / S2 两支探针，真机执行归用户——过了再定是否立项
   - 窗口材质：让系统合成器把窗口背后的桌面实时糊掉的系统级背景模糊，与控件级 backdrop_blur 是两回事。
   - S1：mac 上系统模糊视图能否贴在自绘窗后面——桌面透出且被糊、本窗内容不被糊。
-  - S2：Windows 11 上系统 backdrop 与无边框、分层窗、GPU 上屏档是否兼容。
+  - S2：Windows 11 上系统 backdrop 与无边框、分层窗、纯 CPU 光栅窗是否兼容。
   - 门槛：S1 与 S2 过了才立项；S3 Windows 10 与 S4 KDE 是加分项，S5 Wayland 只记录。
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
-- [ ] **GPU 档契约线**：win10 排障会话里两组请示均未拍板——做哪几件待定
-  - 三个动作：「env 库单源 + 全窗 3D 直出 + 三档降级」写进 roadmap「已规划」；真机测 B 排进真机清单，已排见开发待办；VM 检测代码迁进 native-env。
-  - 落地四件：三条铁律加能力矩阵写进 roadmap 作对外承诺；`native-gui-design` skill 加效果分级；`l1_probe` 与 Linux VM 闸的内联检测迁到 native-env 单源化；L1 对 GDI 两档 A/B 上屏探针。
-  - env 库单源：虚拟机与 GPU 档的判定只在 native-env 留一份，C 桩里 Windows 与 Linux 两段内联检测删掉——现状两套并存，这台 VM 第一版关键词漏判就是漂移的教训。
-  - 效果分级：GPU 档的观感加成必须有 CPU 档等价简化版，任何界面不允许只有 GPU 档才好看才可用。
-  - 全窗 3D 直出：整个窗口画面由 GPU 的 3D 管线直接绘制，不再 CPU 光栅合成；独立小批，不必等 L2。
-    - L2：控件级 GPU 渲染档，比只管上屏的 L1 更进一步。
-  - 附带可选项：`NATIVEGUI_GPU_FORCE=1` 逃生开关——让 VM 也能强制开 GPU 档测重配，随真机测 B 结果一起定。
-- [ ] **native-env 是否发 mooncakes**：已在发版链里定案——gui 的 `moon.mod` 已声明 `NoahLiu/native-env@0.1.0` 依赖，且 GPU 档环境闸已单源接入（见下条），native-gui 发布前必须先发 native-env
+- [ ] **native-env 是否发 mooncakes**：已在发版链里定案——gui 的 `moon.mod` 已声明 `NoahLiu/native-env@0.1.0` 依赖，native-gui 发布前必须先发 native-env
   - mooncakes：MoonBit 的官方包仓库，别人用 moon 命令从这里装依赖。
   - 发布顺序：native-env 0.1.0 → 其余依赖库 → native-gui
-- [ ] **GPU 档环境闸单源化**：判定只在 native-env 留一份——首个窗口挂载前 `@env.gpu_tier()` 经 `@win.gpu_env_gate_install()` 交给窗口层 C 桩（`wm_gpu_env_gate`），C 侧 `l1_probe` 只在库未接入（-1）时回落内联判定
-  - 已合入：`gui/win/gpu_env.mbt` + `gui/win/stub.c` 的 `g_gpu_env_gate`
-  - 待收紧：真机复验（GPU 档在三端开/关与 native-env 读数一致）后删掉 C 侧内联判定与关键词表，彻底单源
-  - 背景：C 桩 Windows / Linux 两段内联检测与 native-env 两套并存，company VM 第一版关键词漏判就是漂移教训
 - [ ] **窗口状态记忆的 roadmap 口径**：标 ✅ 却挂着「待验：真机清单」，用例文档没有对应条目，示例也没接 `remember_geometry`——没有真机入口
   - 窗口状态记忆：关窗前记下位置、尺寸与最大化档，下次开窗恢复。
   - 待定：补一个示例入口后写真机清单验收，或改 ⏳ 并进「mng new 脚手架接会话恢复」那条一起做。
@@ -52,9 +40,9 @@
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
-- [ ] **中央动画登记表 + wgpu 每帧对象释放**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / SC-0.5 / GPU 画布直验页），剩 win 同口径复验
-  - 根因：eff_chart_t 构造期起 50ms 自续涟漪链且不看可见性，离树控件的 invalidate_id 回退整窗，演示板空闲即 21fps 全窗重绘；wgpu L1 present 每帧 swapchain texture / command encoder / render pass encoder 三对象缺失 Release，mac 实测逐帧泄露
-  - 改动：gui/ui 新增中央动画登记表，表空即停、离屏停表、on_draw 喂表复活；eff_chart_t / gif / carousel 三组件迁入；stub.c L1 补三处 Release 与 loader 两个符号；gui-gpu canvas.c 的 cv_pass、draw_texture、finish 三条命令 encoder 与 render pass 补 Release——2026-11-29 读码补齐，见 experience/adaptation/common.md
+- [ ] **中央动画登记表**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / SC-0.5 / GPU 画布直验页），剩 win 同口径复验
+  - 根因：eff_chart_t 构造期起 50ms 自续涟漪链且不看可见性，离树控件的 invalidate_id 回退整窗，演示板空闲即 21fps 全窗重绘
+  - 改动：gui/ui 新增中央动画登记表，表空即停、离屏停表、on_draw 喂表复活；eff_chart_t / gif / carousel 三组件迁入；gui-gpu canvas.c 的 cv_pass、draw_texture、finish 三条命令 encoder 与 render pass 补 Release——2026-11-29 读码补齐，见 experience/adaptation/common.md
   - mac 本机读数：空闲 CPU 21–28% 降到约 0.1%，原生泄露 40 秒 2356 个对象归零，100 秒 RSS 仅 +48KB 走平
   - mac 真机读数 2026-12-08：静置 CPU 到 0、2 分钟内存 +0.7 MB 噪声级走平；切页动画正常走、离页 CPU 即回 0、切回续帧不跳变、停转钮生效；GPU 画布页静置 CPU 1–2%、内存波动非单调（166.9 回落 161.9）
   - 边界：sysmonitor 真机另有一条残余泄漏与本案不同源，读数勿混判——见开发待办 sysmonitor 条
