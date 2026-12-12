@@ -732,3 +732,51 @@ test "backdrop_blur：进控件先把已画内容糊掉再画自己" {
   let c2 = bm2.pixel(19, 15)
   assert_eq((c2.r, c2.g, c2.b), (255, 64, 64))
 }
+
+///|
+/// 悬停归属与点击命中的分流：铺满整窗的浮层图层声明 `hover_transparent`
+/// 后，点击仍落在图层（点外收起要用），悬停要穿过图层落到下面的页面控件；
+/// 图层自己的子件（气泡/菜单）照常认领悬停。
+test "hover_hit_test：满窗浮层让出悬停、保留点击，子浮层仍认领" {
+  let root = Widget::new()
+  root.set_size(200.0, 200.0)
+  root.set_column()
+  let page = Widget::new()
+  page.node.set_height(@yoga.fixed(50.0))
+  root.append_child(page)
+  let layer = Widget::new()
+  layer.node.set_position(@yoga.Absolute)
+  layer.node.set_top(@yoga.fixed(0.0))
+  layer.node.set_left(@yoga.fixed(0.0))
+  layer.node.set_right(@yoga.fixed(0.0))
+  layer.node.set_bottom(@yoga.fixed(0.0))
+  layer.hover_transparent = true
+  root.append_child(layer)
+  // 气泡：图层里的一块（模拟 tooltip/菜单）
+  let bubble = Widget::new()
+  bubble.node.set_position(@yoga.Absolute)
+  bubble.node.set_top(@yoga.fixed(100.0))
+  bubble.node.set_left(@yoga.fixed(100.0))
+  bubble.node.set_width(@yoga.fixed(60.0))
+  bubble.node.set_height(@yoga.fixed(40.0))
+  layer.append_child(bubble)
+  root.relayout(200.0, 200.0)
+  // 1) 图层空白处（页面控件上方）：点击命中图层，悬停落到页面
+  match root.hit_test(10.0, 10.0) {
+    Some(w) => assert_eq(w.id, layer.id, msg="点击应命中图层自身")
+    None => abort("点击命中不该为空")
+  }
+  match root.hover_hit_test(10.0, 10.0) {
+    Some(w) => assert_eq(w.id, page.id, msg="悬停应穿过图层落到页面控件")
+    None => abort("悬停不该为空")
+  }
+  // 2) 气泡范围内：两个入口都命中气泡
+  match root.hover_hit_test(120.0, 110.0) {
+    Some(w) => assert_eq(w.id, bubble.id, msg="悬停应命中图层里的气泡")
+    None => abort("气泡上悬停不该为空")
+  }
+  match root.hit_test(120.0, 110.0) {
+    Some(w) => assert_eq(w.id, bubble.id, msg="点击应命中气泡")
+    None => abort("气泡上点击不该为空")
+  }
+}

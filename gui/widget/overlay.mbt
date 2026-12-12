@@ -67,6 +67,10 @@ pub fn OverlayHost::focus_root(self : OverlayHost) -> Widget? {
 pub fn make_overlay_host(root : Widget) -> OverlayHost {
   let layer = Widget::new()
   layer.kind = "OverlayLayer"
+  // 图层铺满整窗、又要收「点外收起」的那一击：点击照常命中它，
+  // 悬停让给下面的页面控件（否则锚点的 hover 会被图层夺走 ——
+  // 开关提示会在指针微动时反复开合、下拉触发件的 hover 底色闪）
+  layer.hover_transparent = true
   layer.node.set_position(@yoga.Absolute)
   layer.node.set_top(@yoga.fixed(0.0))
   layer.node.set_left(@yoga.fixed(0.0))

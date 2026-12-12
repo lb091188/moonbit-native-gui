@@ -242,6 +242,11 @@ pub(all) struct Widget {
   /// 路由——给盖在内容上方的纯展示覆盖层用（inspector 高亮框），不挡
   /// 下层控件收事件。
   mut hit_pass_through : Bool
+  /// 悬停透明：true 时**自身**不接悬停归属，但子件照常接、点击也照常派发。
+  /// 给铺满整窗的浮层图层用——图层要收「点外收起」的那一击，但指针在锚点
+  /// 上微动不该被它抢走悬停（否则开关提示/下拉会反复闪）。与
+  /// `hit_pass_through` 的差别是后者连子件与点击一起让掉。
+  mut hover_transparent : Bool
   /// 混合模式（样式 `blend_mode` 落点，apply 写入）：本控件自绘与子树画在
   /// 其下内容之上时的混合算子，画完恢复 Normal。
   mut blend_paint : @render.BlendMode
@@ -342,6 +347,7 @@ pub fn Widget::new() -> Widget {
     kind: "",
     comp: "",
     hit_pass_through: false,
+    hover_transparent: false,
     blend_paint: Normal,
     clip_content: false,
     tr_tx: 0.0,
@@ -719,6 +725,33 @@ pub fn Widget::hit_test(self : Widget, px : Double, py : Double) -> Widget? {
   Some(self)
 }
 
+///|
+/// 悬停归属命中：与 `hit_test` 同一趟遍历，但**自身声明 `hover_transparent`
+/// 的控件不认领**（子件照认）——铺满整窗的浮层图层靠这条把悬停让回下面的
+/// 页面控件，同时点击仍走 `hit_test` 照常收到「点外收起」的那一击。
+/// 两个入口分开的理由：同一份几何在「谁作为点击目标」与「谁作为悬停目标」
+/// 上语义不同，合成一个函数就只能二选一。
+pub fn Widget::hover_hit_test(self : Widget, px : Double, py : Double) -> Widget? {
+  if !self.visible || !self.rect.contains(px, py) {
+    return None
+  }
+  if self.hit_pass_through {
+    return None
+  }
+  let mut i = self.kids.length()
+  while i > 0 {
+    i = i - 1
+    match self.kids[i].hover_hit_test(px, py) {
+      Some(w) => return Some(w)
+      None => ()
+    }
+  }
+  if self.hover_transparent {
+    return None
+  }
+  Some(self)
+}
+
 // ---- 事件路由 ----
 // 传播规则：从命中控件起沿祖先链向上，第一个返回 true 的处理器消费掉事件
 // （返回 false 继续上传）。
@@ -1091,6 +1124,12 @@ pub fn route_pointer(
   // （轻提示这类无点外收起语义的）时，这一击的命中穿到图层底下的页面控件——
   // 图层满窗、命中又从后往前，不穿透的话页面控件永远排在命中链外
   let hit = overlay_pass_through_hit(root, hit0, ev.x, ev.y)
+  // 悬停归属单独一趟：跳过 `hover_transparent` 的满窗浮层，指针在锚点上
+  // 微动不会被图层抢走悬停（点击仍用上面的 hit，点外收起照旧）
+  let hover_hit = match root.hover_hit_test(ev.x, ev.y) {
+    Some(w) => w.id
+    None => -1
+  }
   let mut hover = hover_id
   let mut cap = capture
   let mut changed = false
@@ -1102,7 +1141,7 @@ pub fn route_pointer(
     }
     Up => changed = true
     Move =>
-      if cap < 0 && hit != hover {
+      if cap < 0 && hover_hit != hover {
         if hover >= 0 {
           let _ = root.dispatch_pointer_to(hover, {
             kind: Leave,
@@ -1112,8 +1151,8 @@ pub fn route_pointer(
             mods: ev.mods,
           })
         }
-        root.set_hover(hit)
-        hover = hit
+        root.set_hover(hover_hit)
+        hover = hover_hit
         changed = true
       }
     Leave => ()
@@ -1127,9 +1166,9 @@ pub fn route_pointer(
     Up => {
       root.set_press(-1)
       cap = -1
-      if hit != hover {
-        root.set_hover(hit)
-        hover = hit
+      if hover_hit != hover {
+        root.set_hover(hover_hit)
+        hover = hover_hit
       }
       changed = true
     }
