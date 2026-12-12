@@ -11560,7 +11560,13 @@ void wm_request_focus(int64_t id) {
 // 死亡（设备丢失 / present 连败）就把该窗钉死在永久灰屏上。drop 清掉每窗
 // wgpu 对象（surface/纹理/暂存）。
 static void wm_l1_fallback_view(WMState *s) {
-  if (s->l1.dead && s->l1.on) {
+  // 只要视图上还挂着 Metal 层就摘掉，不能只认 `dead && on`：present 失败时
+  // 共享核心可能已把 on 置 0，而层还在——layer-backed 视图上 drawRect 的
+  // CG 内容不可见，这一帧的 CPU 兜底像素就永远贴不出来（真机：开窗随机空白，
+  // 且鼠标未引起悬停变化时不会再有下一帧，一直空白）。是否永久回退由
+  // `l1.dead` 决定，这里只管让本帧可见。
+  BOOL gpu_attached = s->l1.on || s->l1.surface != NULL;
+  if (gpu_attached) {
     wm_l1_window_drop(&s->l1);
     s->l1.on = 0;
     [s.view setWantsLayer:NO];
@@ -11637,8 +11643,13 @@ static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
   }
   int l1r = wm_l1_window_present(&s->l1, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
   if (l1r != 1) {
-    // present 失败（含连续取不到 drawable 标死）：摘层让 CPU 贴帧重新可见
+    // 本帧已交 CPU 兜底：摘层让 drawRect 的 CG 像素真正可见。偶发失败
+    // （首帧 drawable 无效）还要补一次重试，否则静止窗口在 GPU 档恢复前
+    // 一直停在 CPU 帧——补一帧，fail_streak 到 2 即永久回退，不会空转。
     wm_l1_fallback_view(s);
+    if (!s->l1.dead) {
+      s->repaint_req = 1;
+    }
     return 0;
   }
   return 1;
@@ -16398,6 +16409,18 @@ static int l1_debug_mode(void) {
 // 只写脏区子矩形，纹理其余部分保留上一帧内容（滚动条带帧只传视口条带）。
 int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
                          int sw, int sh, int dx, int dy, int dw, int dh) {
+  // 诊断档（NATIVEGUI_L1_FORCE_FAIL=1）：只让首次 present 失败一次，用来
+  // 验证「失败帧必须回落 CPU 可见」这条路径，而不是静默当成功。默认关。
+  {
+    static int forced = 0;
+    const char *ff = getenv("NATIVEGUI_L1_FORCE_FAIL");
+    if (!forced && ff != NULL && ff[0] == '1') {
+      forced = 1;
+      fprintf(stderr, "L1-FORCED-FAIL\n");
+      st->fail_streak = 1;
+      return 0;
+    }
+  }
   // 客户区 0×0（最小化）：没东西可上，当已处理
   if (sw < 1 || sh < 1) {
     return 1;
@@ -16502,15 +16525,15 @@ int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
     }
     st->fail_streak++;
     // 连续两帧拿不到 drawable（mac 上首帧窗口未布局时 nextDrawable 为 nil；
-    // wgpu 会回非 Optimal）→ 该窗回退 CPU 贴帧并摘 Metal 层，否则 l1.on
-    // 仍为真、drawRect 继续停手，屏幕空白直到下一次 present（真机：同一
-    // 个开窗操作时而正常时而空白）。
+    // wgpu 会回非 Optimal）→ 该窗永久回退 CPU 贴帧。
     if (st->fail_streak >= 2) {
       l1_note_set(st, "连续取不到 drawable，GPU 档回退 CPU 贴帧");
       st->dead = 1;
-      return 0;
     }
-    return 1;
+    // 本帧没上屏就必须回 0 让调用方走 CPU 贴帧，不能当成功吞掉：首帧
+    // drawable 无效是偶发的（窗口尚未布局），吞掉后既没有像素也不会有
+    // 下一次绘制，屏就一直空白（真机：同一个开窗操作时好时坏）。
+    return 0;
   }
   st->fail_streak = 0;
   WGPUCommandEncoder enc = p_wgpuDeviceCreateCommandEncoder(g_l1_device, NULL);
@@ -16523,9 +16546,12 @@ int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
   }
   WGPUTextureView view = p_wgpuTextureCreateView(stx.texture, NULL);
   if (view == NULL) {
+    // 纹理视图建不出重试也无意义：直接永久回退，本帧交 CPU 贴帧
+    l1_note_set(st, "纹理视图建不出，GPU 档回退 CPU 贴帧");
+    st->dead = 1;
     p_wgpuCommandEncoderRelease(enc);
     p_wgpuTextureRelease(stx.texture);
-    return 1;
+    return 0;
   }
   WGPURenderPassColorAttachment att;
   memset(&att, 0, sizeof att);
@@ -16566,12 +16592,15 @@ int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
   p_wgpuRenderPassEncoderRelease(pass);
   WGPUCommandBuffer cb = p_wgpuCommandEncoderFinish(enc, NULL);
   if (cb == NULL) {
+    // 命令缓冲建不出同样重试无意义：永久回退，本帧交 CPU 贴帧
+    l1_note_set(st, "命令缓冲建不出，GPU 档回退 CPU 贴帧");
+    st->dead = 1;
     p_wgpuTextureViewRelease(view);
     p_wgpuCommandEncoderRelease(enc);
     if (stx.texture != NULL) {
       p_wgpuTextureRelease(stx.texture);
     }
-    return 1;
+    return 0;
   }
   p_wgpuQueueSubmit(g_l1_queue, 1, &cb);
   p_wgpuTextureViewRelease(view);
