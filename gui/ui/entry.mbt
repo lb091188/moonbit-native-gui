@@ -330,19 +330,20 @@ pub fn input(
       if clear_shown(self) && !off.off {
         let (cx, cy, cw, ch) = clear_box(r)
         // 先盖一小块底色，长文本不至于和 ✕ 叠成一团。
-        // 这块是**自绘内容**，控件的圆角裁切盖不到它：`clip_rounded` 由本
+        // 这块是**自绘内容**，吃不到控件的圆角裁切：`clip_rounded` 由本
         // on_draw 才写入，paint_at 在调用前读到的仍是上一帧的值（首帧恒假），
-        // 于是只走「自绘后补裁子树」那条——直角底色会压掉右侧圆角。显式裁
-        // 一趟再画。
-        p.save()
-        if rad > 0.0 {
-          p.clip_round_rect(0.0, 0.0, r.w, r.h, rad)
-        }
+        // 于是只走「自绘后补裁子树」那条。而系统后端的圆角裁剪是近似实现，
+        // 靠 clip 也未必贴合——直接按形状画：右两角取控件圆角半径，左两角
+        // 直角（底色只贴右侧边缘），与容器圆角自然贴合。
         p.set_fill_color(
           @style.color_of(st.background_color, @theme.theme_bg_panel()),
         )
-        p.fill_rect(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0)
-        p.restore()
+        if rad > 0.0 {
+          p.fill_round_rect4(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0, 0.0, rad, rad,
+            0.0)
+        } else {
+          p.fill_rect(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0)
+        }
         p.set_stroke_color(@theme.theme_text_secondary())
         p.set_line_width(1.0)
         p.begin_path()
