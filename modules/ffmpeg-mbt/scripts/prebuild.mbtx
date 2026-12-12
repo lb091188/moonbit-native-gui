@@ -55,7 +55,7 @@ let win_libs : Array[String] = [
 ]
 
 ///|
-/// 运行期 dll（同一份 BtbN win64-lgpl-shared 9.0 归档的 bin/）。约 150MB，不入
+/// 运行期 dll（同一份 BtbN win64-lgpl-shared 9.x 归档的 bin/）。约 150MB，不入
 /// 仓库：构建时缺失就从归档取一份放到 vendor/win/bin/，运行期由使用方放到 exe
 /// 同目录或 PATH。只列实际链接的五支。
 let win_runtime_dlls : Array[String] = [
@@ -65,8 +65,8 @@ let win_runtime_dlls : Array[String] = [
 
 ///|
 let win_dll_url : String =
-  "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/" +
-  "ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip"
+  "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/" +
+  "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip"
 
 ///|
 /// 本仓 vendor-v1 Release 的 Windows 归档（win-ffmpeg-vendor workflow 产物，
