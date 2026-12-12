@@ -4,6 +4,7 @@ import {
   "NoahLiu/native-gui/style",
   "NoahLiu/native-gui/ui",
   "NoahLiu/native-gui/uitest",
+  "NoahLiu/native-gui/win",
 }
 
 pkgtype(kind: "executable")

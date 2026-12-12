@@ -9,6 +9,9 @@
 
 ///|
 fn main {
+  // 后端初始化要跑一次：无头档不建窗，但写盘/字体这些路径依赖平台侧初始化
+  // 时建立的进程级状态（Windows 上不初始化就 png_write_bitmap 写盘失败）。
+  let _ = @win.init_backend()
   let page = @ui.col(
     [
       @ui.card(
@@ -37,6 +40,10 @@ fn main {
     Some(d) if d.length() > 0 => d
     _ => "/tmp"
   }
-  let ok = t.shot("\{dir}/components.png")
+  // Windows 上 _wfopen 对正斜杠路径会失败（实测：同目录正斜杠 false、
+  // 反斜杠 true），统一按平台用分隔符。
+  let is_win = @env.get_env_var("OS") == Some("Windows_NT")
+  let sep = if is_win { "\\" } else { "/" }
+  let ok = t.shot(dir + sep + "components.png")
   println("VISUAL-PROBE " + (if ok { "OK \{dir}/components.png" } else { "FAIL 写盘失败" }))
 }

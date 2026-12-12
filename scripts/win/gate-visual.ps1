@@ -15,6 +15,7 @@ Set-Location $repo
 $base = Join-Path $repo '测试文档\视觉基线\win'
 New-Item -ItemType Directory -Force $base | Out-Null
 $fail = 0
+
 foreach ($e in $Examples) {
   Write-Output "== visual: $e (win)"
   $buildLog = & moon build "examples/$e" --target native 2>&1
