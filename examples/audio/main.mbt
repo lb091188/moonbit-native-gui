@@ -452,8 +452,8 @@ fn main {
   let mounted = @ui.mount_window(
     [body],
     title="音频播放示例",
-    width=1020,
-    height=640,
+    width=800,
+    height=600,
     handle=fn(a : @widget.WindowHost) {
       host.val = Some(a)
       // 首帧后载入默认资产（此时挂载已完成，播放器能直接挂进右侧区域）

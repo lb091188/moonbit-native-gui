@@ -81,8 +81,8 @@ fn main {
       ),
     ],
     title=SYS_TITLE,
-    width=1180,
-    height=780,
+    width=800,
+    height=600,
     handle=fn(a : @widget.WindowHost) {
       app.host.val = Some(a)
       // 单实例的 D-Bus 接线：排期通道与 200ms 泵都由宿主给（无总线时空转）

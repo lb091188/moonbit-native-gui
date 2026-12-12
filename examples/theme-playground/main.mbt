@@ -136,7 +136,7 @@ fn main {
         ),
       ],
       title="主题定制工作台",
-      width=640,
+      width=800,
       height=600,
       handle=fn(a : @widget.WindowHost) -> Unit { app_box.val = Some(a) },
     ) {

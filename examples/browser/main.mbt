@@ -711,8 +711,8 @@ fn open_browser(
       let mounted = @ui.mount_window(
         [body],
         title~,
-        width=1120,
-        height=780,
+        width=800,
+        height=600,
         handle=setup,
       )
       match mounted {

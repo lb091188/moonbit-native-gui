@@ -390,8 +390,8 @@ fn main {
   let mounted = @ui.mount_window(
     [@ui.row([app_shell(app)], grow=1.0, padding=6.0)],
     title=MON_TITLE,
-    width=1240,
-    height=840,
+    width=800,
+    height=600,
     handle=fn(a : @widget.WindowHost) {
       println("SYSMON-READY cores=\{info.cores}")
       // 深浅与主色启动跟随系统并实时联动（1s 轮询，指纹变了才 apply）

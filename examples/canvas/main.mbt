@@ -44,8 +44,8 @@ fn main {
       @ui.col([@pages.page_canvas()], grow=1.0),
     ],
     title=CANVAS_TITLE,
-    width=1100,
-    height=800,
+    width=800,
+    height=600,
     handle=fn(a : @widget.WindowHost) {
       // 「跟随系统」轮询：开关打开时每 2 秒读一次系统深浅与主色，
       // 变了就写进 App（App 的 subscribe 再落成 theme_apply）
