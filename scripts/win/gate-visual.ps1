@@ -10,8 +10,23 @@ param(
   [string[]]$Examples = @('hello', 'system', 'canvas', 'theme-playground')
 )
 $ErrorActionPreference = 'Continue'
+# moon toolchain root: USERPROFILE is unreliable in ssh sessions, probe .moon\bin\moon.exe
+$moonRoot = $env:USERPROFILE
+if (-not $moonRoot -or -not (Test-Path (Join-Path $moonRoot ".moon\bin\moon.exe"))) {
+  $hit = Get-ChildItem C:\Users -Directory | Where-Object { Test-Path (Join-Path $_.FullName ".moon\bin\moon.exe") } | Select-Object -First 1
+  if ($hit) { $moonRoot = $hit.FullName }
+}
+$env:USERPROFILE = $moonRoot
+$env:HOME = $moonRoot
+$env:MOON_HOME = Join-Path $moonRoot ".moon"
+$env:Path = (Join-Path $moonRoot ".moon\bin") + ";" + $env:Path
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $repo
+# scp 到 C:\natigui 落位时相对定位越过盘根得空串：非仓库则钉到同步落点
+if (-not $repo -or -not (Test-Path (Join-Path $repo 'gui'))) {
+  $repo = "C:\natigui\repo"
+  Set-Location $repo
+}
 $base = Join-Path $repo '测试文档\视觉基线\win'
 New-Item -ItemType Directory -Force $base | Out-Null
 $fail = 0

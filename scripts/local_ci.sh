@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
-# 本地三平台门禁:mac 本机 + company Linux 容器 + company win10 VM
+# 本地三平台门禁:mac 本机 + home Linux 容器 + home win10 VM
 #
 # 用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all]
-#   sync  同步工作树到两个远端(company Linux 容器挂载点 + win10 C:\natigui\repo)
+#   sync  同步工作树到两个远端(home Linux 容器挂载点 + win10 C:\natigui\repo)
 #   release 发版前产物核对:icons 产物 / package 三件 / update.json 对账(scripts/release_check.sh)
 #   mac   本机腿:check/测试/tools/webview/构建/桩语法/编辑器场景/生成物对账/mng 场景/文档站
-#   linux company 容器腿:CI linux job 同款(check/test/build/xvfb 冒烟)
-#   bare  company 裸容器腿:CI linux-bare job 同款(占位降级三判定)
-#   win   company win10 VM 腿:CI windows job 同款(check/test/媒体真解码/build --release)
+#   linux home 容器腿:CI linux job 同款(check/test/build/xvfb 冒烟)
+#   bare  home 裸容器腿:CI linux-bare job 同款(占位降级三判定)
+#   win   home win10 VM 腿:CI windows job 同款(check/test/媒体真解码/build --release)
 #   all   sync + mac + linux + bare + win(默认)
 #
 # 环境前提(一次性搭好):
-#   ssh company / ssh win10 免密可达(win10 走 ProxyJump company,见 ~/.ssh/config)
-#   company 容器 natigui-linux 与 natigui-bare 就绪(重建脚本:company:~/natigui/setup-container.sh)
+#   ssh home 免密可达(202.168 家内网 192.168.0.38,见 ~/.ssh/config);离线时本脚
+#   本自动经 WoL 唤醒(网卡 d4:5d:64:e6:a2:1d,本机须与宿主同网段才能广播直达)
+#   home 容器 natigui-linux 与 natigui-bare 就绪(重建:bash scripts/setup_ci_containers.sh)
+#   ssh win10-home 免密可达(home 的 KVM win10,桥接 br0 内网直连,不走跳板)
 #   win10 已装 moon + VS Build Tools 2022(仓库 C:\natigui\repo),且 ffmpeg dll 已复制到副本 vendor/win/bin
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
-COMPANY_HOST="${NATIGUI_COMPANY:-company}"
-WIN_HOST="${NATIGUI_WIN10:-win10}"
+LINUX_HOST="${NATIGUI_LINUX_HOST:-home}"
+WIN_HOST="${NATIGUI_WIN10:-win10-home}"
 CONTAINER="${NATIGUI_CONTAINER:-natigui-linux}"
+WOL_MAC="${NATIGUI_WOL_MAC:-d4:5d:64:e6:a2:1d}"
 
 GUI_TEST_PKGS="base shell widget ui render text theme icons sys input win dbus wayland chart mdview style router uitest mngdev inspector"
 WIN_TEST_PKGS="base shell widget ui render text theme icons input win chart mdview style router uitest mngdev"
@@ -39,6 +42,42 @@ check_zero_warn() { # $1=日志文件
   return 0
 }
 
+# ---------------------------------------------------------------- CI 宿主唤醒
+# home 是台可关机的家用机,离线时先 WoL 再跑。magic packet 按 /24 定向广播 +
+# 受限广播各发一份;宿主 IP 从 ssh config 现取,不硬编码。
+wol_wake() { # $1=宿主 ssh 别名(取其 HostName 算网段广播地址)
+  python3 - "$WOL_MAC" "$(ssh -G "$1" 2>/dev/null | awk '/^hostname /{print $2}')" <<'PY'
+import socket, sys
+mac = bytes.fromhex(sys.argv[1].replace(':', '').replace('-', ''))
+pkt = b'\xff' * 6 + mac * 16
+addrs = ['255.255.255.255']
+ip = sys.argv[2]
+if ip and ip.count('.') == 3:
+    addrs.insert(0, ip.rsplit('.', 1)[0] + '.255')
+for bc in addrs:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    s.sendto(pkt, (bc, 9))
+    s.close()
+PY
+}
+
+ensure_ci_host_up() { # $1=ssh 别名;在线直过,离线 WoL 后最多等 150s
+  # 探活命令用 exit 而非 true:win10 侧默认 shell(cmd/powershell)没有 true
+  if ssh -o ConnectTimeout=3 -o BatchMode=yes "$1" exit 2>/dev/null; then return 0; fi
+  note "CI 宿主 $1 离线,发 WoL($WOL_MAC) 并等上线"
+  wol_wake "$1" || { bad "WoL magic packet 发送失败"; return 1; }
+  for _ in $(seq 1 50); do
+    sleep 3
+    if ssh -o ConnectTimeout=3 -o BatchMode=yes "$1" exit 2>/dev/null; then
+      ok "CI 宿主 $1 已唤醒上线"
+      return 0
+    fi
+  done
+  bad "CI 宿主 $1 唤醒超时(150s)"
+  return 1
+}
+
 # ---------------------------------------------------------------- sync
 do_sync() {
   note "sync:同步工作树到远端"
@@ -52,8 +91,8 @@ do_sync() {
   # 无法在你的电脑上运行」),三端一律不收,由各机 collect_bin 自己管。
   local excludes=(--exclude=_build --exclude=.mooncakes --exclude=.git --exclude=node_modules --exclude=target --exclude=bin --exclude='._*' --exclude='*.dll' --exclude=docs/.vitepress/dist --exclude=.mng)
   rsync -a --delete "${excludes[@]}" \
-    "$ROOT/" "$COMPANY_HOST:natigui/repo/" >/dev/null \
-    && ok "sync:company Linux 挂载点" || bad "sync:company Linux 挂载点"
+    "$ROOT/" "$LINUX_HOST:natigui/repo/" >/dev/null \
+    && ok "sync:Linux 宿主挂载点" || bad "sync:Linux 宿主挂载点"
 
   # win10 无 rsync:tar 增量覆盖 + 删除项对副本实况算 + 屏蔽 mac AppleDouble 伴生文件。
   # pax 格式带 UTF-8 文件名扩展头——GNU tar 缺省 gnu 格式的裸字节中文名在 win10
@@ -175,38 +214,52 @@ do_mac() {
       && ( cd "$ROOT" && node tools/check-docs-index.mjs ) >> /tmp/lc-mac-docs.log 2>&1 \
       && ok "mac:文档站构建 + 索引守卫" || { bad "mac:文档站构建 + 索引守卫"; tail -5 /tmp/lc-mac-docs.log; }
   fi
+
+  # 视觉回归：无头生图（库内 FRAME_DUMP 逐帧落 PNG），不需要屏幕录制权限，
+  # 与 CI 同一套。基线在 测试文档/视觉基线/<平台>/，缺失时脚本 SKIP 不判红。
+  if [ "${NATIGUI_SKIP_VISUAL:-0}" != "1" ]; then
+    bash "$ROOT/scripts/visual_smoke.sh" hello system canvas theme-playground \
+      > /tmp/lc-mac-visual.log 2>&1 \
+      && ok "mac:视觉回归（4 页帧比对）" || { bad "mac:视觉回归（4 页帧比对）"; tail -12 /tmp/lc-mac-visual.log; }
+  fi
 }
 
 # ---------------------------------------------------------------- linux 腿
 do_linux() {
-  note "linux 腿(company 容器 $CONTAINER)"
+  note "linux 腿(home 容器 $CONTAINER)"
   # 整条远程命令用单引号包成 bash -c 的单个参数;SSH 会在远端 shell 重拼参数,
   # 不用变量封装 ssh 命令(那样 bash -c 后的命令会碎成 $0 + 宿主机执行的 && 段)。
 
-  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon check'" \
+  ssh -o BatchMode=yes "$LINUX_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon check'" \
     > /tmp/lc-linux-check.log 2>&1 \
     && check_zero_warn /tmp/lc-linux-check.log \
     && ok "linux:gui moon check 零警告" || bad "linux:gui moon check 零警告"
 
-  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && dbus-run-session -- moon test $GUI_TEST_PKGS'" \
+  ssh -o BatchMode=yes "$LINUX_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && dbus-run-session -- moon test $GUI_TEST_PKGS'" \
     > /tmp/lc-linux-test.log 2>&1 \
     && ok "linux:gui 测试全名单(dbus 会话)" || { bad "linux:gui 测试全名单(dbus 会话)"; tail -8 /tmp/lc-linux-test.log; }
 
-  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon build --target native && cd /work/repo && moon build examples/hello --target native'" \
+  ssh -o BatchMode=yes "$LINUX_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo/gui && moon build --target native && cd /work/repo && moon build examples/hello --target native'" \
     > /tmp/lc-linux-build.log 2>&1 \
     && ok "linux:库构建 + hello 链接" || { bad "linux:库构建 + hello 链接"; tail -8 /tmp/lc-linux-build.log; }
 
-  ssh -o BatchMode=yes "$COMPANY_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo && MNG_WGPU_LIB=off timeout 20s xvfb-run -a moon run examples/hello >/dev/null 2>&1; code=\$?; exit \$(( code == 124 ? 0 : 1 ))'" \
+  ssh -o BatchMode=yes "$LINUX_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo && MNG_WGPU_LIB=off timeout 20s xvfb-run -a moon run examples/hello >/dev/null 2>&1; code=\$?; exit \$(( code == 124 ? 0 : 1 ))'" \
     > /tmp/lc-linux-smoke.log 2>&1 \
     && ok "linux:xvfb 冒烟(存活 20s)" || bad "linux:xvfb 冒烟(存活 20s)"
+
+  if [ "${NATIGUI_SKIP_VISUAL:-0}" != "1" ]; then
+    ssh -o BatchMode=yes "$LINUX_HOST" "docker exec $CONTAINER bash -c 'cd /work/repo && xvfb-run -a bash scripts/visual_smoke.sh hello system canvas theme-playground'" \
+      > /tmp/lc-linux-visual.log 2>&1 \
+      && ok "linux:视觉回归(4 页帧比对)" || { bad "linux:视觉回归(4 页帧比对)"; tail -12 /tmp/lc-linux-visual.log; }
+  fi
 }
 
 # ---------------------------------------------------------------- bare 腿
 do_bare() {
-  note "bare 腿(company 无 GTK 裸容器 natigui-bare)"
+  note "bare 腿(home 无 GTK 裸容器 natigui-bare)"
   # CI linux-bare 判定三件:全绿 + stderr 有「degraded to placeholder stub」+ 绘制类 skip [需真后端]
   # (prebuild 诊断已全英文,同批对齐 ci.yml linux-bare 的 grep)
-  ssh -o BatchMode=yes "$COMPANY_HOST" \
+  ssh -o BatchMode=yes "$LINUX_HOST" \
     "docker exec natigui-bare bash -c 'cd /work/repo/gui && dbus-run-session -- moon test $GUI_TEST_PKGS' > /tmp/bare.out 2>&1; code=\$?; grep -aq \"degraded to placeholder stub\" /tmp/bare.out || exit 2; grep -aq \"skip \\[需真后端\\]\" /tmp/bare.out || exit 3; tail -1 /tmp/bare.out; exit \$code" \
     > /tmp/lc-bare.log 2>&1 \
     && ok "bare:占位降级三判定(全绿+占位桩+真后端跳过)" || { bad "bare:占位降级三判定(全绿+占位桩+真后端跳过)"; tail -8 /tmp/lc-bare.log; }
@@ -214,16 +267,23 @@ do_bare() {
 
 # ---------------------------------------------------------------- win 腿
 do_win() {
-  note "win 腿(company win10 VM)"
+  note "win 腿(home win10 VM)"
+  ensure_ci_host_up "$LINUX_HOST" || return
   # VM 没开就先开(跑完不自动关,频繁开关更伤)
-  ssh -o BatchMode=yes "$COMPANY_HOST" \
+  ssh -o BatchMode=yes "$LINUX_HOST" \
     "virsh --connect qemu:///system domstate win10 | grep -q running || virsh --connect qemu:///system start win10 >/dev/null" \
     || { bad "win:VM 启动"; return; }
-  sleep 8
+  # 冷启动到 sshd 可用约 60-90s,轮询替死等,在线时零开销直过(exit 跨 shell 探活)
+  vm_up=""
+  for _ in $(seq 1 40); do
+    sleep 3
+    if ssh -o ConnectTimeout=3 -o BatchMode=yes "$WIN_HOST" exit 2>/dev/null; then vm_up=1; break; fi
+  done
+  [ -n "$vm_up" ] || { bad "win:VM sshd 上线超时(120s)"; return; }
 
   # 门禁脚本以仓库为唯一事实源,每轮下发——VM 上的旧副本曾引用已移出的
   # apps/airtype,构建腿假红;脚本只活在 VM 上就必然漂移。
-  for g in gate-check gate-test gate-build; do
+  for g in gate-check gate-test gate-build gate-visual; do
     scp -q "scripts/win/$g.ps1" "$WIN_HOST:C:/natigui/$g.ps1" || bad "win:$g.ps1 下发"
   done
 
@@ -238,6 +298,12 @@ do_win() {
   ssh -o BatchMode=yes "$WIN_HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/gate-build.ps1" \
     > /tmp/lc-win-build.log 2>&1 && grep -q "build exit: 0" /tmp/lc-win-build.log \
     && ok "win:库构建 + mng --release 链接" || { bad "win:库构建 + mng --release 链接"; tail -8 /tmp/lc-win-build.log; }
+
+  if [ "${NATIGUI_SKIP_VISUAL:-0}" != "1" ]; then
+    ssh -o BatchMode=yes "$WIN_HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File C:/natigui/gate-visual.ps1" \
+      > /tmp/lc-win-visual.log 2>&1 && grep -q "VISUAL-EXIT 0" /tmp/lc-win-visual.log \
+      && ok "win:视觉回归(4 页帧比对)" || { bad "win:视觉回归(4 页帧比对)"; tail -12 /tmp/lc-win-visual.log; }
+  fi
 }
 
 # ---------------------------------------------------------------- 入口
@@ -249,7 +315,7 @@ case "${1:-all}" in
   win)   do_win ;;
   release)      bash scripts/release_check.sh ;;
   release-fast) bash scripts/release_check.sh --no-package ;;
-  all)   do_sync; do_mac; do_linux; do_bare; do_win ;;
+  all)   ensure_ci_host_up "$LINUX_HOST"; do_sync; do_mac; do_linux; do_bare; do_win ;;
   *) echo "用法:bash scripts/local_ci.sh [mac|linux|bare|win|sync|all|release|release-fast]"; exit 2 ;;
 esac
 
