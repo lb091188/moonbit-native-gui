@@ -216,6 +216,12 @@ pub fn message_box(
             paint_subset(class),
           ]),
         )
+        title_bar.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+          let st_p = @style.style_for(self)
+          let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+          self.clip_rounded = rad_p > 0.0
+          self.style_clip_radius = rad_p
+        })
         title_bar.on_draw = Some(fn(
           self : @widget.Widget,
           p : @render.Painter,
@@ -254,6 +260,12 @@ pub fn message_box(
             paint_subset(class),
           ]),
         )
+        close_btn.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+          let st_p = @style.style_for(self)
+          let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+          self.clip_rounded = rad_p > 0.0
+          self.style_clip_radius = rad_p
+        })
         close_btn.on_draw = Some(fn(
           self : @widget.Widget,
           p : @render.Painter,
@@ -441,8 +453,6 @@ pub fn message_box(
             )
             let rad = @style.number_of(st.border_radius, @theme.radius_ctrl())
 
-            self.clip_rounded = rad > 0.0
-            self.style_clip_radius = rad
             fill_round_rect(p, 0.0, 0.0, r.w, r.h, rad)
             p.set_stroke_color(
               @style.color_of(st.border_color, @theme.theme_border()),
@@ -549,8 +559,6 @@ pub fn message_box(
           let st = @style.style_for(self)
           let rad = @style.number_of(st.border_radius, @theme.radius_overlay())
 
-          self.clip_rounded = rad > 0.0
-          self.style_clip_radius = rad
           p.set_fill_color(
             @style.color_of(st.background_color, @theme.theme_bg_panel()),
           )

@@ -247,6 +247,11 @@ pub(all) struct Widget {
   /// 上微动不该被它抢走悬停（否则开关提示/下拉会反复闪）。与
   /// `hit_pass_through` 的差别是后者连子件与点击一起让掉。
   mut hover_transparent : Bool
+  /// 绘制前样式同步钩子：在**裁切决策之前**调用，组件在这里按本帧样式
+  /// 声明「要不要按圆角裁、半径多少」。此前组件把这套写进 `on_draw`，而
+  /// `paint_at` 在调用 `on_draw` **之前**就要决定裁不裁——首帧永远读到旧值，
+  /// 自绘内容（输入框清空底色这类）就一直压着圆角。
+  mut on_pre_paint : ((Widget) -> Unit)?
   /// 混合模式（样式 `blend_mode` 落点，apply 写入）：本控件自绘与子树画在
   /// 其下内容之上时的混合算子，画完恢复 Normal。
   mut blend_paint : @render.BlendMode
@@ -348,6 +353,7 @@ pub fn Widget::new() -> Widget {
     comp: "",
     hit_pass_through: false,
     hover_transparent: false,
+    on_pre_paint: None,
     blend_paint: Normal,
     clip_content: false,
     tr_tx: 0.0,
@@ -1657,6 +1663,10 @@ pub fn Widget::paint_at(
   // 图片容器）就在自绘前裁——自绘与子件全吃裁切；旗是 on_draw 里才立的
   // （组件读样式半径的现行惯例）则在自绘后补裁——护住子件。两路同归
   // restore 回退。
+  match self.on_pre_paint {
+    Some(f) => f(self)
+    None => ()
+  }
   let clip_pre = self.clip_rounded && self.style_clip_radius > 0.0
   if clip_pre {
     let r = self.style_clip_radius.min(self.rect.w / 2.0).min(self.rect.h / 2.0)

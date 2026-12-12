@@ -168,6 +168,12 @@ fn chip(
     }
     sync_width()
     w.node.set_height(@yoga.fixed(height))
+    w.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+      let st_p = @style.style_for(self)
+      let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+      self.clip_rounded = rad_p > 0.0
+      self.style_clip_radius = rad_p
+    })
     w.on_draw = Some(fn(
       self : @widget.Widget,
       p : @render.Painter,
@@ -681,8 +687,6 @@ pub fn alert(
       let main = @style.color_of(s.color, "")
       p.set_fill_color(light)
       let rad = @style.number_of(s.border_radius, @theme.radius_ctrl())
-      self.clip_rounded = rad > 0.0
-      self.style_clip_radius = rad
       if rad > 0.0 {
         p.fill_round_rect(0.0, 0.0, r.w, r.h, rad)
       } else {

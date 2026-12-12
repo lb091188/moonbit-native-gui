@@ -322,6 +322,12 @@ fn build_calendar(
       skin,
     ]),
   )
+  panel.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+    let st_p = @style.style_for(self)
+    let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+    self.clip_rounded = rad_p > 0.0
+    self.style_clip_radius = rad_p
+  })
   panel.on_draw = Some(fn(
     self : @widget.Widget,
     p : @render.Painter,
@@ -330,8 +336,6 @@ fn build_calendar(
     let st = @style.style_for(self)
     let rad = @style.number_of(st.border_radius, @theme.radius_overlay())
 
-    self.clip_rounded = rad > 0.0
-    self.style_clip_radius = rad
     p.set_fill_color(
       @style.color_of(st.background_color, @theme.theme_bg_panel()),
     )

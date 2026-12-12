@@ -546,6 +546,12 @@ pub fn code_editor(
       ensure_caret()
       @widget.invalidate()
     }
+    w.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+      let st_p = @style.style_for(self)
+      let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+      self.clip_rounded = rad_p > 0.0
+      self.style_clip_radius = rad_p
+    })
     w.on_draw = Some(fn(
       self : @widget.Widget,
       p : @render.Painter,
@@ -561,8 +567,6 @@ pub fn code_editor(
       let tl = text_left()
       let sty = @style.style_for(self)
       let rad = @style.number_of(sty.border_radius, @theme.radius_ctrl())
-      self.clip_rounded = rad > 0.0
-      self.style_clip_radius = rad
       // 底色跟 CodeTheme（深浅各一套，与 code_view 同源）；描边/焦点走样式槽
       p.set_fill_color(ct.bg)
       if rad > 0.0 {
