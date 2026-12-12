@@ -329,11 +329,20 @@ pub fn input(
       }
       if clear_shown(self) && !off.off {
         let (cx, cy, cw, ch) = clear_box(r)
-        // 先盖一小块底色，长文本不至于和 ✕ 叠成一团
+        // 先盖一小块底色，长文本不至于和 ✕ 叠成一团。
+        // 这块是**自绘内容**，控件的圆角裁切盖不到它：`clip_rounded` 由本
+        // on_draw 才写入，paint_at 在调用前读到的仍是上一帧的值（首帧恒假），
+        // 于是只走「自绘后补裁子树」那条——直角底色会压掉右侧圆角。显式裁
+        // 一趟再画。
+        p.save()
+        if rad > 0.0 {
+          p.clip_round_rect(0.0, 0.0, r.w, r.h, rad)
+        }
         p.set_fill_color(
           @style.color_of(st.background_color, @theme.theme_bg_panel()),
         )
         p.fill_rect(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0)
+        p.restore()
         p.set_stroke_color(@theme.theme_text_secondary())
         p.set_line_width(1.0)
         p.begin_path()
