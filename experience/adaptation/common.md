@@ -2371,3 +2371,11 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **修法**：新增 `Widget::on_pre_paint` 钩子，`paint_at` 在裁切决策前调用；组件把「要不要裁 / 半径多少」搬进钩子（按本帧样式算），`on_draw` 里不再声明。八个组件迁入：entry / code_editor / datepicker×3 / datetime / display / message_box×2 / nav / overlay。
 - **为什么不是「组件自己裁一趟」**：那是逐个打补丁；系统后端的圆角裁剪还是近似实现（精确 mask 未做），每个组件都要重复一遍。钩子把决策时机修对，组件只表达意图。
 - **边界**：`view` 的裁切是条件式的（有底色/边框才裁），无条件置真会破坏 `overflow: visible`（真机白盒 `blend_overflow_wbtest` 当场红）——这类组件保留原条件，只是搬进钩子或维持原状。
+
+## 视觉回归用帧离线生图，不用截屏 · 2026-12-12
+
+- **结论**：`NATIVEGUI_FRAME_DUMP` 落的 PNG 是**绘制结果**，比截屏适合做回归——不需要屏幕录制权限（mac TCC 会拦）、不需要桌面会话（会话 0 / xvfb 都能跑）、不受窗口装饰与 DPI 缩放干扰，三平台同一条脚本。实测重复跑差异 **0 像素**。
+- **脚本**：`scripts/visual_smoke.sh`（mac / linux 走 bash；win 用 `scripts/win/gate-visual.ps1`，VM 无 bash 有 python3），比对走 `scripts/png_diff.py`（zlib 手解 PNG，零依赖，抗锯齿容差 + 差异图）。
+- **基线**：`测试文档/视觉基线/<平台>/<示例>.png`，平台间字体栅格不同必须各存各的；新增/改版先 `--update` 刷新并随改动一起提交。
+- **选集只要静态页**：`sysmonitor`（图表逐帧变）、`components`（动画）、`audio`/`video`（播放）进基线会每跑必红。真机实测 `sysmonitor` 两次差 2%，就是这么暴露的。
+- **Windows 脚本必须带 UTF-8 BOM**：PowerShell 5.1 按 ANSI 读无 BOM 的 .ps1，中文字面量（基线路径）会被写成乱码目录，表现为「`-Update` 说成功、实际找不到基线」。
