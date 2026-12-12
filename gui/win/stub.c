@@ -11528,6 +11528,13 @@ static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
     if (sw < 1 || sh < 1) {
       return 0; // 0×0（最小化）：不标记死，下帧再试
     }
+    // 窗口还没真正在屏上时不挂 Metal：此时挂的 CAMetalLayer 尚未完成布局，
+    // drawable 尺寸无效，首帧 present 会被合成器丢弃；而 l1.on 之后 drawRect
+    // 直接交帧给 Metal，CG 兜底也没了——真机症状「新窗/关于窗打开空白，动
+    // 鼠标才出内容」。先返回 0 让调用方走 CPU 贴帧，窗口显示后再挂。
+    if (![s.win isVisible]) {
+      return 0;
+    }
     // 视图改走 layer-backing：Metal 层挂上去（原 drawRect: 的 CG 直贴在
     // l1.on 时停手，见 drawRect:）
     [s.view setWantsLayer:YES];
@@ -11537,6 +11544,10 @@ static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
     l1_layer.maximumDrawableCount = 3;
     l1_layer.displaySyncEnabled = YES;
     [s.view setLayer:l1_layer];
+    // 挂层会重建 backing，尺寸要到下一次布局才生效：这里强制同步布局，
+    // 保证紧接着的 bind 与 present 拿到有效 drawable（否则首帧照旧被丢）。
+    [s.view layoutSubtreeIfNeeded];
+    [s.win layoutIfNeeded];
     void *surf = wm_l1_surface_metal(&s->l1, (__bridge void *)s.view.layer);
     if (surf == NULL) {
       s->l1.dead = 1;
