@@ -63,6 +63,14 @@ for name in "${names[@]}"; do
   if [ -z "$last" ]; then
     echo "  FAIL 没产出帧（启动即退？见 $dump/run.log）"; fail=1; continue
   fi
+  # 帧自检：空白/纯色帧既不写基线，也不判「与基线一致」——否则启动瞬间的
+  # 空帧一旦入库，之后永远 PASS。
+  if python3 scripts/png_diff.py --sanity "$last" > "/tmp/visual-$name-sanity.log" 2>&1; then
+    sed 's/^/  /' "/tmp/visual-$name-sanity.log"
+  else
+    sed 's/^/  /' "/tmp/visual-$name-sanity.log"
+    echo "  FAIL 帧自检未过（疑似空白帧，见 $dump/run.log）"; fail=1; continue
+  fi
   if [ "$UPDATE" = "1" ]; then
     cp "$last" "$BASE_DIR/$name.png"
     echo "  UPDATE 基线 -> $BASE_DIR/$name.png"

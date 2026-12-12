@@ -98,7 +98,38 @@ def write_png(path, width, height, rgba):
                 chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
 
 
+def sanity(path, min_ink=0.005, min_colors=16):
+    """帧健康自检：空白/纯色帧不该当基线，也不该与基线「一致」。
+
+    判据两条：与白底差异超过阈值的像素占比（界面一定有文字/边框/色块），
+    以及采样到的不同颜色数（文字抗锯齿会带来多档灰）。两者都过低即判
+    「这帧没画出东西」，避免把启动瞬间的空帧写进基线、之后永远 PASS。
+    """
+    try:
+        w, h, px = read_png(path)
+    except Exception as e:
+        print("SANITY ERR " + str(e))
+        return 2
+    total = w * h
+    ink = 0
+    colors = set()
+    step = max(1, total // 20000)
+    for i in range(0, total, step):
+        o = i * 4
+        r, g, b = px[o], px[o + 1], px[o + 2]
+        if r < 247 or g < 247 or b < 247:
+            ink += 1
+        colors.add((r >> 3, g >> 3, b >> 3))
+    ratio = ink / max(1, (total + step - 1) // step)
+    print("SANITY ink=%.3f%% colors=%d" % (ratio * 100, len(colors)))
+    ok = ratio >= min_ink and len(colors) >= min_colors
+    print("SANITY-RESULT " + ("PASS" if ok else "FAIL 疑似空白帧"))
+    return 0 if ok else 1
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "--sanity":
+        return sanity(argv[2]) if len(argv) > 2 else 2
     if len(argv) < 3:
         print(__doc__)
         return 2

@@ -2250,7 +2250,7 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 
 - **读数**（1400×900 典型页 30 行「按钮+输入框+文本」，20 帧均值）：mac 开发机全窗 0.8ms/帧；company Linux 容器（natigui-linux）全窗 2ms/帧；win10 QEMU 虚拟机（无 GPU 直通、低端 vCPU，Windows 纯光栅 + DWrite 文字路径）全窗 27ms/帧。**三平台小脏区 90×32 全部 <0.5ms/帧**，relayout 三平台恒 0ms。
 - **判据落定**：控件级动效（脏区跟控件走）在最低档的 Windows 纯光栅上仍有 30 倍帧预算余量——「仿射与颜色类全档可跑」的分档方针有了全平台实测底。全窗级重绘 27ms 贴线只在 QEMU 低端 vCPU 出现，正是「大面积归 GPU 档」要接走的那一档。
-- **跑法**：`moon run experiment/anim_cost_bench`（纯位图绘制，无头可跑）；远端经 `bash scripts/local_ci.sh sync` 后 `ssh company "docker exec natigui-linux bash -c 'cd /work/repo && moon run experiment/anim_cost_bench'"`、win10 开机（`virsh --connect qemu:///system start win10`，libvirt 组免 sudo，sshd 约 60s 起来）后 `ssh win10 "cd C:/natigui/repo; moon run experiment/anim_cost_bench"`。
+- **跑法**：`moon run experiment/anim_cost_bench`（纯位图绘制，无头可跑）；远端经 `bash scripts/local_ci.sh sync` 后 `ssh home "docker exec natigui-linux bash -c 'cd /work/repo && moon run experiment/anim_cost_bench'"`、win10 开机（`ssh home "virsh --connect qemu:///system start win10"`，libvirt 组免 sudo，sshd 约 60s 起来）后 `ssh win10-home "cd C:/natigui/repo; moon run experiment/anim_cost_bench"`。
 
 ## Style 加字段的同步清单：merge 字段表漏项致组件链路全丢——2026-11-18，CPU 视觉批真机复验
 
@@ -2378,4 +2378,5 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **脚本**：`scripts/visual_smoke.sh`（mac / linux 走 bash；win 用 `scripts/win/gate-visual.ps1`，VM 无 bash 有 python3），比对走 `scripts/png_diff.py`（zlib 手解 PNG，零依赖，抗锯齿容差 + 差异图）。
 - **基线**：`测试文档/视觉基线/<平台>/<示例>.png`，平台间字体栅格不同必须各存各的；新增/改版先 `--update` 刷新并随改动一起提交。
 - **选集只要静态页**：`sysmonitor`（图表逐帧变）、`components`（动画）、`audio`/`video`（播放）进基线会每跑必红。真机实测 `sysmonitor` 两次差 2%，就是这么暴露的。
+- **帧自检（`png_diff.py --sanity`）**：空白/纯色帧既不写基线也不判「与基线一致」——判据是「与白底差异像素占比」+「采样颜色数」，两者都过低即拒绝。没有这道闸时，首次 `--update` 若抓到启动瞬间的空帧，就会把空白固化成基线，之后永远 PASS。
 - **Windows 脚本必须带 UTF-8 BOM**：PowerShell 5.1 按 ANSI 读无 BOM 的 .ps1，中文字面量（基线路径）会被写成乱码目录，表现为「`-Update` 说成功、实际找不到基线」。

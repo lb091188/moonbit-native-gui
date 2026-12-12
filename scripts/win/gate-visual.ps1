@@ -38,6 +38,10 @@ foreach ($e in $Examples) {
   $frames = Get-ChildItem $dump -Filter *.png -ErrorAction SilentlyContinue | Sort-Object Name
   if ($frames.Count -eq 0) { Write-Output "  FAIL 没产出帧"; $fail = 1; continue }
   $last = $frames[-1].FullName
+  # 帧自检：空白/纯色帧不写基线、也不判一致
+  $sanity = & python (Join-Path $repo 'scripts\png_diff.py') --sanity $last 2>&1
+  $sanity | ForEach-Object { Write-Output "  $_" }
+  if ($LASTEXITCODE -ne 0) { Write-Output "  FAIL 帧自检未过(疑似空白帧)"; $fail = 1; continue }
   $target = Join-Path $base "$e.png"
   if ($Update) {
     Copy-Item $last $target -Force
