@@ -505,6 +505,11 @@ pub fn tooltip(
               tooltip_pane(tip, font, skin=paint_subset(class)),
               ax,
               ay,
+              // 轻提示不是模态：点外放行，让概率命中穿到页面控件。用模态档
+              // （缺省 true）时，气泡所在图层满窗参与命中，指针在锚点上微动
+              // 就会命中图层自身 → 锚点 hover 变 false → 收起 → 再开，反复
+              // 闪（真机「按钮内移动不断触发悬浮提示」）。
+              dismiss_on_outside=false,
               anchor=Some(anchor),
             )
           })
