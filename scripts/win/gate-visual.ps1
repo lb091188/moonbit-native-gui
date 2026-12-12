@@ -1,4 +1,4 @@
-# 视觉回归冒烟（Windows）：与 scripts/visual_smoke.sh 同一套判据——
+﻿# 视觉回归冒烟（Windows）：与 scripts/visual_smoke.sh 同一套判据——
 # 跑示例时用 NATIVEGUI_FRAME_DUMP 逐帧落 PNG，取末帧与基线比像素。
 # 抓的是绘制结果不是截屏，所以不需要桌面会话与录屏权限，会话 0 也能跑。
 #
