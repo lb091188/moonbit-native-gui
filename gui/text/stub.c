@@ -3088,8 +3088,10 @@ int rt_caret_x(int64_t h, int byte, double box_w, double box_h, double *out_x) {
     if (!rt_mac_line_geo(s, k, box_w, box_h, &b0, &b1, &lx, &ly, &lh, &p)) {
       return 0;
     }
-    /* byte 不在本行（且不是最后一行）→ 下一行；最后一行兜底 */
-    if (byte >= b1 && k < n - 1) {
+    /* byte 落在本行之外（严格大于行尾）才进下一行：byte == b1 是本行
+     * 行尾，caret 应贴在本行右缘——跳下一行会让「行尾高亮/行尾光标」的
+     * x 变成下一行行首（多行全选时高亮被压成 1px，真机「多行标记不对」）。 */
+    if (byte > b1 && k < n - 1) {
       pt_para_free(p);
       continue;
     }

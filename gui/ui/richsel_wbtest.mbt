@@ -109,3 +109,85 @@ test "rich_text：混排命中落字符边界、拖选区间即原文子串" {
   find2(root2)
   assert_true(none_found.val, msg="非可选档不该进选中登记")
 }
+
+///|
+/// 多行全选的高亮覆盖：每行都应铺满该行的选中区间。单行用例盖不到折行
+/// 与换行两类断行，真机「多行标记不对」正是从这里漏出去的。
+test "rich_text 多行全选：高亮的行盒覆盖与文字行对齐" {
+  if !ui_text_guard() {
+    return
+  }
+  let src = "第一行文字足够长会在窄盒里折成两行\n第二段文字"
+  let at = @text.AttributedText::new(src, wrap=true)
+  at.set_font(@text.Font::new("", 14.0))
+  let node = rich_text(at, selectable=true)
+  let (root, _w) = rich_mount(node, 180.0, 240.0)
+  let target : Ref[@widget.Widget?] = Ref(None)
+  fn find(t : @widget.Widget) -> Unit {
+    if target.val is None && sel_states.val.get(t.id) is Some(_) {
+      target.val = Some(t)
+    }
+    for k in t.kids {
+      find(k)
+    }
+  }
+
+  find(root)
+  let ctl = target.val.unwrap()
+  let state = match sel_states.val.get(ctl.id) {
+    Some(s) => s
+    None => abort("选中态没装起来")
+  }
+  let boxes = at.line_boxes(ctl.rect.w, ctl.rect.h)
+  assert_true(boxes.length() >= 2, msg="窄盒没折出多行（行盒 \{boxes.length()} 行）")
+  state.ed.select_all()
+  let bm = @render.Bitmap::new(180, 240)
+  let p = @render.Painter::new(bm)
+  root.paint(p)
+  p.end()
+  // 对称性：每行行首字节的 caret_x 必须落在该行左缘（不能因为行尾归行
+  // 而把下一行行首也算到上一行右缘）
+  for i, lb in boxes {
+    let x = match at.caret_x(lb.byte_start, ctl.rect.w, ctl.rect.h) {
+      Some(v) => v
+      None => abort("caret_x 缺值（行 \{i} 首）")
+    }
+    assert_true(
+      (x - lb.x).abs() < 2.0,
+      msg="第 \{i} 行行首 caret_x=\{x} 不在行左缘 lb.x=\{lb.x}",
+    )
+  }
+  let hl = match @render.Color::parse(@theme.theme_primary_light()) {
+    Some(c) => c
+    None => abort("高亮色解析失败")
+  }
+  // 每行扫描行盒中线：区间内至少要有高亮色像素（字形只在离散点遮挡）
+  for i, lb in boxes {
+    let lo = lb.byte_start
+    let hi = lb.byte_end
+    let x0 = match at.caret_x(lo, ctl.rect.w, ctl.rect.h) {
+      Some(v) => v
+      None => abort("caret_x 缺值（行 \{i}）")
+    }
+    let x1 = match at.caret_x(hi, ctl.rect.w, ctl.rect.h) {
+      Some(v) => v
+      None => abort("caret_x 缺值（行 \{i} 尾）")
+    }
+    let py = (ctl.rect.y + lb.y + lb.h / 2.0).to_int()
+    let mut hits = 0
+    let mut px = (ctl.rect.x + x0 + 1.0).to_int()
+    let px_end = (ctl.rect.x + x1 - 1.0).to_int()
+    while px < px_end {
+      let (r, g, b, a) = color_of(bm, px, py)
+      if a > 200 && (r - hl.r).abs() < 12 && (g - hl.g).abs() < 12 &&
+        (b - hl.b).abs() < 12 {
+        hits = hits + 1
+      }
+      px = px + 2
+    }
+    assert_true(
+      hits > 0,
+      msg="第 \{i} 行没有高亮像素（x0=\{x0} x1=\{x1} y=\{lb.y} h=\{lb.h} 采样 \{(px_end - (ctl.rect.x + x0 + 1.0).to_int()) / 2} 点）",
+    )
+  }
+}
