@@ -583,13 +583,17 @@ pub(all) struct RTLineBox {
   x : Double
   y : Double
   h : Double
+  /// 行宽：选中高亮的右端点靠它，不能靠 byte_end 的 caret_x——折行点上
+  /// 上一行 byte_end 与下一行 byte_start 是同一个字节，那一点既有「上行
+  /// 行尾」也有「下行行首」两个合法位置，按字节反查必然二选一。
+  w : Double
 }
 
 ///|
 extern "c" fn rt_line_count(h : Int64, box_w : Double, box_h : Double) -> Int32 = "rt_line_count"
 
 ///|
-#borrow(out_b0, out_b1, out_x, out_y, out_h)
+#borrow(out_b0, out_b1, out_x, out_y, out_h, out_w)
 extern "c" fn rt_line_box(
   h : Int64,
   line : Int32,
@@ -600,6 +604,7 @@ extern "c" fn rt_line_box(
   out_x : Ref[Double],
   out_y : Ref[Double],
   out_h : Ref[Double],
+  out_w : Ref[Double],
 ) -> Int32 = "rt_line_box"
 
 ///|
@@ -643,13 +648,15 @@ pub fn AttributedText::line_boxes(
     let x = Ref(0.0)
     let y = Ref(0.0)
     let hh = Ref(0.0)
-    if rt_line_box(h, i, box_w, box_h, b0, b1, x, y, hh) == 1 {
+    let ww = Ref(0.0)
+    if rt_line_box(h, i, box_w, box_h, b0, b1, x, y, hh, ww) == 1 {
       out.push({
         byte_start: b0.val,
         byte_end: b1.val,
         x: x.val,
         y: y.val,
         h: hh.val,
+        w: ww.val,
       })
     }
   }

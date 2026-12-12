@@ -72,9 +72,22 @@ pub fn rich_text(
                 let lo = a.max(lb.byte_start)
                 let hi = b.min(lb.byte_end)
                 if hi > lo {
-                  let x0 = at.caret_x(lo, r.w, r.h)
-                  let x1 = at.caret_x(hi, r.w, r.h)
-                  match (x0, x1) {
+                  // 端点用行盒几何定，不用字节反查 x：折行点上上一行
+                  // byte_end 与下一行 byte_start 是同一个字节，caret_x
+                  // 只能返回其中一行的位置，行尾会被拉到下行行首、宽度
+                  // 塌成 1px（多行全选只有首行有高亮）。行内部分仍走
+                  // caret_x，它落在本行内部时无歧义。
+                  let sx = if lo == lb.byte_start {
+                    Some(lb.x)
+                  } else {
+                    at.caret_x(lo, r.w, r.h)
+                  }
+                  let ex = if hi == lb.byte_end {
+                    Some(lb.x + lb.w)
+                  } else {
+                    at.caret_x(hi, r.w, r.h)
+                  }
+                  match (sx, ex) {
                     (Some(c0), Some(c1)) => {
                       p.set_fill_color(@theme.theme_primary_light())
                       p.fill_rect(c0, lb.y, (c1 - c0).max(1.0), lb.h)

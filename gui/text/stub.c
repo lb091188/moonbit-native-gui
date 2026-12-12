@@ -1035,12 +1035,13 @@ int rt_line_count(int64_t h, double box_w, double box_h) {
 
 int rt_line_box(int64_t h, int line, double box_w, double box_h,
                 int32_t *out_b0, int32_t *out_b1, double *out_x, double *out_y,
-                double *out_h);
+                double *out_h, double *out_w);
 int rt_line_box(int64_t h, int line, double box_w, double box_h,
                 int32_t *out_b0, int32_t *out_b1, double *out_x, double *out_y,
-                double *out_h) {
+                double *out_h, double *out_w) {
   Rt *r = rt_of(h);
-  if (!r || !out_b0 || !out_b1 || !out_x || !out_y || !out_h) {
+  if (!r || !out_b0 || !out_b1 || !out_x || !out_y || !out_h ||
+      !out_w) {
     return 0;
   }
   double dx, dy;
@@ -1071,6 +1072,8 @@ int rt_line_box(int64_t h, int line, double box_w, double box_h,
   /* 行左缘与行顶：index_to_pos 的 x 已含 pango 内部对齐；y 用 iter 的 yrange */
   PangoRectangle pos = {0, 0, 0, 0};
   pango_layout_index_to_pos(layout, b0, &pos);
+  PangoRectangle logical = {0, 0, 0, 0};
+  pango_layout_line_get_extents(ln, NULL, &logical);
   PangoLayoutIter *it = pango_layout_get_iter(layout);
   double lx = 0.0, ly = 0.0, lh = 0.0;
   if (it != NULL) {
@@ -1095,6 +1098,7 @@ int rt_line_box(int64_t h, int line, double box_w, double box_h,
   *out_x = lx;
   *out_y = ly;
   *out_h = lh;
+  *out_w = (double)logical.width / PANGO_SCALE;
   return 1;
 }
 
@@ -2887,7 +2891,7 @@ int rt_draw_cr(int64_t cr_id, int64_t h, double x, double y, double box_w,
  * 排版好的 PtPara 交还给调用方（rt_caret_x 的行内逐字量复用），否则就地释放 */
 static int rt_mac_line_geo(MacRT *s, int line, double box_w, double box_h,
                            int *b0, int *b1, double *lx, double *ly,
-                           double *lh, PtPara **pp) {
+                           double *lh, double *lw, PtPara **pp) {
   PtPara *p = rt_para(s, 0, 0, 0, 255);
   if (p == NULL) {
     return 0;
@@ -2948,6 +2952,9 @@ static int rt_mac_line_geo(MacRT *s, int line, double box_w, double box_h,
   *lx = ddx + ldx;
   *ly = y;
   *lh = box_h_line;
+  if (lw != NULL) {
+    *lw = p->lines[line].width;
+  }
   if (pp != NULL) {
     *pp = p;
   } else {
@@ -2975,17 +2982,19 @@ int rt_line_count(int64_t h, double box_w, double box_h) {
 
 int rt_line_box(int64_t h, int line, double box_w, double box_h,
                 int32_t *out_b0, int32_t *out_b1, double *out_x, double *out_y,
-                double *out_h);
+                double *out_h, double *out_w);
 int rt_line_box(int64_t h, int line, double box_w, double box_h,
                 int32_t *out_b0, int32_t *out_b1, double *out_x, double *out_y,
-                double *out_h) {
+                double *out_h, double *out_w) {
   MacRT *s = rt_of(h);
-  if (s == NULL || !out_b0 || !out_b1 || !out_x || !out_y || !out_h) {
+  if (s == NULL || !out_b0 || !out_b1 || !out_x || !out_y || !out_h ||
+      !out_w) {
     return 0;
   }
   int b0 = 0, b1 = 0;
-  double lx = 0.0, ly = 0.0, lh = 0.0;
-  if (!rt_mac_line_geo(s, line, box_w, box_h, &b0, &b1, &lx, &ly, &lh, NULL)) {
+  double lx = 0.0, ly = 0.0, lh = 0.0, lw = 0.0;
+  if (!rt_mac_line_geo(s, line, box_w, box_h, &b0, &b1, &lx, &ly, &lh, &lw,
+                       NULL)) {
     return 0;
   }
   *out_b0 = b0;
@@ -2993,6 +3002,7 @@ int rt_line_box(int64_t h, int line, double box_w, double box_h,
   *out_x = lx;
   *out_y = ly;
   *out_h = lh;
+  *out_w = lw;
   return 1;
 }
 
@@ -3013,7 +3023,8 @@ int rt_hit(int64_t h, double x, double y, double box_w, double box_h,
   for (int k = 0; k < n; k++) {
     int b0 = 0, b1 = 0;
     double lx = 0.0, ly = 0.0, lh = 0.0;
-    if (!rt_mac_line_geo(s, k, box_w, box_h, &b0, &b1, &lx, &ly, &lh, NULL)) {
+    if (!rt_mac_line_geo(s, k, box_w, box_h, &b0, &b1, &lx, &ly, &lh, NULL,
+                              NULL)) {
       return 0;
     }
     if (y >= ly + lh && k < n - 1) {
@@ -3085,7 +3096,8 @@ int rt_caret_x(int64_t h, int byte, double box_w, double box_h, double *out_x) {
     int b0 = 0, b1 = 0;
     double lx = 0.0, ly = 0.0, lh = 0.0;
     PtPara *p = NULL;
-    if (!rt_mac_line_geo(s, k, box_w, box_h, &b0, &b1, &lx, &ly, &lh, &p)) {
+    if (!rt_mac_line_geo(s, k, box_w, box_h, &b0, &b1, &lx, &ly, &lh, NULL,
+                              &p)) {
       return 0;
     }
     /* byte 落在本行之外（严格大于行尾）才进下一行：byte == b1 是本行
@@ -3253,9 +3265,9 @@ int rt_line_count(int64_t h, double box_w, double box_h) {
 
 int rt_line_box(int64_t h, int line, double box_w, double box_h,
                 int32_t *out_b0, int32_t *out_b1, double *out_x, double *out_y,
-                double *out_h) {
+                double *out_h, double *out_w) {
   (void)h; (void)line; (void)box_w; (void)box_h; (void)out_b0; (void)out_b1;
-  (void)out_x; (void)out_y; (void)out_h;
+  (void)out_x; (void)out_y; (void)out_h; (void)out_w;
   return 0;
 }
 

@@ -1628,9 +1628,10 @@ extern "C" int rt_line_count(int64_t h, double box_w, double box_h) {
 
 extern "C" int rt_line_box(int64_t h, int line, double box_w, double box_h,
                            int32_t *out_b0, int32_t *out_b1, double *out_x,
-                           double *out_y, double *out_h) {
+                           double *out_y, double *out_h, double *out_w) {
   PtwSession *s = ptw_session_of(h);
-  if (s == nullptr || !out_b0 || !out_b1 || !out_x || !out_y || !out_h) {
+  if (s == nullptr || !out_b0 || !out_b1 || !out_x || !out_y || !out_h ||
+      !out_w) {
     return 0;
   }
   IDWriteTextLayout *layout =
@@ -1701,6 +1702,32 @@ extern "C" int rt_line_box(int64_t h, int line, double box_w, double box_h,
   *out_x = static_cast<double>(px) + dx;
   *out_y = static_cast<double>(py) + dy;
   *out_h = line_h;
+  // 行宽：取本行最后一个非换行字符的右缘（走 trailing=TRUE 的 hit test）。
+  // 不用「下一行行首 x - 本行行首 x」——折行点上两行共用一个字节偏移，
+  // 按位置反查会落错行。空行给 0。
+  double line_w = 0.0;
+  {
+    const UINT32 line_end =
+        tpos + lms[line].length -
+        (lms[line].newlineLength < lms[line].length ? lms[line].newlineLength
+                                                    : 0);
+    if (line_end > tpos) {
+      float rx = 0.0f;
+      float ry = 0.0f;
+      DWRITE_HIT_TEST_METRICS hm2 = {};
+      IDWriteTextLayout *lay2 =
+          ptw_session_layout(s, static_cast<int>(ceil(box_w)), false);
+      if (lay2 != nullptr) {
+        lay2->HitTestTextPosition(line_end - 1, TRUE, &rx, &ry, &hm2);
+        lay2->Release();
+        line_w = static_cast<double>(rx) - static_cast<double>(px);
+        if (line_w < 0.0) {
+          line_w = 0.0;
+        }
+      }
+    }
+  }
+  *out_w = line_w;
   return 1;
 }
 
