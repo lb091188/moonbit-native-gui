@@ -82,6 +82,7 @@ typedef struct WmL1 {
   int on;     // GPU 档挂上：各臂贴像素路径据此停手
   int dead;   // 该窗永久回退（对象建不出 / present 失败）
   int stale;  // 离开过最小化：下次呈现前强制走 surface 重建重配
+  int fail_streak; // 连续取不到有效 drawable 的次数（mac 上首帧窗口未布局会踩）
   char note[96]; // 本窗回退原因（呈现档读数用；挂上 GPU 时为空）
   int src_stype;              // 0 = 未暂存；否则 WGPUSType_SurfaceSource* 值
   unsigned char src_desc[64]; // 建 surface 的平台源描述符整块（重建时照抄）
@@ -1361,6 +1362,11 @@ void wm_window_request_redraw(int64_t id) {
 }
 
 int wm_take_repaint_request(int64_t id) {
+  (void)id;
+  return 0;
+}
+
+int wm_l1_health(int64_t id) {
   (void)id;
   return 0;
 }
@@ -6536,6 +6542,11 @@ int wm_take_repaint_request(int64_t id) {
   return 0;
 }
 
+int wm_l1_health(int64_t id) {
+  (void)id;
+  return 0;
+}
+
 /* 隐藏驻留（W23）：gtk_widget_hide 撤 map + XWithdrawWindow 向 WM 撤管。
  * 语义区别于 XIconifyWindow（最小化进任务栏），这里是完全消失、进程照活。
  * 只在 X11 会话生效（本主链路口径）；幂等：已隐藏再调直接返回。 */
@@ -11135,6 +11146,22 @@ int wm_take_repaint_request(int64_t id) {
   }
 }
 
+/* 呈现档健康读数（自动化验收用）：0 = 未挂 GPU 档（CPU 贴帧），
+ * 1 = 已挂且健康，2 = 已回退（dead）。无头探针据此断言「开窗后要么
+ * 挂上、要么已回退」，不会停在一个既不挂也不画的状态。 */
+int wm_l1_health(int64_t id) {
+  @autoreleasepool {
+    WMState *s = wm_state(id);
+    if (s == nil) {
+      return 0;
+    }
+    if (s->l1.dead) {
+      return 2;
+    }
+    return s->l1.on ? 1 : 0;
+  }
+}
+
 // 隐藏驻留（W23）：orderOut 撤出屏幕、进程照活，语义区别于 miniaturize
 // （最小化进 Dock）。Cocoa 的 frame 不随 orderOut 丢，makeKeyAndOrderFront
 // 原位唤回，无需像 GTK/Win32 那样另存坐标。幂等：已隐藏再调直接返回。
@@ -11608,7 +11635,13 @@ static int wm_l1_try(WMState *s, const unsigned char *rgba, int bw, int bh) {
       }
     }
   }
-  return wm_l1_window_present(&s->l1, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
+  int l1r = wm_l1_window_present(&s->l1, rgba, bw, bh, sw, sh, -1, -1, -1, -1);
+  if (l1r != 1) {
+    // present 失败（含连续取不到 drawable 标死）：摘层让 CPU 贴帧重新可见
+    wm_l1_fallback_view(s);
+    return 0;
+  }
+  return 1;
 }
 
 // present：把帧拷进本层缓冲再请重画（真正的贴像素在下一次 drawRect:，
@@ -15111,6 +15144,11 @@ int wm_take_repaint_request(int64_t id) {
   (void)id;
   return 0;
 }
+
+int wm_l1_health(int64_t id) {
+  (void)id;
+  return 0;
+}
 int wm_window_had_focus(int64_t id) { (void)id; return 0; }
 void wm_window_move(int64_t id, int x, int y) { (void)id; (void)x; (void)y; }
 void wm_window_origin(int64_t id, int32_t *out_x, int32_t *out_y) {
@@ -16462,8 +16500,19 @@ int wm_l1_window_present(WmL1 *st, const unsigned char *rgba, int bw, int bh,
     if (stx.texture != NULL) {
       p_wgpuTextureRelease(stx.texture);
     }
+    st->fail_streak++;
+    // 连续两帧拿不到 drawable（mac 上首帧窗口未布局时 nextDrawable 为 nil；
+    // wgpu 会回非 Optimal）→ 该窗回退 CPU 贴帧并摘 Metal 层，否则 l1.on
+    // 仍为真、drawRect 继续停手，屏幕空白直到下一次 present（真机：同一
+    // 个开窗操作时而正常时而空白）。
+    if (st->fail_streak >= 2) {
+      l1_note_set(st, "连续取不到 drawable，GPU 档回退 CPU 贴帧");
+      st->dead = 1;
+      return 0;
+    }
     return 1;
   }
+  st->fail_streak = 0;
   WGPUCommandEncoder enc = p_wgpuDeviceCreateCommandEncoder(g_l1_device, NULL);
   if (enc == NULL) {
     l1_note_set(st, "encoder 建不出");

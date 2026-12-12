@@ -1,0 +1,8 @@
+import {
+  "NoahLiu/native-gui/ui",
+  "NoahLiu/native-gui/widget",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

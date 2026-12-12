@@ -37,6 +37,14 @@ pub fn Window::take_repaint_request(self : Window) -> Bool {
 }
 
 ///|
+/// 呈现档健康读数（自动化验收）：0 = 未挂 GPU 档（CPU 贴帧，有内容），
+/// 1 = 已挂且 present 正常，2 = 已回退（dead，摘了 Metal 层走 CPU）。
+/// 三种状态都能出内容；停在「挂了但 present 一直失败」才是缺陷。
+pub fn Window::l1_health(self : Window) -> Int32 {
+  wm_l1_health(self.id)
+}
+
+///|
 /// 摆到屏幕坐标（弹层按「owner 原点 + 锚点的窗口内矩形」算）。
 pub fn Window::move_to(self : Window, x : Int32, y : Int32) -> Unit {
   wm_window_move(self.id, x, y)
