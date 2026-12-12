@@ -1685,6 +1685,8 @@ extern "C" int rt_line_box(int64_t h, int line, double box_w, double box_h,
   DWRITE_HIT_TEST_METRICS hitm = {};
   layout->HitTestTextPosition(tpos, FALSE, &px, &py, &hitm);
   int b0 = ptw_bidx(s->text, s->tlen, static_cast<int>(tpos));
+  // 行末 = 下一行起点（开区间）；末行到全文末尾。折行点上两行共用同一
+  // 字节，行尾几何由 out_w 给出，调用方不要再用字节位反查行尾。
   int b1 = s->tlen;
   if (static_cast<UINT32>(line) + 1 < count) {
     b1 = ptw_bidx(s->text, s->tlen,

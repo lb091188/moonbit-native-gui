@@ -1060,8 +1060,8 @@ int rt_line_box(int64_t h, int line, double box_w, double box_h,
     return 0;
   }
   int b0 = (int)ln->start_index;
-  /* 行末 = 下一行起点；末行到全文末尾（省略号档行尾会被钳在省略号处，
-   * 这里按字节口径给全文末，高亮多铺的部分在空字节上不可见，可接受） */
+  /* 行末 = 下一行起点（开区间）；末行到全文末尾。折行点上两行共用同一
+   * 字节，行尾几何由 out_w 给出，调用方不要再用字节位反查行尾。 */
   int b1 = r->tlen;
   if (line + 1 < n) {
     PangoLayoutLine *nxt = pango_layout_get_line_readonly(layout, line + 1);

@@ -161,18 +161,13 @@ test "rich_text 多行全选：高亮的行盒覆盖与文字行对齐" {
     Some(c) => c
     None => abort("高亮色解析失败")
   }
-  // 每行扫描行盒中线：区间内至少要有高亮色像素（字形只在离散点遮挡）
+  // 每行扫描行盒中线：区间内至少要有高亮色像素（字形只在离散点遮挡）。
+  // 行尾几何用行盒宽度 `w`，不用 `caret_x(byte_end)`：折行点上 byte_end
+  // 与下一行 byte_start 是同一个字节，按字节反查会得到下一行行首，高亮
+  // 被压成 0 宽（`RTLineBox.w` 的注释已说明这条口径）。
   for i, lb in boxes {
-    let lo = lb.byte_start
-    let hi = lb.byte_end
-    let x0 = match at.caret_x(lo, ctl.rect.w, ctl.rect.h) {
-      Some(v) => v
-      None => abort("caret_x 缺值（行 \{i}）")
-    }
-    let x1 = match at.caret_x(hi, ctl.rect.w, ctl.rect.h) {
-      Some(v) => v
-      None => abort("caret_x 缺值（行 \{i} 尾）")
-    }
+    let x0 = lb.x
+    let x1 = lb.x + lb.w
     let py = (ctl.rect.y + lb.y + lb.h / 2.0).to_int()
     let mut hits = 0
     let mut px = (ctl.rect.x + x0 + 1.0).to_int()
