@@ -1360,6 +1360,11 @@ void wm_window_request_redraw(int64_t id) {
   InvalidateRect(w->hwnd, NULL, FALSE);
 }
 
+int wm_take_repaint_request(int64_t id) {
+  (void)id;
+  return 0;
+}
+
 /* 隐藏驻留（W23）：SW_HIDE + 记客户区左上角的屏幕坐标供 show 复位。
  * 幂等：已隐藏再调直接返回。 */
 void wm_hide(int64_t id) {
@@ -6526,6 +6531,11 @@ void wm_window_request_redraw(int64_t id) {
   }
 }
 
+int wm_take_repaint_request(int64_t id) {
+  (void)id;
+  return 0;
+}
+
 /* 隐藏驻留（W23）：gtk_widget_hide 撤 map + XWithdrawWindow 向 WM 撤管。
  * 语义区别于 XIconifyWindow（最小化进任务栏），这里是完全消失、进程照活。
  * 只在 X11 会话生效（本主链路口径）；幂等：已隐藏再调直接返回。 */
@@ -9806,6 +9816,10 @@ typedef struct {
 @public
   int sid;
   int need_draw;
+  // 框架级「请重绘一帧」请求：由本桩在需要框架重画时置位（显示完成、
+  // 弹层内容就绪、外部 request_redraw），主循环每拍消费一次。与 need_draw
+  // 分开——后者是 C 自己的贴帧标志（WM_PAINT/expose 消费）。
+  int repaint_req;
   int resized;
   int closing;
   int focus_lost;
@@ -11069,6 +11083,7 @@ void wm_show(int64_t id) {
       s->shown_ev = 1; // 首次显示不发，只有隐藏过的窗才有「唤回」
     }
     s->need_draw = 1;
+    s->repaint_req = 1; // 显示完成：请框架补一帧（首帧可能早于上屏被丢）
     wm_pump(); // 把映射请求推出去，别让首帧等到下一次 wait
   }
 }
@@ -11087,6 +11102,7 @@ static void wm_popup_materialize(WMState *s) {
   }
   [s.view setNeedsDisplay:YES];
   s->need_draw = 1; // 显示后再补一帧：上屏时序不依赖任何平台回调
+  s->repaint_req = 1; // 同上：交给框架重画，别指望平台回调
 }
 
 /* 请求该窗下一帧重画：原生弹层 mount 内容后调（show 时内容还没挂上，
@@ -11098,9 +11114,24 @@ void wm_window_request_redraw(int64_t id) {
       return;
     }
     s->need_draw = 1;
+    s->repaint_req = 1;
     if (s.view != nil) {
       [s.view setNeedsDisplay:YES];
     }
+  }
+}
+
+int wm_take_repaint_request(int64_t id) {
+  @autoreleasepool {
+    if (id <= 0 || id >= WM_MAX_WINDOWS) {
+      return 0;
+    }
+    WMState *s = wm_state(id);
+    if (s == nil || !s->repaint_req) {
+      return 0;
+    }
+    s->repaint_req = 0;
+    return 1;
   }
 }
 
@@ -15061,6 +15092,11 @@ void wm_window_set_popup(int64_t id, int64_t owner_id, int want_focus) {
   (void)id; (void)owner_id; (void)want_focus;
 }
 void wm_window_request_redraw(int64_t id) { (void)id; }
+
+int wm_take_repaint_request(int64_t id) {
+  (void)id;
+  return 0;
+}
 int wm_window_had_focus(int64_t id) { (void)id; return 0; }
 void wm_window_move(int64_t id, int x, int y) { (void)id; (void)x; (void)y; }
 void wm_window_origin(int64_t id, int32_t *out_x, int32_t *out_y) {

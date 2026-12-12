@@ -29,6 +29,14 @@ pub fn Window::request_redraw(self : Window) -> Unit {
 }
 
 ///|
+/// 取并清「框架请重绘」请求：平台在「窗口真正显示完成」「弹层内容就绪」
+/// 「外部 request_redraw」这些时刻置位，主循环每拍消费一次后标脏重画。
+/// 平台没有这条通道时恒 false（其余平台靠各自的 expose/invalidate 路径）。
+pub fn Window::take_repaint_request(self : Window) -> Bool {
+  wm_take_repaint_request(self.id) == 1
+}
+
+///|
 /// 摆到屏幕坐标（弹层按「owner 原点 + 锚点的窗口内矩形」算）。
 pub fn Window::move_to(self : Window, x : Int32, y : Int32) -> Unit {
   wm_window_move(self.id, x, y)

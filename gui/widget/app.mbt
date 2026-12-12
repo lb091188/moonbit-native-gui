@@ -2004,6 +2004,12 @@ fn WindowHost::step_tail(self : WindowHost) -> Bool {
   }
   for a in host_windows() {
     a.pump_ime()
+    // 平台侧「请重绘」：窗口显示完成 / 弹层内容就绪 / 外部 request_redraw。
+    // 首帧常在窗口上屏之前画完并被丢弃，靠这条通道让框架补画一拍，不依赖
+    // 用户动鼠标（真机「新窗打开空白，动鼠标才出内容」的通用收口）。
+    if a.session.window.take_repaint_request() {
+      a.schedule_paint()
+    }
     if a.session.dirty {
       a.paint_frame()
     }
