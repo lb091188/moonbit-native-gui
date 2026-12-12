@@ -2350,3 +2350,16 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **根因一层**：「没轮到它画」≠「不在屏上」——「本帧被画到」这个代理判据只在整窗重绘下与可见性等价；局部重绘与条带重绘是它的反例。凡是「用绘制遍历的副产品当可见性判据」的设计都要过这两类反例。
 - **修法**：`is_painted` 不过时做几何复核——`Widget::still_on_screen(root)` 从最近上屏窗的根向下反查（控件无父引用，反着走），路径全可见且每块与全窗视口相交（`transform_expanded_rect` 判交，与绘制剔除同口径，旋转缩放不误判）才续表；真离屏 / 被藏 / 离树照摘，`anim_clock_beat` 摘表与 `reschedule` 顺手清账两处同口径。复核只在 `is_painted` 为假时发生，常态零开销，「表空即停」的空闲零唤醒收益原样保留。
 - **验证纪律**：回归要先断言 bug 真复现（悬停案先断 `is_painted == false`）再断言修复——否则测试可能根本没踩进错误路径。四段回归见 `gui/ui/anim_clock_wbtest.mbt`；mac 真机三判据（悬停 GIF 不停、滚动涟漪不停、切离动画页 CPU 仍回空闲档——复核不得把真离屏误判成续表）2026-12-09 收口。
+
+## 悬停归属与点击命中必须分开：一个 `hit_test` 同时服务两者会让满窗浮层抢走 hover · 2026-12-12
+
+- **现象**：`tooltip` 包住的按钮上，鼠标**在按钮内**微动就反复触发——气泡开了又收、收了又开；下游同类问题表现为「下拉/日期选择的触发件在浮层打开期间 hover 底色闪烁」。
+- **根因**：`route_pointer` 每次 `Move` 都调 `root.hit_test`，而浮层图层（`OverlayLayer`）是**铺满整窗**的节点且参与命中。气泡一开，指针哪怕没离开锚点，命中也会落到「图层自身」→ 锚点 `hovered` 翻 false → 提示收起 → 下一拍又命中锚点 → 再开。**同一个 `hit_test` 同时服务「点击派发」与「悬停归属」，是语义过载**。
+- **既有补丁与它的漏洞**：`overlay_pass_through_hit` 会在命中落在图层自身、且最上层浮层声明「点外放行」时，临时隐藏图层重命中把点击穿下去。但它的条件是 `dismiss_on_outside == false`——**默认是模态档 true**，所以 `tooltip`、下拉、日期选择这些漏传参数的地方全部复发。
+- **修法（把命中拆两份，不重做事件模型）**：
+  1. `Widget` 新增 `hover_transparent : Bool`：**自身**不认领悬停，子件照认、点击照派发。与 `hit_pass_through`（连子件与点击一起让掉）分工明确。
+  2. 新增 `Widget::hover_hit_test`：与 `hit_test` 同一趟递归，最后一步按 `hover_transparent` 决定是否认领。
+  3. `OverlayLayer` 设 `hover_transparent = true`；`route_pointer` 的 `Move` / `Up` 走 `hover_hit_test`，`Down` / 捕获 / 派发仍走 `hit_test`。
+- **为什么不换事件模型**：`on_hover_change(self, on: Bool)` 本来就是进/出两态、只在 `hovered` 翻转时派发、且带父链语义（等价 CSS `:hover`），模型没有问题。缺的是「谁算悬停目标」这一层。
+- **判据**：`widget_wbtest` 新增「满窗浮层让出悬停、保留点击，子浮层仍认领」——图层空白处 `hit_test` 命中图层、`hover_hit_test` 命中页面控件；气泡范围内两个入口都命中气泡。全量 `moon test` 1482 全绿。
+- **后续可收紧**：`cursor_at` 仍走 `hit_path`（基于 `hit_test`），当前靠「图层无 `cursor_request`」自然落到页面，语义正确但依赖巧合；要更明确可以改成 hover 旁路。
