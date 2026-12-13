@@ -52,7 +52,7 @@ Xcode's command line tools are all you need — no GTK, no brew. Windows, text a
 xcode-select --install
 ```
 
-The media module additionally needs ffmpeg: `brew install ffmpeg`, or let prebuild fetch our own arm64 archive from Releases (§10).
+The media module takes our own arm64 archive by default (§10 "Dependency source policy"), so the build is distributable; to borrow Homebrew for a faster dev loop, set `NATIVE_GUI_FFMPEG_DEP=system` — that build is not distributable.
 
 ### Windows (10 / 11, x64)
 
@@ -204,7 +204,7 @@ Three third-party files — plus both FFmpeg runtime archives (the Windows dll z
 | `miniaudio.h` (4 MB) | `modules/gui-media/scripts/prebuild.mbtx` | Whenever missing (every platform compiles it); an already-present file is sha-verified too, and re-fetched if corrupted |
 | `wgpu-*-release.zip` (30–64 MB, wgpu-native shared library + headers) | `modules/gui-gpu/scripts/prebuild.mbtx` | Whenever the `vendor/` `.ok` marker is missing (per-platform asset); extraction shells out to system unzip (PowerShell `Expand-Archive` on Windows) |
 | `ffmpeg-windows-x64-9.0-lgpl-shared.zip` (~64 MB, 7 dlls) | `modules/ffmpeg-mbt/scripts/prebuild.mbtx` | **Windows only**, when the runtime dlls are missing; falls back to BtbN upstream |
-| `ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz` (~10 MB, 5 dylibs + headers) | same script | **macOS arm64 only**, when `vendor/mac` is missing; machines with brew ffmpeg go through pkg-config and skip it |
+| `ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz` (~10 MB, 5 dylibs + headers) | same script | **macOS arm64 only**, when `vendor/mac` is missing. Preferred by default (the release form); `NATIVE_GUI_FFMPEG_DEP=system` is what routes through brew |
 
 Those two FFmpeg archives are **built by us**, not upstream artefacts (macOS is compiled from source with an LGPLv3, `@rpath`-only closure; the Windows zip repackages the runtime dlls from a BtbN lgpl-shared build). Their license texts and the LGPL source-offer obligation are recorded in [THIRD-PARTY-NOTICES.md](/THIRD-PARTY-NOTICES.md).
 
@@ -213,16 +213,51 @@ Those two FFmpeg archives are **built by us**, not upstream artefacts (macOS is 
 - **Timeouts**: an overall **budget** per download on top of socket-level timeouts (which do not cover DNS stalls or a slow trickle — relying on them alone can hang a build). The budget scales with size: 60 s for `miniaudio.h` and the WebView2 pair, **240 s** for the mac archive, **480 s** for the 64 MB Windows dll archive — otherwise "data still flowing, budget already spent" kills that path.
 - **Swapping or adding a source**: edit one line of `vendor_bases` in `modules/gui-webview/scripts/prebuild.mbtx`, `modules/gui-media/scripts/prebuild.mbtx` and `modules/ffmpeg-mbt/scripts/prebuild.mbtx` (the ffmpeg copy handles the dll archive with the same mirror and timeout rules). The three copies are deliberate — every module must be able to publish standalone. **The Gitee user differs from GitHub** (the repo lives under `noahliu0911` on Gitee vs `lb091188` on GitHub); copying the wrong one returns 404, and it only shows up when GitHub is unreachable.
 - **Intranet and offline**: the `NATIVE_GUI_VENDOR_BASE` environment variable takes a single base or a comma-separated list, tried first (when set, only the custom sources are used — no external parallelism). You can also place the files at their target paths by hand.
-- If every source fails, prebuild does not abort; it prints the manual-placement hint and leaves the missing-file error to the link step.
+- When every source fails, behaviour splits by module: `gui-webview` / `gui-gpu` / `gui-media` only warn and keep going (the first two still link through a placeholder build; for `gui-media` the missing `miniaudio.h` surfaces at that package's own compile step, on the same screen as the hint), while `ffmpeg-mbt` aborts — quietly building a stub that links but has no decoder at runtime is worse.
 
 Licenses and provenance: [THIRD-PARTY-NOTICES.md](/THIRD-PARTY-NOTICES.md).
+
+### Dependency source policy (ffmpeg)
+
+All three platforms share one switch, `NATIVE_GUI_FFMPEG_DEP`:
+
+| Mode | Linux | macOS | Windows |
+|---|---|---|---|
+| `auto` (default) | system pkg-config first, bundled archive if the dev packages are missing | **bundled archive first**; only if both routes fail does it fall back to brew, with a warning | bundled (import libs in-repo + runtime DLLs staged in `vendor/win/bin`) |
+| `system` | system only; missing dev packages are an error | brew only; not found is an error | unsupported — Windows has no system ffmpeg |
+| `vendor` | bundled archive only | bundled archive only | same as `auto` |
+
+Why system libraries are not the default:
+
+- Homebrew's ffmpeg writes absolute `/opt/homebrew/Cellar/...` paths into each dylib's install name, so the artefact breaks on any other machine; its version and build options are also outside our control. The bundled dylibs are `@rpath`-only and travel with the app.
+- Windows has no system ffmpeg to lean on.
+- Linux is the opposite: distribution repositories carry it, deb / rpm can just declare the dependency, and the system copy saves tens of MB.
+
+Release forms:
+
+- **Linux**: deb / rpm declare `libavformat` / `libavcodec` / `libswscale` / `libswresample` / `libavutil` as runtime dependencies; for environments without a package manager (AppImage, a self-contained tarball) build with `NATIVE_GUI_FFMPEG_DEP=vendor` — the rpath already includes `$ORIGIN` and `$ORIGIN/lib`, so copying the exe together with `lib/` just works.
+- **macOS / Windows**: bundling is **mandatory**. Release builds use `auto` or `vendor`, never `system`.
+- Never put "the user has a package manager" into the prerequisites — treat it as a Linux-only optimisation.
+
+Each prebuild ends with one summary block; read it first when something goes wrong:
+
+```text
+[ffmpeg prebuild]
+policy
+  - dep: auto
+  - host: macos
+  - route: vendor
+  - runtime dir: …/modules/ffmpeg-mbt/vendor/mac/lib
+```
+
+`runtime dir` is the directory packaging should collect; `system libs` means this mode has no bundled libraries. `gui-media`'s audio backend is header-only and compiled into the exe, so its line is always `runtime dir: none (miniaudio is compiled in)`.
 
 ### Windows runtime FFmpeg DLLs (prerequisite for audio / video)
 
 On Windows, `ffmpeg-mbt` is linked by prebuild against the `vendor/*.lib` import libraries, so the produced exe depends at load time on five DLLs: `avcodec-63` / `avformat-63` / `avutil-61` / `swscale-10` / `swresample-7` (`avdevice-63` / `avfilter-12` are version-locked companions; the full list is quoted as seven).
 
 - **Missing DLLs no longer crash at startup**: those five are delay-loaded, and the build bakes the absolute path of `vendor/win/bin` into the exe — on first call `ffmpeg_supported()` resolves them in the order "exe directory / PATH → build-time directory" (`src/ffmpeg_win_dll.c`, `/DELAYLOAD`). If none is found, the media backend reports unavailable and the window still opens.
-- **No DLL juggling during development**: the `ffmpeg-windows-…zip` download in the table above exists exactly for this — it is unpacked into `modules/ffmpeg-mbt/vendor/win/bin` (not committed), which the loader falls back to. Projects pulled in via `moon add` benefit from the same path. macOS is symmetric: `vendor/mac` or brew ffmpeg (pkg-config); Linux: the system FFmpeg dev package (`libav*-dev`, probed via pkg-config).
+- **No DLL juggling during development**: the `ffmpeg-windows-…zip` download in the table above exists exactly for this — it is unpacked into `modules/ffmpeg-mbt/vendor/win/bin` (not committed), which the loader falls back to. Projects pulled in via `moon add` benefit from the same path. macOS is symmetric: `vendor/mac` by default (`NATIVE_GUI_FFMPEG_DEP=system` is what routes through brew's pkg-config); Linux: the system FFmpeg dev package (`libav*-dev`, probed via pkg-config).
 - **App-local staging is only needed for release / distribution**: put the DLLs next to the exe (the loader's first search location), or let the script do it (it runs `moon build` first when the exe is missing; `--run` launches afterwards):
 
 ```sh

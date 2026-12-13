@@ -52,7 +52,7 @@ sudo apt install build-essential pkg-config \
 xcode-select --install
 ```
 
-媒体模块另需 ffmpeg：`brew install ffmpeg`，或让 prebuild 从 Release 拉我们自编的 arm64 归档（§10）。
+媒体模块默认取我们自编的 arm64 归档（§10「依赖来源策略」），产物可分发；开发机想借 Homebrew 快速迭代，设 `NATIVE_GUI_FFMPEG_DEP=system`——该档产物不可分发。
 
 ### Windows（10 / 11，x64）
 
@@ -122,7 +122,7 @@ moon build examples/components --target native   # 仓库根按路径点名构�
 
 - **Linux**：链系统 FFmpeg，运行用系统运行库，无需额外动作。
 - **Windows**：构建时自动把 5 支 dll 取到 `modules/ffmpeg-mbt/vendor/win/bin/`（不入库，缺则从 Release 归档下载），该目录已编进 exe 作加载兜底——本地 `moon run .` 直接能跑。把 exe 分发给别人才需要 dll 与 exe 同目录，见 §10「Windows 运行期 ffmpeg dll」。
-- **macOS**：`brew install ffmpeg` 优先；没装 brew 时构建期自动取预编译 dylib 到 `modules/ffmpeg-mbt/vendor/mac/` 并设好 rpath，本地直接跑。分发才要复制 dylib 进 `.app` 并重签（发布工作流代劳）。
+- **macOS**：默认取我们自编的 dylib 到 `modules/ffmpeg-mbt/vendor/mac/`，链接期同时下发 `@executable_path` 与解包目录两条 rpath——仓库里 `moon run` 直接能跑，dylib 与 exe 放同一目录即可分发。要借 Homebrew 迭代：`export NATIVE_GUI_FFMPEG_DEP=system`，该档把 `/opt/homebrew/...` 绝对路径写进产物，换台机器就断，只作开发用。
 
 ### 产物落点与发布构建
 
@@ -218,7 +218,7 @@ nm modules/gui-webview/build/libgui_webview-*.a | grep -c gtk_file_chooser_nativ
 | `miniaudio.h`（4 MB） | `modules/gui-media/scripts/prebuild.mbtx` | 缺失即下（各平台都要编）；已就位也会校验 sha256，损坏自动重取 |
 | `wgpu-*-release.zip`（30–64 MB，wgpu-native 动态库 + 头） | `modules/gui-gpu/scripts/prebuild.mbtx` | `vendor/` 缺 `.ok` 标记即下（按平台取对应资产）；解压 spawn 系统 unzip（Windows 走 PowerShell `Expand-Archive`） |
 | `ffmpeg-windows-x64-9.0-lgpl-shared.zip`（约 64 MB，7 支 dll） | `modules/ffmpeg-mbt/scripts/prebuild.mbtx` | **仅 Windows** 且本地缺运行期 dll；取不到再退 BtbN 上游 |
-| `ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz`（约 10 MB，5 支 dylib + 头） | 同上 | **仅 macOS arm64** 且缺 `vendor/mac`；装了 brew ffmpeg 的机器走 pkg-config，不下载 |
+| `ffmpeg-macos-arm64-9.0.2-lgpl-shared.tar.gz`（约 10 MB，5 支 dylib + 头） | 同上 | **仅 macOS arm64** 且缺 `vendor/mac`。默认优先取它（发布口径）；`NATIVE_GUI_FFMPEG_DEP=system` 才走 brew |
 
 FFmpeg 这两个归档**由我们制作**（macOS 自编 LGPLv3、@rpath 化，Windows 是从 BtbN lgpl-shared 重打包运行期 dll），不是上游现成产物——所以它们的授权文本与源码提供义务单独记在 [THIRD-PARTY-NOTICES.md](/THIRD-PARTY-NOTICES.md)。
 
@@ -227,16 +227,51 @@ FFmpeg 这两个归档**由我们制作**（macOS 自编 LGPLv3、@rpath 化，W
 - **超时**：单源 socket 超时之外另加**总预算**兜底（socket 级超时挡不住 DNS 挂起与慢速滴流，只靠它会把一次构建吊死）。预算按体积分档：`miniaudio.h` 与 WebView2 两件套 **60 秒**，mac 归档 **240 秒**，Windows 的 64 MB dll 归档 **480 秒**——否则「数据还在流、预算先到」会把那一路误判成失败。
 - **换源与加源**：`modules/gui-webview/scripts/prebuild.mbtx` 的 `vendor_bases`、`modules/gui-media/scripts/prebuild.mbtx` 的 `vendor_bases` 各改一行（另有同文件管 dll 归档，镜像与超时口径同源）。三处**刻意各留一份**，每个模块都要能独立发布。**Gitee 的用户名与 GitHub 不同**（同一个仓在 gitee 归 `noahliu0911`，GitHub 是 `lb091188`），照抄会 404，而且只在 GitHub 不通时才暴露。
 - **内网与离线**：环境变量 `NATIVE_GUI_VENDOR_BASE` 接受单个 base 或逗号分隔列表，排在最前（指定自定义源时只走自定义源，不并行外网）。也可手工把文件放到对应路径。
-- 全部失败时 prebuild 不中断，只打印手工放置提示，把缺文件错误留给链接期。
+- 全部失败时按模块分两档：`gui-webview` / `gui-gpu` / `gui-media` 只提示不中断（缺 `miniaudio.h` 的后果落在 `gui-media` 自己的编译期，报错与提示同屏；前两者有占位实现，照旧可链接），`ffmpeg-mbt` 直接 abort——静默编一支「看着能链、跑起来没解码器」的桩更坏。
 
 授权与来源见 [THIRD-PARTY-NOTICES.md](/THIRD-PARTY-NOTICES.md)。
+
+### 依赖来源策略（ffmpeg）
+
+三个平台用同一个开关 `NATIVE_GUI_FFMPEG_DEP`：
+
+| 档 | Linux | macOS | Windows |
+|---|---|---|---|
+| `auto`（默认） | 系统 pkg-config 优先，缺 dev 包退自带归档 | **自带归档优先**，两路都断才退 brew 并打警告 | 自带（仓内导入库 + 运行期 dll 落 `vendor/win/bin`） |
+| `system` | 只走系统，缺 dev 包报错 | 只走 brew，找不到报错 | 不支持——Windows 没有系统 ffmpeg |
+| `vendor` | 只走自带归档 | 只走自带归档 | 同 `auto` |
+
+为什么默认不选系统库：
+
+- macOS 的 Homebrew ffmpeg 把 `/opt/homebrew/Cellar/...` 绝对路径写进 dylib 的 install_name，产物换台机器就断；版本与编译选项也不受我们控制。自带归档的 dylib 已 `@rpath` 化，随包即可跑。
+- Windows 没有系统 ffmpeg 可依赖。
+- Linux 相反：发行版仓库普遍有，deb / rpm 声明依赖即可，系统库优先能省几十 MB。
+
+发布口径：
+
+- **Linux**：deb / rpm 把 `libavformat` / `libavcodec` / `libswscale` / `libswresample` / `libavutil` 写成运行期依赖；无包管理器场景（AppImage、自带 tar）用 `NATIVE_GUI_FFMPEG_DEP=vendor`，rpath 已带 `$ORIGIN` 与 `$ORIGIN/lib`，exe 与 `lib/` 一起拷走就能跑。
+- **macOS / Windows**：**必须自带**。发布构建用 `auto` 或 `vendor`，别用 `system`。
+- 别把「用户有包管理器」写进使用前提——只在 Linux 上当作优化路径。
+
+每次 prebuild 末尾打一行汇总，出问题先看它：
+
+```text
+[ffmpeg prebuild]
+policy
+  - dep: auto
+  - host: macos
+  - route: vendor
+  - runtime dir: …/modules/ffmpeg-mbt/vendor/mac/lib
+```
+
+`runtime dir` 就是打包该收的库目录；写 `system libs` 表示这一档没有自带库。`gui-media` 的音频后端是 header-only 编进 exe 的，对应行固定为 `runtime dir: none (miniaudio is compiled in)`。
 
 ### Windows 运行期 ffmpeg dll（audio / video 的运行前置）
 
 `ffmpeg-mbt` 在 Windows 由 prebuild 用 `vendor/*.lib` 导入库链接，生成的 exe 加载期依赖 5 支 dll：`avcodec-63` / `avformat-63` / `avutil-61` / `swscale-10` / `swresample-7`；另 `avdevice-63` / `avfilter-12` 与 vendor 同版本配套，口径列全 7 支。
 
 - **缺 dll 不再启动即崩**：这 5 支已改延迟加载，构建期还把 `vendor/win/bin` 的绝对路径编进 exe——`ffmpeg_supported()` 首次调用按「exe 同目录 / PATH → 构建期目录」顺序找（`src/ffmpeg_win_dll.c`，`/DELAYLOAD`），找不到时媒体后端报不可用，窗口照常起。
-- **开发期不用搬 dll**：上表的 `ffmpeg-windows-…zip` 下载干的就是这件事——解到 `modules/ffmpeg-mbt/vendor/win/bin`（不入库），加载兜底直接用它；`moon add` 引进来的工程同样吃这条路径。macOS 对称：`vendor/mac` 或 brew ffmpeg（pkg-config）；Linux：系统 ffmpeg 开发包（`libav*-dev`，pkg-config 探测）。
+- **开发期不用搬 dll**：上表的 `ffmpeg-windows-…zip` 下载干的就是这件事——解到 `modules/ffmpeg-mbt/vendor/win/bin`（不入库），加载兜底直接用它；`moon add` 引进来的工程同样吃这条路径。macOS 对称：默认 `vendor/mac`（`NATIVE_GUI_FFMPEG_DEP=system` 才走 brew 的 pkg-config）；Linux：系统 ffmpeg 开发包（`libav*-dev`，pkg-config 探测）。
 - **发布 / 分发才需要 app-local**：dll 与 exe 放同一目录（加载器第一顺位），或脚本代劳（缺 exe 先自动 `moon build`，`--run` 补完直接启动）：
 
 ```sh

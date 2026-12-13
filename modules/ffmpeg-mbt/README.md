@@ -25,13 +25,21 @@ CLI 独立进程那一档。av1 软解内嵌 dav1d（BSD-2，静态链进 libavc
 
 ## 依赖
 
+三平台共用开关 `NATIVE_GUI_FFMPEG_DEP` = `auto`（默认）/ `system` / `vendor`。
+`auto` 取各平台发布口径：Linux 系统库优先、缺 dev 包退自带归档；macOS 与
+Windows 自带优先。`system` 只走系统库（Windows 不支持），`vendor` 只走自带
+归档——Linux 的 AppImage / 免依赖 tar 用这一档。每次 prebuild 末尾打一行
+`policy` 汇总，写明走的哪条路、运行期库在哪个目录。
+
 **Linux**：两级探测——系统 pkg-config 优先（Ubuntu：`sudo apt install -y
 libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
 libswresample-dev`，装了 dev 包就用系统库，这是正路）；探不到走 **vendor
 归档兜底**（`vendor-v1` Release 的 `ffmpeg-linux-x86_64-9.0.2-lgpl-shared.tar.gz`，
 sha256 校验 + GitHub/Gitee 双镜像，自动解开到 `vendor/linux/` 并以
 `-Wl,-rpath` 就地加载，运行机无需安装；离线可手工放置，或用
-`NATIVE_GUI_VENDOR_BASE` 指自定义镜像）。归档由
+`NATIVE_GUI_VENDOR_BASE` 指自定义镜像）。rpath 除解包绝对路径外还带
+`$ORIGIN` 与 `$ORIGIN/lib`：`NATIVE_GUI_FFMPEG_DEP=vendor` 编出的 exe 与
+`lib/` 一起拷走即可在别的机器上跑（AppImage / 免依赖 tar）。归档由
 `scripts/make_linux_ffmpeg_vendor.sh` 制作（无编码器口径，dav1d 静态链，
 so 互引用 `$ORIGIN`）；归档按构建机 glibc 版本链接，显著更老的发行版加载
 失败时补装系统 dev 包即可。
@@ -55,17 +63,20 @@ swscale-10/swresample-7）。native-gui 仓库内可用
 `python scripts/win_ffmpeg_dll.py` 一条命令完成这步搬运。要退回「dll 必须在
 exe 旁」的老行为，构建时设 `NATIVE_GUI_FFMPEG_NO_DELAYLOAD=1`。
 
-**macOS**：两级——prebuild 先 pkg-config 探系统 ffmpeg（`brew install
-ffmpeg pkg-config`；brew 前缀显式拼进 `PKG_CONFIG_PATH`）；探不到回退
-**Release 下载的预编译 dev 归档**（LGPLv3 自建、动态链 `.dylib`、id/依赖
-全部 `@rpath` 化，sha256 校验 + GitHub/Gitee 双镜像 +
-`NATIVE_GUI_VENDOR_BASE` 可覆盖，与 webview Loader 的 vendor 口径同族），
-`link_flags` 下发 `-Wl,-rpath` 指向解包的 `vendor/mac/lib`，dyld 运行期
-就地加载，运行机无需任何安装。归档由
-`scripts/make_mac_ffmpeg_vendor.sh` 制作（自编 LGPL 隔离 brew 的 GPL 闭包，
-产物入 `dist/`，sha256 回填 `prebuild 钩子` 后上传 `vendor-v1` Release）；
-离线机器也可手工把归档解开到 `vendor/mac/`（`include/` + `lib/`）。两路
-都拿不到才构建失败（不做「能链不能跑」的假可用降级）。
+**macOS**：**自带归档优先**——prebuild 取 Release 的预编译 dev 归档（LGPLv3
+自建、动态链 `.dylib`、id/依赖全部 `@rpath` 化，sha256 校验 + GitHub/Gitee
+双镜像 + `NATIVE_GUI_VENDOR_BASE` 可覆盖，与 webview Loader 的 vendor 口径
+同族），`link_flags` 同时下发 `-Wl,-rpath,@executable_path` 与指向解包
+`vendor/mac/lib` 的绝对 rpath：仓库里直接跑，dylib 与 exe 放同一目录即可
+分发，运行机无需任何安装。归档由 `scripts/make_mac_ffmpeg_vendor.sh` 制作
+（自编 LGPL 隔离 brew 的 GPL 闭包，产物入 `dist/`，sha256 回填 `prebuild 钩子`
+后上传 `vendor-v1` Release）；离线机器也可手工把归档解开到 `vendor/mac/`
+（`include/` + `lib/`）。
+
+`NATIVE_GUI_FFMPEG_DEP=system` 才走 brew 的 pkg-config——那是开发机快速迭代
+档，brew 把 `/opt/homebrew/Cellar/...` 绝对路径写进 install_name，产物换台
+机器就断，**不要用它发版**。`auto` 在归档拿不到时会退到这一档并打警告。
+两路都断才构建失败（不做「能链不能跑」的假可用降级）。
 
 ## API
 

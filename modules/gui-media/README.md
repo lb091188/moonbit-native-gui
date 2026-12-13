@@ -34,7 +34,7 @@ moon add NoahLiu/gui-media
 | Windows | ✅ 可编译可运行（单调时钟走 `QueryPerformanceCounter`） | ✅ vendor dev 包真链接；vendor 缺失时 prebuild 降级空 link_configs 保可构建，CI 的 Windows job 装运行库跑**真解码**测试 |
 | macOS | ✅ 时钟分支（`mach_absolute_time`）+ CoreAudio 后端，真机已回证 | ❌ 未接（无 vendor 内容，门面给语义化降级） |
 
-**音频后端三平台均已回证；ffmpeg 解码的构建与断言仍以 Linux / Windows 为主。** macOS 上 ffmpeg 走 brew（prebuild 自动探），示例能构建链接并真机播放；但本包 import `ffmpeg-mbt`，测试可执行文件会把它一并链进来，所以 `moon test` 的全量口径仍压在 Linux / Windows。
+**音频后端三平台均已回证；ffmpeg 解码的构建与断言仍以 Linux / Windows 为主。** macOS 上 ffmpeg 默认走自带归档（prebuild 自动取，`NATIVE_GUI_FFMPEG_DEP=system` 才走 brew），示例能构建链接并真机播放；但本包 import `ffmpeg-mbt`，测试可执行文件会把它一并链进来，所以 `moon test` 的全量口径仍压在 Linux / Windows。
 
 ## 快速上手
 

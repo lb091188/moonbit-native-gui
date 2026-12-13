@@ -1,9 +1,9 @@
 #!/bin/zsh
 # 干跑 release-bin.yml 的 darwin 收集分支(本机版):产物路径与 CI 相同,
 # 打包动作一致;末尾用 otool 静态回证所有 @rpath 依赖都落在 staging。
-# 注意:audio/video 若走了 brew 的 pkg-config 路,链接的是绝对路径,回证会红——
-# CI runner 上无 brew ffmpeg 必走 vendor 归档路(产物为 @rpath),本地想复现
-# CI 口径用受限 PATH 重链:PATH="$HOME/.moon/bin:/usr/bin:/bin" moon build ...
+# prebuild 默认(mac auto)走自带 vendor 归档,产物只带 @rpath,和 CI runner
+# 口径一致;若显式设了 NATIVE_GUI_FFMPEG_DEP=system 借 brew 迭代,链接的是
+# 绝对路径,回证会红——那是预期的,别拿那一档发版。
 set -e
 cd "$(dirname "$0")/.."
 names=(hello components browser audio video)
@@ -25,7 +25,8 @@ echo "FFmpeg dylib 随包: $#dylibs 个"
 
 for name in $names; do
   bin_path="$stage/$name"
-  install_name_tool -add_rpath @executable_path "$bin_path" 2>/dev/null || true
+  # @executable_path rpath 由 prebuild 在链接期下发,这里不再事后补;
+  # 这一步只保留重签(改了 Mach-O 未重签的 arm64 二进制会被拒载)。
   codesign --force --sign - "$bin_path"
 done
 

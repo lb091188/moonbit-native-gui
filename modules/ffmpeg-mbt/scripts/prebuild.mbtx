@@ -15,25 +15,30 @@ import {
 // NoahLiu/ffmpeg-mbt 的链接预构建（--moonbit-unstable-prebuild）。
 // 语义与上一版 prebuild.py 一致（git 历史可对照），2026-11-13 起 MoonBit 化。
 //
-// 给 ffmpeg FFI 桩下发编译/链接参数，按平台分三路：
+// 给 ffmpeg FFI 桩下发编译/链接参数。**依赖来源策略**统一由
+// NATIVE_GUI_FFMPEG_DEP 选（auto / system / vendor），按平台分三路：
 //
-// - Linux：两级——系统 pkg-config 优先（发行版 ffmpeg dev 包是正路，装了就
-//   用）；探不到走 vendor 归档兜底（scripts/make_linux_ffmpeg_vendor.sh 产物，
-//   无编码器口径、dav1d 静态链；sha256 校验 + 双镜像，解包 vendor/linux，
-//   .so 内部互引用 $ORIGIN，link_flags 再下发 -Wl,-rpath 指向解包 lib）。
-//   两路都断才 abort（行级安装提示）。归档 sha256 回填 linux_vendor_tarballs。
+// - Linux：auto = 系统 pkg-config 优先（发行版 dev 包是正路），探不到退 vendor
+//   归档；system = 只用系统；vendor = 只用归档（免依赖发布 / AppImage）。
+//   vendor 归档是 scripts/make_linux_ffmpeg_vendor.sh 产物（无编码器口径、
+//   dav1d 静态链；sha256 校验 + 双镜像），解包 vendor/linux，.so 互引用
+//   $ORIGIN，link_flags 下发 -Wl,-rpath 指向解包 lib。
 // - Windows：dev 内容 vendor 进仓库（vendor/include 头 + vendor/*.lib 导入库，
 //   取自 BtbN win64-lgpl-shared 构建，LGPLv3，见 vendor/FFMPEG-LICENSE.txt）。
 //   输出 vars.FFMPEG_INC（供 moon.pkg 的 stub-cc-flags 引用 -I${build.FFMPEG_INC}）
 //   与 link_flags（导入库绝对路径）。运行期 dll 不进仓库：缺失时取到
 //   vendor/win/bin（先本仓 vendor-v1 Release 归档 sha256 校验，退化 BtbN 上游），
-//   运行期由使用方放到 exe 同目录或 PATH。vendor dev 内容缺失时降级为空
-//   link_configs 保可构建（退出 0，与 macOS vendor 缺失不同档）。
-// - macOS：两级——先 pkg-config 探系统 ffmpeg（brew），探不到回退 Release
-//   下载的预编译 dev 归档（LGPL 自编、.dylib @rpath 化；sha256 校验、双镜像
-//   按序、NATIVE_GUI_VENDOR_BASE 可覆盖、离线可手工放置到 vendor/mac/）。
-//   归档里的 dylib 互相 @rpath 引用，link_flags 下发 -Wl,-rpath 让 dyld 找得到；
-//   两路都拿不到才 abort（不静默编「看着能链、跑起来没解码器」的桩）。
+//   查找序是「exe 同目录 → exe 同级 lib/ → 构建期目录」。system 档在 Windows 上
+//   直接报错——没有系统 ffmpeg 这回事。vendor dev 内容缺失时降级为空
+//   link_configs 保可构建（退出 0）。
+// - macOS：auto = **vendor 归档优先**（发布口径：dylib 已 @rpath 化，link_flags
+//   带 @executable_path，拷走即可跑），拿不到才退 brew 并打不可分发警告；
+//   system = 只走 brew（开发机快速迭代，产物换机必断）；vendor = 只走归档。
+//   归档 sha256 校验、双镜像按序、NATIVE_GUI_VENDOR_BASE 可覆盖、离线可手工
+//   放置到 vendor/mac/。两路都拿不到才 abort（不静默编「看着能链、跑起来没
+//   解码器」的桩）。
+//
+// 末尾统一打一行 policy 汇总（dep / host / route / runtime dir），出问题先看它。
 //
 // 协议（moon prebuild）：stdout 恰好一个 JSON 值（vars + link_configs）；
 // 诊断一律走 stderr。目录与平台信息从环境变量取：MOON_MOD（moon.mod 绝对
@@ -148,6 +153,55 @@ fn env_or(name : String, fallback : String) -> String {
   match @env.get_env_var(name) {
     Some(v) if v.length() > 0 => v
     _ => fallback
+  }
+}
+
+///|
+/// 一路探测的结果：给 moon 的 JSON + 这次实际走的来源 + 运行期自带库目录。
+/// 三者一起回，末尾的 policy 汇总行才能说实话（哪条路、库在哪）。
+struct RouteResult {
+  json : String
+  route : String
+  runtime : String
+}
+
+///|
+/// 空结果：这一路没走通（调用方据此决定退下一路还是报错）。
+fn route_none() -> RouteResult {
+  let out : RouteResult = { json: "", route: "none", runtime: "" }
+  out
+}
+
+///|
+/// 依赖来源策略：`NATIVE_GUI_FFMPEG_DEP` = auto（默认）/ system / vendor。
+///
+/// - `auto`：按平台取**发布口径**。Linux 系统优先（发行版仓库是正路），缺
+///   dev 包退自带归档；macOS / Windows 自带优先——brew 与系统目录里的 ffmpeg
+///   版本、编译选项不受我们控制，且 brew 把绝对路径写进 install_name，产物
+///   换台机器就断。
+/// - `system`：只用系统库（Linux pkg-config / macOS brew）。Windows 没有系统
+///   ffmpeg 这一档，直接报错。
+/// - `vendor`：只用自带归档。Linux 免依赖发布（AppImage / 自带 tar）用这一档。
+async fn dep_mode() -> String {
+  let raw = strip_spaces(env_or("NATIVE_GUI_FFMPEG_DEP", "auto"))
+  let lower = StringBuilder()
+  for c in raw {
+    if c >= 'A' && c <= 'Z' {
+      lower.write_char((c.to_int() + 32).unsafe_to_char())
+    } else {
+      lower.write_char(c)
+    }
+  }
+  let mode = lower.to_string()
+  if mode == "auto" || mode == "system" || mode == "vendor" {
+    mode
+  } else {
+    err(
+      "[ffmpeg prebuild]\nunknown NATIVE_GUI_FFMPEG_DEP\n  - value: " +
+      raw +
+      "\n  - expected: auto | system | vendor\n  - fallback: auto",
+    )
+    "auto"
   }
 }
 
@@ -931,19 +985,22 @@ async fn mac_pkg_config_route() -> String {
 }
 
 ///|
-/// vendor 归档一路：就位后下发 -L/-l/-rpath。成功给 JSON，失败给空串。
-async fn mac_vendor_route(module_root~ : String) -> String {
+/// vendor 归档一路：就位后下发 -L/-l/-rpath。成功给 RouteResult，失败给空 result。
+async fn mac_vendor_route(module_root~ : String) -> RouteResult {
   if !ensure_mac_vendor(module_root~) {
-    return ""
+    return route_none()
   }
   let vdir = vendor_dir(module_root~) + "/mac"
   let libdir = vdir + "/lib"
   let inc = mac_vendor_ready(module_root~, libdir~)
   if inc.length() == 0 {
-    return ""
+    return route_none()
   }
   // 每个路径参数单独双引号：link_flags 按 shell 词法拆分，撇号用户名的
-  // 教训同 Windows 分支；-Wl,-rpath 指向绝对路径，dyld 据此加载 @rpath 依赖。
+  // 教训同 Windows 分支。两条 rpath：
+  // - @executable_path：发布形态（dylib 与 exe 同目录 / .app 内同级），拷走
+  //   即可跑，不依赖打包脚本事后 install_name_tool 补；
+  // - 解包 lib 绝对路径：仓库里直接 moon run 的形态。
   let stems : Array[String] = []
   for s in mac_dylibs {
     stems.push("-l" + s)
@@ -952,15 +1009,77 @@ async fn mac_vendor_route(module_root~ : String) -> String {
   " " +
   join_flags(stems) +
   " " +
+  quote("-Wl,-rpath,@executable_path") +
+  " " +
   quote("-Wl,-rpath," + libdir)
   err("[ffmpeg prebuild]\nmacos via vendor archive\n  - include: " + inc + "\n  - lib: " + libdir)
-  emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~)
+  let out : RouteResult = {
+    json: emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~),
+    route: "vendor",
+    runtime: libdir,
+  }
+  out
+}
+
+///|
+/// macOS 分支。`auto` 与 `vendor` 都**自带优先**：这是发布口径，dylib 的
+/// install_name 已是 `@rpath/lib*.dylib`，exe 带 `@executable_path` rpath，
+/// 拷到别处即可跑。`system` 走 brew，只适合开发机快速迭代——brew 把
+/// `/opt/homebrew/Cellar/...` 的绝对路径写进 install_name，产物换台机器就断，
+/// 且版本/编译选项不受我们控制。
+async fn mac_route(module_root~ : String, mode~ : String) -> RouteResult {
+  if mode == "system" {
+    let sys = mac_pkg_config_route()
+    if sys.length() == 0 {
+      abort(
+        "[ffmpeg prebuild] macos: NATIVE_GUI_FFMPEG_DEP=system but brew ffmpeg was not found" +
+        " (brew install pkg-config ffmpeg)",
+      )
+    }
+    return { json: sys, route: "system", runtime: "" }
+  }
+  let vend = mac_vendor_route(module_root~)
+  if vend.json.length() > 0 {
+    if mode == "auto" {
+      err("[ffmpeg prebuild]\nnote: bundled dylibs in use\n  - relocatable: dylibs + exe in one dir, rpath=@executable_path" +
+        "\n  - faster dev loop with Homebrew instead: NATIVE_GUI_FFMPEG_DEP=system")
+    }
+    let out : RouteResult = {
+      json: vend.json,
+      route: "vendor",
+      runtime: vendor_dir(module_root~) + "/mac/lib",
+    }
+    return out
+  }
+  if mode == "vendor" {
+    abort(
+      "[ffmpeg prebuild] macos: NATIVE_GUI_FFMPEG_DEP=vendor but the vendor archive is unavailable" +
+      " (place vendor/mac/ per README, or set NATIVE_GUI_VENDOR_BASE)",
+    )
+  }
+  // auto 兜底：vendor 拿不到时退 brew，只求这台机器能跑，产物不可分发。
+  err("[ffmpeg prebuild]\nWARNING: falling back to Homebrew ffmpeg\n  - dylib paths are absolute (/opt/homebrew/...) and will break on other machines" +
+    "\n  - DO NOT ship this build; retry with network, or set NATIVE_GUI_FFMPEG_DEP=vendor")
+  let sys = mac_pkg_config_route()
+  if sys.length() > 0 {
+    return { json: sys, route: "system", runtime: "" }
+  }
+  abort(
+    "[ffmpeg prebuild] macos: neither the vendor archive nor brew ffmpeg is available" +
+    " (brew install pkg-config ffmpeg, or place vendor/mac/ per README)",
+  )
 }
 
 ///|
 /// Windows 分支。vendor dev 内容缺失时降级空 link_configs 保可构建（退出 0）；
 /// 就位时下发导入库绝对路径 + delayload 宏。
-async fn win_route(module_root~ : String) -> String {
+async fn win_route(module_root~ : String, mode~ : String) -> RouteResult {
+  if mode == "system" {
+    abort(
+      "[ffmpeg prebuild] windows: NATIVE_GUI_FFMPEG_DEP=system is not supported" +
+      " (Windows has no system ffmpeg; use auto or vendor)",
+    )
+  }
   let vendor = vendor_dir(module_root~)
   let inc = vendor + "/include"
   let missing : Array[String] = []
@@ -979,7 +1098,11 @@ async fn win_route(module_root~ : String) -> String {
     }
     err("[ffmpeg prebuild]\nvendor dev content missing, backend degraded\n  - missing: " + reason +
       "\n  - note: restore vendor/ per README")
-    return emit_empty(inc=".", stub_cc="/utf-8")
+    return {
+      json: emit_empty(inc=".", stub_cc="/utf-8"),
+      route: "none",
+      runtime: "",
+    }
   }
   // 路径一律正斜杠（cl 对两种都接受，还免去 JSON 转义）
   let inc_norm = inc.replace(old="\\", new="/")
@@ -1029,7 +1152,12 @@ async fn win_route(module_root~ : String) -> String {
       err("[ffmpeg prebuild]\nruntime dlls delayloaded\n  - note: no need to copy next to the exe")
     }
   }
-  emit_json(inc=inc_norm, stub_cc~, link_flags=join_flags(lib_parts))
+  let out : RouteResult = {
+    json: emit_json(inc=inc_norm, stub_cc~, link_flags=join_flags(lib_parts)),
+    route: "vendor",
+    runtime: win_runtime_dir(module_root~),
+  }
+  out
 }
 
 ///|
@@ -1038,28 +1166,29 @@ async fn win_route(module_root~ : String) -> String {
 /// 按 sha256 下载解开 vendor/linux，-Wl,-rpath 指向解包 lib 目录。两路都断
 /// 才 abort（行级安装提示）。老 glibc 发行版可能加载不动新构建的 vendor so，
 /// 兜底失败时按安装提示补系统 dev 包即可。
-async fn linux_route(module_root~ : String) -> String {
-  let flags : Array[String] = []
-  let mut sys_ok = true
-  for lib in libs {
-    let probe = pkg_config(["--libs", lib], pkg_config_path="")
-    if probe.is_empty() {
-      sys_ok = false
-      break
+async fn linux_route(module_root~ : String, mode~ : String) -> RouteResult {
+  // ① 系统路：发行版 dev 包是正路，装了就只下发它的 flags。
+  if mode != "vendor" {
+    let sys = linux_system_route()
+    if sys.length() > 0 {
+      if mode == "auto" {
+        err("[ffmpeg prebuild]\nnote: this build links the system ffmpeg\n  - release with bundled libs: NATIVE_GUI_FFMPEG_DEP=vendor" +
+          "\n  - deb/rpm: declare libavformat/libavcodec/libswscale/libswresample/libavutil at run time")
+      }
+      return { json: sys, route: "system", runtime: "" }
     }
-    for f in probe {
-      flags.push(f)
+    if mode == "system" {
+      let devs : Array[String] = []
+      for l in libs {
+        devs.push(l + "-dev")
+      }
+      abort(
+        "[ffmpeg prebuild] linux: NATIVE_GUI_FFMPEG_DEP=system but the dev packages are missing" +
+        " (ubuntu: sudo apt install -y " + join_flags(devs) + ")",
+      )
     }
   }
-  if sys_ok {
-    err("[ffmpeg prebuild]\nlinux via system pkg-config")
-    return emit_json(
-      inc="/usr/include",
-      stub_cc="-finput-charset=UTF-8",
-      link_flags=join_flags(flags),
-    )
-  }
-  // vendor 兜底路
+  // ② 自带归档：auto 的兜底，也是 vendor 档的唯一来源。
   let arch = machine_arch()
   let mut name = ""
   let mut sha = ""
@@ -1101,13 +1230,46 @@ async fn linux_route(module_root~ : String) -> String {
   for s in mac_dylibs {
     stems.push("-l" + s)
   }
+  // 两条 rpath：$ORIGIN 让「exe 与 lib/ 一起拷走」直接可用（AppImage / 免依赖
+  // tar），解包绝对路径留给仓库内直接跑。
   let link_flags = quote("-L" + libdir) +
   " " +
   join_flags(stems) +
   " " +
+  quote("-Wl,-rpath,$ORIGIN") +
+  " " +
+  quote("-Wl,-rpath,$ORIGIN/lib") +
+  " " +
   quote("-Wl,-rpath," + libdir)
   err("[ffmpeg prebuild]\nlinux via vendor archive\n  - include: " + inc + "\n  - lib: " + libdir)
-  emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~)
+  let out : RouteResult = {
+    json: emit_json(inc~, stub_cc="-finput-charset=UTF-8", link_flags~),
+    route: "vendor",
+    runtime: libdir,
+  }
+  out
+}
+
+///|
+/// Linux 系统路：五个库的 --libs 都要探到才返回，任一缺失给空串（交调用方
+/// 决定退自带还是报错）。
+async fn linux_system_route() -> String {
+  let flags : Array[String] = []
+  for lib in libs {
+    let probe = pkg_config(["--libs", lib], pkg_config_path="")
+    if probe.is_empty() {
+      return ""
+    }
+    for f in probe {
+      flags.push(f)
+    }
+  }
+  err("[ffmpeg prebuild]\nlinux via system pkg-config")
+  emit_json(
+    inc="/usr/include",
+    stub_cc="-finput-charset=UTF-8",
+    link_flags=join_flags(flags),
+  )
 }
 
 ///|
@@ -1210,34 +1372,30 @@ async fn ensure_linux_vendor(
 async fn link_configs() -> String {
   let module_root = dir_of(env_or("MOON_MOD", "."))
   let host = env_or("MOON_HOST_OS", "")
-  if host == "windows" {
-    win_route(module_root~)
+  let mode = dep_mode()
+  let res = if host == "windows" {
+    win_route(module_root~, mode~)
   } else if host == "macos" {
-    // 两级：pkg-config 探系统 ffmpeg（brew 的构建给得出 .pc）→ 退 Release
-    // 下载的 vendor 归档（免 brew 机器的通路，@rpath 动态链）。两路都断才
-    // 失败——媒体线要求真给得出 ffmpeg，静默编一支「看着能链、跑起来没
-    // 解码器」的桩更坏。
-    let r1 = mac_pkg_config_route()
-    if r1.length() > 0 {
-      r1
-    } else {
-      let r2 = mac_vendor_route(module_root~)
-      if r2.length() > 0 {
-        r2
-      } else {
-        abort(
-          "[ffmpeg prebuild] macos: neither pkg-config nor vendor route can provide ffmpeg" +
-          " (brew install pkg-config ffmpeg, or place vendor/mac/ per README)",
-        )
-      }
-    }
+    mac_route(module_root~, mode~)
   } else if host == "linux" {
-    linux_route(module_root~)
+    linux_route(module_root~, mode~)
   } else {
     // 未知宿主：降级为空 link_configs
     err("[ffmpeg prebuild]\nunknown host, degrade to empty link_configs\n  - host: " + host)
-    emit_empty(inc=".", stub_cc="-finput-charset=UTF-8")
+    {
+      json: emit_empty(inc=".", stub_cc="-finput-charset=UTF-8"),
+      route: "none",
+      runtime: "",
+    }
   }
+  // 一行汇总：这次走的哪条路、运行期库在哪。出问题先看这一行，不用翻上面的
+  // 探测日志；打包脚本也照 runtime dir 取库。
+  err("[ffmpeg prebuild]\npolicy\n  - dep: " + mode +
+    "\n  - host: " + host +
+    "\n  - route: " + res.route +
+    "\n  - runtime dir: " +
+    (if res.runtime.length() > 0 { res.runtime } else { "system libs" }))
+  res.json
 }
 
 ///|

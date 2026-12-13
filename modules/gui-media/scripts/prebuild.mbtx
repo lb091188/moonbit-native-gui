@@ -20,11 +20,17 @@ import {
 //    CoreAudio 后端要三个框架，刻意没有 -ldl/-latomic——mac 的 dlopen 在
 //    libSystem 里、-latomic 这个库压根不存在）。
 // 2. 保证 media/miniaudio.h 就位：自 2026-10-14 起不入库，改挂 Release 资产，
-//    缺失即下载并校验 sha256；已存在则校验哈希（比上一版的纯存在性检查严，
-//    损坏文件会重下）。离线环境可提前手工放置。
+//    缺失即下载并校验 sha256；已存在则校验哈希（损坏文件会重下）。离线环境
+//    可提前手工放置。拿不到只出声不 abort：脚本对 workspace 每个成员都跑，
+//    硬失败会连带挡住不碰媒体的目标；缺头文件的后果本来就落在本包编译期。
 //
-// 媒体解码链（libav* 一组）的 flags 由 ffmpeg-mbt 自己的 prebuild 按包名
-// NoahLiu/ffmpeg-mbt/src 下发，本脚本不重复。
+// 音频**没有运行期库文件**：miniaudio 全编进可执行文件，系统库由动态链接器
+// 解析。所以分发包不需要随带任何 dylib / dll，末尾 policy 行固定写
+// `runtime dir: none`。
+//
+// 媒体解码链（libav* 一组）的依赖来源与 flags 归 ffmpeg-mbt 自己的 prebuild
+// （包名 NoahLiu/ffmpeg-mbt/src），本脚本不重复。依赖来源策略见那边的
+// NATIVE_GUI_FFMPEG_DEP。
 //
 // 协议（moon prebuild）：stdout 恰好一个 JSON 值；诊断一律走 stderr。目录与
 // 平台信息从环境变量取：MOON_MOD（moon.mod 绝对路径）/ MOON_HOST_OS。
@@ -341,18 +347,23 @@ fn parse_uint(s : String) -> Int64? {
 
 ///|
 /// 保证 miniaudio.h 就位：已存在则校验 sha256（损坏重下），缺失走镜像序
-/// 下载；全部失败只出声不拦链接（与上一版语义一致，应用可自行手工放置）。
-async fn ensure_miniaudio(module_root~ : String) -> Unit {
+/// 下载。拿不到返回 false——这里**不 abort**：moon 对 workspace 里每个带
+/// prebuild 的模块都跑一遍脚本，硬失败会连 `examples/hello` 这类不碰媒体的
+/// 目标一起挡住。缺头文件的后果本来就落在 `gui-media` 自己的编译期，报错
+/// 与这次的提示在同一屏，收口在那一步更准确。
+async fn ensure_miniaudio(module_root~ : String) -> Bool {
   let dest = module_root + "/media/" + vendor_name
   if @fs.exists(dest) {
     let data = @fs.read_file(dest)
     let got = sha256_hex(data.binary())
     if got == vendor_sha {
-      return
+      return true
     }
     err("[media prebuild]\nsha256 mismatch, refetch\n  - file: " + dest +
       "\n  - want: " + vendor_sha + "\n  - got: " + got)
   }
+  // 与 ffmpeg-mbt / gui-webview 同口径：设了 NATIVE_GUI_VENDOR_BASE 就只走
+  // 自定义源（内网、离线镜像要能确定命中哪一份），否则按内置双镜像序。
   let bases : Array[String] = []
   match @env.get_env_var("NATIVE_GUI_VENDOR_BASE") {
     Some(v) =>
@@ -364,8 +375,10 @@ async fn ensure_miniaudio(module_root~ : String) -> Unit {
       }
     None => ()
   }
-  for b in vendor_bases {
-    bases.push(b)
+  if bases.is_empty() {
+    for b in vendor_bases {
+      bases.push(b)
+    }
   }
   for base in bases {
     let url = base + "/" + vendor_name
@@ -379,7 +392,7 @@ async fn ensure_miniaudio(module_root~ : String) -> Unit {
         }
         @fs.write_file(dest, data)
         err("[media prebuild]\nvendor in place\n  - name: " + vendor_name + "\n  - sha256: ok")
-        return
+        return true
       }
       None => continue
     }
@@ -387,6 +400,7 @@ async fn ensure_miniaudio(module_root~ : String) -> Unit {
   err("[media prebuild]\nvendor fetch failed on all mirrors\n  - name: " + vendor_name +
     "\n  - manual: place the file at " + dest +
     "\n  - custom source: set NATIVE_GUI_VENDOR_BASE")
+  false
 }
 
 ///|
@@ -429,9 +443,12 @@ fn entry(pkg~ : String, link_flags~ : String) -> String {
 ///|
 async fn link_configs() -> String {
   let module_root = dir_of(env_or("MOON_MOD", "."))
-  ensure_miniaudio(module_root~)
+  if !ensure_miniaudio(module_root~) {
+    err("[media prebuild]\nminiaudio.h unavailable, audio backend will not compile\n  - impact: only targets that link NoahLiu/gui-media/media (examples/audio, examples/video) are affected" +
+      "\n  - nothing else in the workspace is blocked")
+  }
   let host = env_or("MOON_HOST_OS", "")
-  if host == "linux" {
+  let out = if host == "linux" {
     // miniaudio 的设备线程与运行期 dlopen 后端
     "{ \"link_configs\": [" +
     entry(pkg=media_package, link_flags=join_flags([
@@ -456,6 +473,11 @@ async fn link_configs() -> String {
     err("[media prebuild]\nwindows\n  - LoadLibrary runtime loading\n  - zero extra libs")
     "{ \"link_configs\": [] }"
   }
+  // 音频后端是 header-only 编进 exe 的，没有运行期库文件；这一行明确写出
+  // 「无自带运行库」，免得照 ffmpeg 的口径去找 dylib / dll。
+  err("[media prebuild]\npolicy\n  - host: " + host +
+    "\n  - runtime dir: none (miniaudio is compiled in)")
+  out
 }
 
 ///|

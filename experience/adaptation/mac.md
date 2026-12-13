@@ -131,6 +131,28 @@
   6. **urlopen 的 timeout 是 socket 级，镜像切换要另加「总预算」**——另一台机器实测吊死在 GitHub：`urlopen(url, timeout=20)` 的 20 秒只管单次 socket 操作，即连接/单次读——**DNS 解析挂起与慢速滴流不在覆盖范围**：防火墙 DROP——而非 REJECT——的网络里 connect 可能永不返回，进程就吊死在第一个镜像上，「20 秒换下一个」永远不会发生。修法：单源下载线程化，给整个 GET 一个**总预算**——60 秒，按「10MB 归档慢网也下得完」定；连接层 socket timeout 仍 20 秒快失败——超预算放弃该镜像，daemon 线程留在后台随进程退出，换下一个。两个 prebuild——ffmpeg-mbt / gui-webview——同批加 `_fetch_with_budget`，各留一份，模块独立发布口径。判据：本机 REJECT 网络跑默认镜像序，GitHub 预算耗尽打「换下一个」后 gitee 接管 6/6。**随后升级为并行竞速**：串行总预算的残余浪费是「第一个镜像滴流时要干等 60 秒」——改为默认双镜像**同时发请求**，谁先给出 sha256 校验通过的完整文件就用谁——`_fetch_race`，总耗时=最快镜像；滴流镜像自然落选——60 秒总预算降级为全败兜底；`NATIVE_GUI_VENDOR_BASE` 指定自定义源——内网/私有镜像——时保持**串行按序**，即 `_fetch_serial`，不并行外网。本机判据同一条：gitee 先完成直接「命中镜像」，全链 6/6。
   - 时间：2026-10-18，动态链
 
+- **mac ffmpeg 默认来源反转：自带优先，brew 只作开发快路**（2026-12-13 定案）：
+  上面那批把 vendor 归档做成「brew 探不到才用」的兜底，发布口径却是反的——
+  只要开发机装了 brew，默认构建链的就是 `/opt/homebrew/Cellar/...` 的绝对路径，
+  产物换台机器必断。`scripts/dryrun_mac_pack.sh` 的 otool 回证一直在替这件事报红，
+  只是被读成「本地没复现 CI 口径」。
+  - 改法：`NATIVE_GUI_FFMPEG_DEP` = `auto` / `system` / `vendor` 三档统一三平台；
+    macOS 的 `auto` 改成 **vendor 优先**，两路都断才退 brew 并打「不可分发」警告；
+    `system` 保留给开发机快速迭代，`vendor` 强制自带。
+  - 链接期补 `-Wl,-rpath,@executable_path`（与解包目录绝对路径并列）：改之前
+    发布工作流放学后 `install_name_tool -add_rpath`，改之后链接期就带，产物
+    与 `lib/` 一起拷走即用，`scripts/dryrun_mac_pack.sh` 里那一步随之删除。
+  - Linux 同批补 `$ORIGIN` / `$ORIGIN/lib` 两条 rpath，AppImage 与免依赖 tar 不再
+    需要包装脚本设 `LD_LIBRARY_PATH`。`$ORIGIN` 经 moon 的 link_flags 拆分
+    原样到达 `ld`（容器内 `readelf -d` 实测 `[$ORIGIN:$ORIGIN/lib:…]`）。
+  - Windows 没有改动：它本来就是「exe 同目录 → 同级 lib/ → 构建期目录」的自带
+    口径；`system` 档在 Windows 直接报错，避免误以为有系统 ffmpeg 可依赖。
+  - `gui-media` 同批只动两处：`NATIVE_GUI_VENDOR_BASE` 语义对齐 `ffmpeg-mbt`
+    ——设了就只走自定义源（原来会再拼上内置双镜像，内网镜像下不可复现）；
+    末尾补一行 policy 汇总，写明音频后端是 header-only 编进 exe、没有运行期
+    库。`miniaudio.h` 缺失仍只提示不 abort：prebuild 对 workspace 每个成员都
+    跑，硬失败会连 `examples/hello` 一起挡住。
+
 ## 光标「隐藏」三平台各有一条路：mac 没有公开 hiddenCursor，GTK 别用 "none" 名串
 
 - 时间：2026-10-18
