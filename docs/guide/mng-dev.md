@@ -9,6 +9,7 @@ cd my_app && mng dev
 ```
 
 - `mng dev` 读 `mng.toml` `[dev]` 段：首轮全量编译后起应用，自动注入检查器环境 `MNG_INSPECT`；随后监控模板与工程源文件——`.mng` 的内容改动、新增、删除，以及 `.mbt` 非 `.gen.mbt`、`moon.pkg`、`moon.mod`、`moon.work`——一拍内的改动合并，全量重新构建并重启应用；轮询间隔由 `poll-ms` 配置。
+- 没有 `.mng` 的纯 MoonBit 工程同样可用：dev 起应用后只盯工程源文件，改动照常自动重启——单文件组件是可选的 watch 面，不是 dev 的前置条件。
 - **没有热更**：每次改动都是全量重新生成 + 进程重启；不重启原位生效的热更只在未来的 web 交付端，桌面侧没有。
 - `mng run` 是一次性前台运行：构建后起应用、stdio 直连终端、Ctrl-C 结束、退出码透传；`--inspect` 旗标显式注入检查器环境。
 - 生成码入库纪律不变：`.mng` 改动的生成码由 `mng dev` / `mng gen` / `mng build` 重新生成入库，CI 比新鲜度。

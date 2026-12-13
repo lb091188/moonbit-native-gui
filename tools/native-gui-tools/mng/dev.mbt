@@ -640,11 +640,14 @@ fn cmd_dev(args : Array[String]) -> Int32 {
   } else {
     scan_templates(conf.templates)
   }
+  // 没有 .mng 也照常起：dev 的核心是起应用 + 源文件改动自动重启，
+  // 单文件组件只是可选的 watch 面（纯 MoonBit 工程同样可用）
   if files.length() == 0 {
     eprintln(
-      "没扫到 .mng（templates = " + conf.templates.join(", ") + "）",
+      "没扫到 .mng（templates = " +
+      conf.templates.join(", ") +
+      "）——纯源文件 watch 模式",
     )
-    return 2
   }
   match collision_msg(files) {
     Some(m) => {
@@ -754,8 +757,13 @@ fn cmd_dev(args : Array[String]) -> Int32 {
     }
   }
   @proc.watch(app_pid)
+  let watch_desc = if files.length() > 0 {
+    "工程级 watch \{files.length()} 个模板 + 工程源文件"
+  } else {
+    "工程级 watch 工程源文件（无 .mng）"
+  }
   eprintln(
-    "DEV 起应用 pid=\{app_pid}（输出 → \{app_log}）；工程级 watch \{files.length()} 个模板 + 工程源文件，\{conf.poll_ms}ms 一拍。Ctrl-C 退出。",
+    "DEV 起应用 pid=\{app_pid}（输出 → \{app_log}）；\{watch_desc}，\{conf.poll_ms}ms 一拍。Ctrl-C 退出。",
   )
   // watch 面 = 模板（内容 + 新增/删除）+ 工程源文件（.mbt/moon.pkg/moon.mod/…）；
   // 生成码 *.gen.mbt 不监听（dev 自己每拍写它，监听会自激）。一拍内全部改动

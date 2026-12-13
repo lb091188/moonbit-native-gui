@@ -9,6 +9,7 @@ cd my_app && mng dev
 ```
 
 - `mng dev` reads the `mng.toml` `[dev]` section: a full build first, then it starts the app with the inspector environment `MNG_INSPECT` injected automatically; it then watches templates and project sources — `.mng` edits, additions and deletions, plus `.mbt` files other than `.gen.mbt`, `moon.pkg`, `moon.mod` and `moon.work` — merges the changes seen within one poll, rebuilds fully and restarts the app; the poll interval is `poll-ms`.
+- Pure MoonBit projects without any `.mng` work the same way: dev starts the app and watches project sources only, restarting on change — single-file components are an optional watch surface, not a prerequisite.
 - **There is no hot reload**: every change is a full regeneration plus a process restart; in-place hot reload belongs to the future web delivery target only, not the desktop.
 - `mng run` is a one-shot foreground run: builds, starts the app, stdio goes straight to the terminal, Ctrl-C stops it, exit code preserved; the `--inspect` flag injects the inspector environment explicitly.
 - The generated-code discipline is unchanged: generated code for `.mng` changes is regenerated into the repo by `mng dev` / `mng gen` / `mng build`, and CI checks freshness.
