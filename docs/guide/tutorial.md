@@ -111,9 +111,9 @@ mng --version   # 应打印 mng 版本与 mng-schema 位
 
 ### 起与改
 
-- **从零起工程**：`mng new my_app`（或向导里点出来）——`cd my_app && mng run`。
+- **从零起工程**：`mng new my_app`（或向导里点出来）——`cd my_app && mng dev`。
 - **既有工程加一页**：`mng new page pages/about`；**接模板**：`mng init` 写 `mng.toml`。
-- **起与改**：改 `.mng` 后 `mng gen` 重新生成、`mng run` 起应用看效果。
+- **起与改**：`mng dev` 起应用，改 `.mng` 保存后自动重新生成并重启应用。
 
 页面长这样：
 

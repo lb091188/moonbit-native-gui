@@ -53,7 +53,7 @@ fn cmd_inspect(argv0 : String, args : Array[String]) -> Int32 {
         Some(d) => d
         None => "."
       }
-      match load_dev_conf("", "", "", cwd) {
+      match load_dev_conf("", "", "", None, cwd) {
         Ok(c) => c.app_id
         Err(e) => {
           eprintln(e)
@@ -86,7 +86,7 @@ fn cmd_inspect(argv0 : String, args : Array[String]) -> Int32 {
       Some(d) => d
       None => "."
     }
-    match load_dev_conf("", "", "", cwd) {
+    match load_dev_conf("", "", "", None, cwd) {
       Ok(c) => c.app_id
       Err(e) => {
         eprintln(e)

@@ -5,7 +5,7 @@ fn page_welcome(w : Wizard) -> Array[@widget.Node] {
   [
     @ui.text("mng 向导", class=[@style.text_heading]),
     @ui.text(
-      "从零到跑起一个 native-gui 应用，共四步：环境体检 → 新建应用 → 启动应用 → 完成。本向导由裸 mng 自动拉起；之后在工程里日常用 mng run / mng build。",
+      "从零到跑起一个 native-gui 应用，共四步：环境体检 → 新建应用 → 启动 dev → 完成。本向导由裸 mng 自动拉起；之后在工程里日常用 mng dev / mng build。",
       color="text_secondary",
     ),
     @ui.row(
@@ -93,7 +93,7 @@ fn page_new_app(w : Wizard) -> Array[@widget.Node] {
   [
     @ui.text("新建应用", class=[@style.text_heading]),
     @ui.text(
-      "生成最小可跑工程（.mng 单文件组件 + 运行配置已配好）。工程名会同时是 moon.mod 的模块名。",
+      "生成最小可跑工程（.mng 单文件组件 + 开发循环配置已配好）。工程名会同时是 moon.mod 的模块名。",
       color="text_secondary",
     ),
     @ui.col(
@@ -180,18 +180,18 @@ fn scaf_msg(e : @scaffold.ScafEvent) -> String {
 }
 
 ///|
-fn page_run_app(w : Wizard) -> Array[@widget.Node] {
+fn page_dev(w : Wizard) -> Array[@widget.Node] {
   [
-    @ui.text("启动应用", class=[@style.text_heading]),
+    @ui.text("启动 dev", class=[@style.text_heading]),
     @ui.text(
-      "在工程目录后台启动 mng run：构建并前台起应用；关掉本向导它继续跑。",
+      "在工程目录后台启动 mng dev：构建并起应用，改文件保存自动重启；关掉本向导它继续跑。",
       color="text_secondary",
     ),
     @ui.text_dyn(w.proj.signal(), color="text_secondary"),
     @ui.text_dyn(w.dev_hint.signal(), color="danger"),
     @ui.row(
       [
-        @ui.button("启动应用", on_click=fn() { start_app(w) }),
+        @ui.button("启动 mng dev", on_click=fn() { start_dev(w) }),
         @ui.button("下一步", variant=@ui.Border, on_click=fn() { goto(w, 4) }),
       ],
       column_gap=8.0,
@@ -211,7 +211,7 @@ fn page_done(w : Wizard) -> Array[@widget.Node] {
           selectable=true,
         ),
         @ui.text(
-          "2. mng run 已在后台（启动页给过日志路径），应用窗口已弹出",
+          "2. mng dev 已在后台（启动页给过日志路径）；改文件保存自动重启",
         ),
         @ui.text(
           "3. 编辑器体验装 VS Code 扩展：仓库 tools/vscode-mng（着色/补全/诊断/跳转）",

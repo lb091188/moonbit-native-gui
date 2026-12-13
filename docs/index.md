@@ -26,5 +26,5 @@ features:
   - title: 高效语言，轻量发布
     details: 基于 MoonBit 只编译用到的部分，发布体积小、启动快。
   - title: 完善工具，开发流畅
-    details: 配套 mng 命令行工具、VS Code 插件，覆盖初始化、编码调试、打包发布全流程。
+    details: 配套 mng 命令行工具、VS Code 插件，覆盖初始化、编码调试、改动自动重启、打包发布全流程。
 ---

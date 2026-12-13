@@ -203,7 +203,7 @@ fn cmd_mcp(args : Array[String]) -> Int32 {
   let app_id = if app_override.length() > 0 {
     app_override
   } else {
-    match load_dev_conf("", "", "", cwd) {
+    match load_dev_conf("", "", "", None, cwd) {
       Ok(c) => c.app_id
       Err(e) => {
         eprintln(e)

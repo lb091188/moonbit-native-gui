@@ -9,7 +9,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - mooncakes：MoonBit 官方的包发布仓库，`moon install` 从这里装包。
 - 组件库、图表、文档视图、系统能力、媒体播放、WebView、打包与自动更新主链均已落地，三平台 CI 全绿。
 - **进行中的重点**：
-  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；native 热更（HOT/COLD、IR、applier、mng dev/mng ir）2026-12-13 全量移除，热更改由 web 交付端承载
+  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；native 热更（HOT/COLD 补丁、IR、applier）2026-12-13 移除，`mng dev` 保留为起应用 + 改动自动重启（无热更），`mng ir` 随热更通道移除，热更改由 web 交付端承载
   - 媒体硬解与全解码器无编码器构建
     - 硬解：由显卡等专用硬件解码视频，比软件解码省 CPU。
     - 进度：Linux VAAPI 已通，mac / Windows 待接。
@@ -551,9 +551,9 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
 - 🚧 **模板 DX 补全批**：`v-for` keyed 生成器、项目级 `mng build`
   - v-for 生成器：嵌套 / 缺 key 报错。
   - 项目级 `mng build`：按 `mng.toml` 一次生成全工程生产形态。
-  - 待验收窄：v-for 复用；watch 覆盖面、Windows 零配置 dev、新增 / 删模板重启、双形态提交随 native 热更移除不再验
+  - 待验收窄：v-for 复用；watch 覆盖面、Windows 零配置 dev、新增 / 删模板重启归 `mng dev` watch 重启形态真机清单；双形态提交随生成码单形态不再验
 - ✅ **mngdev 库包与工具链联动**：`mng new` 工程脚手架，`mng lsp` 保存即 regen + 类型错误回投 Problems
-  - 2026-12-13 移除：mngdev 库包与工具链热更面（含受限表达式求值器）已移除；`mng new` / `mng lsp` 生产链保留
+  - 2026-12-13 移除：mngdev 库包与工具链热更面（含受限表达式求值器）已移除；`mng new` / `mng lsp` 生产链保留；`mng dev` 以 watch 重启形态保留——起应用 + 改动自动重启，无热更
   - lsp：语言服务器协议，编辑器靠它拿补全、跳转、诊断。
   - 待验：脚手架真机
 - ✅ **`mng new` 面改版**：裸 `new <名字>` 即建工程、`new page` 出单页样板
@@ -570,7 +570,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - **组件类型名** `Widget.kind`：开放字符串组件类型名，与读屏封闭枚举 `role` 独立演化；进语义快照第 13 列（发布 / win 桩 / AT-SPI 三同步），面板树表与详情显示
   - **服务核**：`yi_insp_*` 四符号（listen / poll / take / respond），POSIX 套接字臂 + Windows 命名管道臂；请求单行命令、响应 TSV 行文本，上限 256KB 截断；socket 被占静默降级
   - **三命令**：`tree` 整树 dump、`style <id>` 生效样式读数五字段、`shot [路径]` 最近一帧 PNG 落盘
-  - **开关纯注入式**：`MNG_INSPECT=1` 由 `mng run --inspect` / `mng mcp` 起应用时注入，未注入零监听
+  - **开关纯注入式**：`MNG_INSPECT=1` 由 `mng dev` 起应用时自动注入，`mng run --inspect` / `mng mcp` 显式注入，未注入零监听
   - **消费端**：`mng inspect` 一次性 CLI、`mng mcp` stdio MCP server（initialize / tools/list / tools/call）、uitest `dump_tree` / `shot` 直调
   - 待验：真机 mng inspect / mng mcp 全链（kind 显示由独立检查器树表承载）；win 管道臂由 CI Windows 腿回证
 - 🚧 **组件树统一口径**：检查器树与读屏语义树都按「一个组件就是一个组件」组织
@@ -578,7 +578,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - mngkit 给每个模板标签调用点注入组件标记（`Node::with_comp`，自定义组件根拿到标签名）；检查器 `tree` 缺省组件视图（每个标签一行、自定义组件也是一行、内部实现件不占行），`tree --full` 全量，图形检查器「内部实现」开关切换
   - 读屏：无语义面的纯布局壳不进语义树（子件挂回最近语义祖先），组件根按 `group` 角色、名字报组件标签；窗根报 `window` 角色与窗题
   - 检查器窗交互：左右分栏可拖（树两份详情一份、树表跟栏宽伸缩）、详情描述列表按实际内容高、样式五字段表单直改选中件（`style set/reset` 单件覆写）、状态栏（内部实现开关与状态）贴底
-  - 检查器附窗与 F12：检查器窗 UI 落 `gui/inspector`（直调服务核，同进程零 socket），`inspect_auto_install` 顺带装快捷键钩子——`mng run --inspect` 起的应用焦点在应用窗按 ⌘⌥I（mac）/ F12（其余平台）开/关附窗；`mngui --inspect` 保留作独立进程版（连别的进程）
+  - 检查器附窗与 F12：检查器窗 UI 落 `gui/inspector`（直调服务核，同进程零 socket），`inspect_auto_install` 顺带装快捷键钩子——`mng dev` 起的应用（检查器环境自动注入）焦点在应用窗按 ⌘⌥I（mac）/ F12（其余平台）开/关附窗；`mngui --inspect` 保留作独立进程版（连别的进程）
   - 附窗检查目标是触发窗：取数面（树/样式/高亮/截图）锁在按快捷键的那扇窗（活动窗优先，退第一扇），附窗自身不进最近帧登记、不会查到自己；触发窗关闭附窗连坐
   - 平台状态：🚧已合入待真机——组件视图与开关、样式直改、读屏听组件组节点、F12 开关归真机清单（测试用例 HL-5.8 / HL-5.9 / A11Y-9）
 

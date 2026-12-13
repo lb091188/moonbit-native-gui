@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# mng 应用侧场景（进程级）：脚手架 → mng run 起应用冒烟 → mng build 生产形态。
+# mng 应用侧场景（进程级）：脚手架 → mng dev 起应用与改动自动重启 → mng build。
 #
 # 断言的是「真进程跑起来之后发生什么」——单元用例（mngkit / mng）
-# 覆盖纯函数与产物，覆盖不到工程定位、Artifacts 推导与起应用链。
+# 覆盖纯函数与产物，覆盖不到 watch 循环、单实例通道与重启链。
 #
 # 需要：moon 在 PATH；有显示服务（Linux CI 用 xvfb-run 包一层，mac 直接跑）。
 # 用法：scripts/mng_scenario.sh [--keep]     （--keep 保留临时工程便于排查）
@@ -14,7 +14,7 @@ cd "$ROOT" || exit 1
 APP_NAME="mng_scenario_demo"
 APP_DIR="$ROOT/$APP_NAME"
 WORK="$ROOT/.mng-scenario"
-RUN_LOG="$WORK/run.log"
+DEV_LOG="$WORK/dev.log"
 KEEP=0
 [ "${1:-}" = "--keep" ] && KEEP=1
 
@@ -24,20 +24,20 @@ ok() { echo "  OK   $*"; PASS=$((PASS + 1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL + 1)); }
 
 # 清上一轮残留：硬杀过的应用会留单实例套接字，不清会让新实例误判「已有实例」秒退；
-# 起应用的进程退出时按名字兜底清一次
+# dev 的重启进程不在 DEV_PID 跟踪内，退出时按名字兜底清一次
 sweep_leftovers() {
   pkill -9 -f "$APP_NAME" 2>/dev/null || true
   rm -f "${TMPDIR:-/tmp}"/moonbit-instance-local_"$APP_NAME".*.sock 2>/dev/null || true
 }
 
 cleanup() {
-  if [ -n "${RUN_PID:-}" ] && kill -0 "$RUN_PID" 2>/dev/null; then
-    kill -TERM "$RUN_PID" 2>/dev/null || true
+  if [ -n "${DEV_PID:-}" ] && kill -0 "$DEV_PID" 2>/dev/null; then
+    kill -TERM "$DEV_PID" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      kill -0 "$RUN_PID" 2>/dev/null || break
+      kill -0 "$DEV_PID" 2>/dev/null || break
       sleep 0.3
     done
-    kill -9 "$RUN_PID" 2>/dev/null || true
+    kill -9 "$DEV_PID" 2>/dev/null || true
   fi
   sweep_leftovers
   if [ "$KEEP" = "0" ]; then
@@ -79,6 +79,31 @@ if f'"{name}"' not in s:
     s = s.replace("members = [", 'members = [\n  "%s",' % name, 1)
     open(path, "w", encoding="utf-8").write(s)
 PY
+}
+
+# ---- 日志定位 ---------------------------------------------------------------
+# 每拍都往后写，跨阶段要「从某处之后」找，避免复用到上一阶段的行。
+MARK=0
+mark() { MARK=$(wc -l <"$DEV_LOG" 2>/dev/null || echo 0); }
+since() { tail -n +"$((MARK + 1))" "$DEV_LOG" 2>/dev/null; }
+
+wait_for() { # <固定串> <秒> <说明>
+  local pat="$1" secs="$2" what="$3" i=0
+  local n=$((secs * 4))
+  while [ "$i" -lt "$n" ]; do
+    if since | grep -qF -- "$pat"; then
+      ok "${what}（${pat}）"
+      return 0
+    fi
+    sleep 0.25
+    i=$((i + 1))
+  done
+  bad "${what} 超时（等 ${pat}，${secs}s）"
+  echo "  ---- dev 日志尾部 ----"
+  tail -25 "$DEV_LOG" 2>/dev/null | sed 's/^/    /'
+  echo "  ---- 应用日志尾部 ----"
+  tail -25 "$APP_DIR/.mng/logs/local.$APP_NAME.log" 2>/dev/null | sed 's/^/    /'
+  return 1
 }
 
 echo "== mng 应用侧场景 =="
@@ -127,29 +152,42 @@ fi
 add_to_workfile || exit 1
 ok "已把 $APP_NAME 加进 moon.work（跑完还原）"
 
-# ---- 3. mng run 起应用冒烟 --------------------------------------------------
-(cd "$APP_DIR" && exec "$MNG" run >"$RUN_LOG" 2>&1) &
-RUN_PID=$!
-# 应用起窗后进程常驻：60s 内进程活着即算起应用成功（构建在 run 内先行）
-alive=0
-for _ in $(seq 1 240); do
-  if ! kill -0 "$RUN_PID" 2>/dev/null; then
-    break
-  fi
-  alive=1
-  sleep 0.25
-done
-if [ "$alive" = "1" ]; then
-  ok "mng run 起应用（进程常驻 60s）"
-else
-  bad "mng run 起应用失败（进程提前退出）"
-  tail -25 "$RUN_LOG" 2>/dev/null | sed 's/^/    /'
+# ---- 3. dev 循环（起应用 + 改动自动重启） ------------------------------------
+: >"$DEV_LOG"
+(cd "$APP_DIR" && exec "$MNG" dev >"$DEV_LOG" 2>&1) &
+DEV_PID=$!
+
+if ! wait_for "DEV 起应用 pid=" 180 "dev 首轮启动（构建 + 起应用）"; then
+  echo "  ---- 提示：GUI 起不来时先看 dev 日志里 build 的结果 ----"
+  exit 1
 fi
 
-# ---- 4. 停 run，跑生产构建 --------------------------------------------------
-kill -TERM "$RUN_PID" 2>/dev/null
-wait "$RUN_PID" 2>/dev/null
-RUN_PID=""
+# 3a. 改模板 → 自动重启生效
+mark
+sed -i.bak 's/Hello, \.mng!/Hello, dev!/' "$APP_DIR/pages/home.mng" 2>/dev/null ||
+  sed -i '' 's/Hello, \.mng!/Hello, dev!/' "$APP_DIR/pages/home.mng"
+rm -f "$APP_DIR/pages/home.mng.bak"
+wait_for "[DEV] 应用已重启" 120 "模板改动触发自动重启"
+
+# 3b. 新建页面 → [NEW]；删掉 → [GONE]
+mark
+(cd "$APP_DIR" && "$MNG" new page pages/about >/dev/null 2>&1)
+wait_for "[NEW]" 20 "新建 .mng 被扫到"
+# 等 NEW 拍构建完成再删：模板删除与 dev 的 build 抢跑时，moon 会报输入缺失
+wait_for "[DEV] 应用已重启" 120 "NEW 拍构建完成"
+mark
+rm -f "$APP_DIR/pages/about.mng"
+wait_for "[GONE]" 20 "删除 .mng 清生成码"
+
+# 3c. 改源码 → [SRC]
+mark
+printf '\n// scenario: touch\n' >>"$APP_DIR/main.mbt"
+wait_for "[SRC]" 20 "改 main.mbt 触发 SRC"
+
+# ---- 4. 停 dev，跑生产构建 --------------------------------------------------
+kill -TERM "$DEV_PID" 2>/dev/null
+wait "$DEV_PID" 2>/dev/null
+DEV_PID=""
 sweep_leftovers
 if (cd "$APP_DIR" && "$MNG" build >"$WORK/build.log" 2>&1); then
   ok "mng build（无参，项目级生成码）通过"

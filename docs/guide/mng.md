@@ -27,6 +27,7 @@ mng --version   # 应打印 mng 版本与 mng-schema 位
 | `mng new page <路径>` | 生成单页 `.mng` 样板（父目录不存在现建） |
 | `mng init` | 既有工程接模板：模块根写 `mng.toml` 样板（已有不覆盖） |
 | `mng build` | 无参按 `mng.toml` 生成全工程**生产形态**生成码；`mng build <in.mng> -o <out.mbt>` 编译单文件 |
+| `mng dev [子目录]` | 起应用并监控改动自动重启，无热更——读 `[dev]` 段构建起应用并盯模板与源文件，一拍内改动合并后全量重建重启，自动注入检查器环境；`-h` 看细目 |
 | `mng package` | 打包本平台应用产物（详见[打包与更新](./publish)）；`-h` 看细目 |
 | `mng publish` | 扫 `.mng/dist/` 生成 update.json 并经 gh 上传 draft Release |
 | `mng run [子目录]` | 构建当前工程并前台运行：`mng.toml` 的 `run` 优先，缺省从 `moon build` 的 Artifacts 推导可执行；stdio 直连终端，退出码透传；`--inspect` 注入检查器环境（`MNG_INSPECT`） |
@@ -43,11 +44,11 @@ mng --version   # 应打印 mng 版本与 mng-schema 位
 
 ## mng.toml
 
-`mng init` / `mng new` 生成；`mng gen` / `mng build` / `mng run` 无参时向上找它，找不到按 `moon.mod` / `moon.work` 推默认。
+`mng init` / `mng new` 生成；`mng gen` / `mng build` / `mng dev` / `mng run` 无参时向上找它，找不到按 `moon.mod` / `moon.work` 推默认。
 
 ### [dev]
 
-开发运行配置，`mng run` 读取：
+开发运行配置，`mng dev` 读取：
 
 | 键 | 缺省 | 说明 |
 |---|---|---|
@@ -55,6 +56,7 @@ mng --version   # 应打印 mng 版本与 mng-schema 位
 | `build` | `"moon build ."` | 构建命令 |
 | `run` | `""` | 启动命令；留空 = 跑一次 build 后从 Artifacts 输出抓可执行路径 |
 | `app-id` | `""` | 单实例唤起 id；留空 = 由 moon.mod 的 name 派生（裸名自动垫 `local.` 命名空间） |
+| `poll-ms` | `300` | dev 轮询间隔毫秒 |
 
 ### [package]
 

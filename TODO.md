@@ -53,19 +53,19 @@
 ## mng 工具链复验·用户执行
 
 > 自动化分层（2026-12-09）：进程级链路已进 `local_ci.sh` mac 腿门禁，跑门禁即验，不再占真机清单——
-> - `scripts/mng_scenario.sh`：mng new 脚手架文件与生成码形态、mng build 生产形态、mng run 起应用冒烟——以代码改后实际为准
+> - `scripts/mng_scenario.sh`：mng new 脚手架 / mng dev 起应用与改动自动重启 / mng build 生产形态——以代码改后实际为准
 > - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行）、HL-5.2（style 五字段 / shot PNG）、HL-5.3～5.4（mcp stdio 三行全链）、HL-5.8（tree --full 对照）
 > - 编辑器逻辑面在 CI 三腿：类型门禁、TextMate 离线分词、真 mng lsp 协议会话、linux 腿真 VS Code
 > 下表条目只写真机残余。
 
-- [ ] **模板页复验·真机残余**：剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行——起应用走 `mng run --inspect`——执行者：用户执行（HL-1.5、HL-5.9）
+- [ ] **模板页复验·真机残余**：剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行——起应用走 `mng dev`——执行者：用户执行（HL-1.5、HL-5.9）
 
 - [ ] **mngui 向导壳**：`moon install ./tools/native-gui-tools/mng && moon install ./tools/native-gui-tools/mngui` 后裸 `mng`：
-  - mng：本仓的开发者工具命令行，管新建工程、起应用、体检与打包发布。
+  - mng：本仓的开发者工具命令行，管新建工程、dev 起应用与自动重启、体检与打包发布。
   - mngui：mng 的图形向导外壳，四步引导建工程、起应用。
   - install 按可执行包逐个装，装模块路径会报 not a main package
   1. 应开向导窗
-  2. 四步走通：体检四项 ✓ → 建 demo 工程 → `mng run` 起应用窗弹出 → 完成页命令可选中复制
+  2. 四步走通：体检四项 ✓ → 建 demo 工程 → 启动 dev（`mng dev` 后台起）应用窗弹出 → 完成页命令可选中复制
   3. 图标步给一个 1024 PNG：应落 `assets/icon.png` 且 `mng.toml` `icon` 键接上；给错路径应红字提示且工程不回滚
   4. 无显示机裸 `mng` 应回 usage
      - 场景：SSH 远程这类没有图形界面的环境。
@@ -83,7 +83,7 @@
   - 前提：体检 ready 有效；ready 是 doctor 体检全绿后写入的就绪标记。
   - 界定：非五步向导。
   1. 标题下工程路径可选中复制
-  2. 按钮组：打包 / 发布 / 启动应用 / 刷新日志
+  2. 按钮组：打包 / 发布 / 启动 dev / 刷新日志
   3. 点打包后提示 pid，跑完刷新日志出 tail
      - 样式：等宽字体末 60 行。
   4. 无 `mng.toml` / `moon.mod` 目录裸 `mng` 仍进新建向导
@@ -100,7 +100,7 @@
   - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）——`mng run` 在 Windows `run` 留空也应直起，不再报「sh 起不来」。
   - 状态：已合入待真机。
 - [ ] **样式优先级折层·真机残余**：components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
-- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng run --inspect` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
+- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
   - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务。
   1. HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
   2. HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效

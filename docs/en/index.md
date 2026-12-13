@@ -26,5 +26,5 @@ features:
   - title: Efficient language, lightweight release
     details: Built on MoonBit, only what you use gets compiled — small release size and fast startup.
   - title: Complete tooling, smooth development
-    details: Ships with the mng command-line tool and a VS Code extension, covering the whole workflow — initialization, coding & debugging, packaging and publishing.
+    details: Ships with the mng command-line tool and a VS Code extension, covering the whole workflow — initialization, coding & debugging, auto-restart on change, packaging and publishing.
 ---

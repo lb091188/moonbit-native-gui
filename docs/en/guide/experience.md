@@ -89,7 +89,7 @@ MOON_WORK=off moon run .               # resolve the published library from the 
 
 | Directory | What it is |
 |---|---|
-| `examples/hello` | Starter sample: `.mng` single-file page + basic window demos (multi-window / tray) |
+| `examples/hello` | Starter sample: `.mng` single-file page + basic window demos (multi-window / tray); in the dev loop `mng dev` starts the app and restarts it automatically when you save a `.mng` file |
 | `examples/components` | Component gallery: all widgets / charts / themes (the `components` prebuilt package) |
 | `examples/canvas` | Drawing board and custom drawing: interactive board (mouse freehand + keyboard lines), Painter drawing, line styles / dashes / clipping / transforms / corners / bitmaps |
 | `examples/system` | System capabilities: system integration (dialogs / notifications / tray / autostart / single instance / self-update) + read-only probes, left grouped menu |

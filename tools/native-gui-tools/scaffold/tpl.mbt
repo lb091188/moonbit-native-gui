@@ -47,7 +47,7 @@ fn pages_pkg_tpl() -> String {
 
 ///|
 fn mng_toml_tpl() -> String {
-  let dev = "# mng 工程配置（mng run / mng build 无参时向上找到本文件）。\n[dev]\n\n# 递归扫 *.mng（跳过 _build / .mooncakes / 点目录）\ntemplates = [\".\"]\n\nbuild = \"moon build .\"\n\n# 留空 = 跑一次 build 后从 Artifacts 抓可执行路径\nrun = \"\"\n\n"
+  let dev = "# mng 工程配置（mng dev / mng run / mng build 无参时向上找到本文件）。\n[dev]\n\n# 递归扫 *.mng（跳过 _build / .mooncakes / 点目录）\ntemplates = [\".\"]\n\nbuild = \"moon build .\"\n\n# 留空 = 跑一次 build 后从 Artifacts 抓可执行路径\nrun = \"\"\n\n# dev 的轮询间隔（毫秒）：文件改动到重启的最长延迟\npoll-ms = 300\n\n"
   dev + package_section() + "\n"
 }
 
@@ -93,7 +93,7 @@ fn main_mbt_tpl(mod_name : String) -> String {
   let head = head + "    Ok(@shell.Primary) => ()\n"
   let head = head + "  }\n"
   let head = head +
-    "  // 检查服务接线：MNG_INSPECT 注入才启用（mng run --inspect 注入），\n"
+    "  // 检查服务接线：MNG_INSPECT 注入才启用（mng dev / mng run --inspect 注入），\n"
   let head = head +
     "  // 未注入时泵空转零监听；F12/⌘⌥I 附窗开关也由它装。\n"
   let head = head +

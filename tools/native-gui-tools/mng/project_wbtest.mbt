@@ -65,7 +65,7 @@ test "默认推导：moon.mod 目录当模板根，app-id 由 name 派生" {
   let root = tmp_dir("mng_proj_conf")
   ensure_dir_p(root)
   write_file_p(root + "/moon.mod", "name = \"Acme/demo-app\"\n")
-  let conf = match load_dev_conf("", "", "", root) {
+  let conf = match load_dev_conf("", "", "", None, root) {
     Ok(c) => c
     Err(e) => abort(e)
   }
@@ -85,7 +85,7 @@ test "mng.toml 优先：相对模板目录解析成配置根下的路径" {
     root + "/mng.toml",
     "[dev]\ntemplates = [\"pages\", \"examples/x\"]\nbuild = \"moon build x\"\napp-id = \"acme.toml\"\npoll-ms = 120\n",
   )
-  let conf = match load_dev_conf("", "", "", root) {
+  let conf = match load_dev_conf("", "", "", None, root) {
     Ok(c) => c
     Err(e) => abort(e)
   }
@@ -94,7 +94,7 @@ test "mng.toml 优先：相对模板目录解析成配置根下的路径" {
   assert_eq(conf.build, "moon build x")
   assert_eq(conf.app_id, "acme.toml")
   // CLI 覆盖优先
-  let conf2 = match load_dev_conf("moon build y", "", "", root) {
+  let conf2 = match load_dev_conf("moon build y", "", "", Some(50), root) {
     Ok(c) => c
     Err(e) => abort(e)
   }

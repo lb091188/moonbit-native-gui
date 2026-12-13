@@ -8,6 +8,8 @@ run = ""
 # 单实例应用 id（第二实例唤起经单实例通道送达；打包 [package].id 同源）
 app-id = "com.moonbitlibyue.showcase"
 
+poll-ms = 300
+
 # mng package 的打包声明（在项目根执行；本平台打本平台包）
 [package]
 # 与 app-id 同源；产物短名随目录名（components）

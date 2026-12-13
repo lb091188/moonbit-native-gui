@@ -1,16 +1,17 @@
 # 起应用与编辑器
 
-`mng run` 起应用与编辑器支持。文法见[单文件组件（.mng）](./sfc)，命令与 `mng.toml` 见 [mng 命令与配置](./mng)。
+`mng dev` 日常开发循环与编辑器支持。文法见[单文件组件（.mng）](./sfc)，命令与 `mng.toml` 见 [mng 命令与配置](./mng)。
 
-## mng run 循环
+## mng dev 循环
 
 ```sh
-cd my_app && mng run
+cd my_app && mng dev
 ```
 
-- `mng run` 读 `mng.toml` `[dev]` 段：按 `build` 命令构建，`run` 留空时从 Artifacts 输出抓可执行路径，前台运行——stdio 直连终端，Ctrl-C 结束，退出码透传。
-- `mng run --inspect` 给应用注入 `MNG_INSPECT`，检查器通道随起启用；检查器流程一律用它起应用。
-- 改 `.mng` 后手动 `mng gen` 重新生成生成码入库，再 `mng run` 起应用看效果。
+- `mng dev` 读 `mng.toml` `[dev]` 段：首轮全量编译后起应用，自动注入检查器环境 `MNG_INSPECT`；随后监控模板与工程源文件——`.mng` 的内容改动、新增、删除，以及 `.mbt` 非 `.gen.mbt`、`moon.pkg`、`moon.mod`、`moon.work`——一拍内的改动合并，全量重新构建并重启应用；轮询间隔由 `poll-ms` 配置。
+- **没有热更**：每次改动都是全量重新生成 + 进程重启；不重启原位生效的热更只在未来的 web 交付端，桌面侧没有。
+- `mng run` 是一次性前台运行：构建后起应用、stdio 直连终端、Ctrl-C 结束、退出码透传；`--inspect` 旗标显式注入检查器环境。
+- 生成码入库纪律不变：`.mng` 改动的生成码由 `mng dev` / `mng gen` / `mng build` 重新生成入库，CI 比新鲜度。
 
 ## VS Code 扩展（tools/vscode-mng）
 
@@ -21,7 +22,7 @@ cd my_app && mng run
 - **hover**：组件参数表；真实类型 hover 经 source map 正投生成码桥 `moon ide` 取编译器答案，任何一步失败回落静态 hover（体验不退化）。
 - **跳转**：页内声明、组件源码文件、`@别名.成员`。
 - **诊断**：保存即跑 `mng lsp` didSave → 就地重生成 + `moon check`，类型错误经 source map **回投到模板行列**进 Problems（不再对着生成码读报错）。
-- **命令面板**：`MNG: 新建页面`（调 `mng new page` 生成并打开）。
+- **命令面板**：`MNG: 新建页面`——调 `mng new page` 生成并打开；`MNG: dev — 起应用并自动重启`——集成终端对工程根执行 `mng dev`。
 - 生成码文件嵌套显示：`*.gen.mbt` 折进模板条目默认收起（只改视图不改磁盘）。
 
 LSP 降级：插件启动对 `mng --version` 握手 `mng-schema` 位，对不上则补全/诊断降级为空，高亮与 snippets 照用。

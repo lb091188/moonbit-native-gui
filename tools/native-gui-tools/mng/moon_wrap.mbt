@@ -39,7 +39,7 @@ fn cmd_run(args : Array[String]) -> Int32 {
   } else {
     cwd
   }
-  let conf = match load_dev_conf("", "", "", dir) {
+  let conf = match load_dev_conf("", "", "", None, dir) {
     Ok(c) => c
     Err(e) => {
       eprintln(e)

@@ -160,6 +160,9 @@ fn usage() -> Unit {
   usage_line("  -v", "版本与 mng-schema 位", "Version and mng-schema bit")
   usage_line("  -V", "版本与 mng-schema 位", "Version and mng-schema bit")
   usage_line(
+    "  dev ...", "起应用并监控改动自动重启（无热更）；-h 看细目", "Launch the app and auto-restart on changes (no hot reload); -h for details",
+  )
+  usage_line(
     "  package", "打包本平台应用产物（mac：.app+DMG+zip；win：setup+zip；linux：deb+AppImage）；-h 看细目",
     "Package platform-native app artifacts (mac: .app+DMG+zip; win: setup+zip; linux: deb+AppImage); -h for details",
   )
@@ -901,6 +904,8 @@ fn main {
       usage_inspect()
     } else if cmd == "mcp" {
       usage_mcp()
+    } else if cmd == "dev" {
+      usage_dev()
     } else if cmd == "package" {
       help_package()
     } else if cmd == "publish" {
@@ -922,6 +927,8 @@ fn main {
     cmd_gen(rest)
   } else if cmd == "map-errors" {
     cmd_map_errors(rest)
+  } else if cmd == "dev" {
+    cmd_dev(rest)
   } else if cmd == "package" {
     cmd_package(rest)
   } else if cmd == "publish" {

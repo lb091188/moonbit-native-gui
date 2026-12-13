@@ -106,8 +106,7 @@ fn user_card(name : String, qty : @base.Store[Int32], on_reset : () -> Unit, wid
 ```
 
 - 生成码带 `// GENERATED … DO NOT EDIT` 头，别手改——改模板重新生成。
-- **建议提交仓库**（消费者零工具链依赖）；CI 对 dev / 生产两形态各比一遍新鲜度（重生成后 diff 非空即红）。
-- dev 与生产形态共用同一条 `<stem>.gen.mbt`，会互相覆盖——提交前选一种并保持一致。
+- **建议提交仓库**——消费者零工具链依赖；CI 对生成码比新鲜度，重生成后 diff 非空即红。
 - 同包两个 `.mng` 撞名（生成函数名取文件 stem）build 期报错并点名文件。
 
 ## 页面上下文
@@ -124,6 +123,6 @@ fn user_card(name : String, qty : @base.Store[Int32], on_reset : () -> Unit, wid
 | `v-for 源须是 @base.ListStore` | 源给了 Store/Signal 或普通变量——列表用 `let rows : @base.ListStore[T] = @base.ListStore::new()` |
 | `v-for 与 v-if 不写在同一元素` | 用容器隔开（外层 v-if 包 v-for，或行内 v-if） |
 | `String + Int` 之类的类型错 | 表达式原样拼接——拼接用 `{{ }}` 插值或 `"\{x}"` |
-| `moon check` 报生成码与重生成不一致 | 生成码与模板不同步——重跑 `mng build` 或 `mng gen` 再提交 |
+| `moon check` 报生成码与重生成不一致 | 生成码与模板不同步——日常循环 `mng dev` 自动重生成；手动档重跑 `mng build` 或 `mng gen` 再提交 |
 | 同包生成函数冲突 | 两个 `.mng` 撞名（生成函数名取文件 stem）——改文件名 |
 | 模板属性里写 `color="#f00"` 编译报错 | 样式字面量必须进 `<style>` 或 `class`——这是编译器强制，不是建议 |

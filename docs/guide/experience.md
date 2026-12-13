@@ -89,7 +89,7 @@ MOON_WORK=off moon run .               # 按注册表已发布的库版本解析
 
 | 目录 | 内容 |
 |---|---|
-| `examples/hello` | 入门样例：.mng 单文件页 + 基本窗口示例（多窗 / 托盘）|
+| `examples/hello` | 入门样例：.mng 单文件页 + 基本窗口示例（多窗 / 托盘）；开发循环 `mng dev` 起应用，改 `.mng` 保存自动重启 |
 | `examples/components` | 组件展示库：全部组件 / 图表 / 主题（预构建包里的 `components`）|
 | `examples/canvas` | 画板与自绘：交互画板（鼠标手绘 + 键盘画线）、Painter 自绘、线型/虚线/裁剪变换/圆角/位图 |
 | `examples/system` | 系统能力：系统集成（对话框 / 通知 / 托盘 / 自启 / 单实例 / 自更新）+ 只读探测，左侧分组菜单 |

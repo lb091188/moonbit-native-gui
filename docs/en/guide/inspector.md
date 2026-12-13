@@ -33,7 +33,7 @@ Import `gui/inspector` on demand and drop `inspector_panel()` into any page:
 
 The app process can host a read-only inspection service that `mng` queries over a socket:
 
-- **Injection-only switch**: `MNG_INSPECT=1` is injected by `mng run --inspect` / `mng mcp --run`; without injection nothing starts and nothing listens. The app calls one line, `@inspector.inspect_auto_install()`, in `main` to wire it up (the `mng new` template already has it).
+- **Injection-only switch**: `MNG_INSPECT=1` is injected as an environment variable by whichever tool starts the app — `mng dev` injects it automatically, `mng run --inspect` and `mng mcp --run` inject it explicitly; without injection nothing starts and nothing listens. The app calls one line, `@inspector.inspect_auto_install()`, in `main` to wire it up (the `mng new` template already has it).
 - **Socket location**: `moonbit-inspect-<app>.<uid>.sock` under `$XDG_RUNTIME_DIR` → `$TMPDIR` → `/tmp`, disjoint from the single-instance channel; occupied socket degrades silently to not listening.
 - **App name**: from `MNG_INSPECT_APP` (injected by the tooling), default `app`.
 

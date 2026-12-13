@@ -32,6 +32,10 @@
   "contributes": {
     "commands": [
       {
+        "command": "mng.dev",
+        "title": "MNG: dev — 起应用并自动重启"
+      },
+      {
         "command": "mng.newPage",
         "title": "MNG: 新建页面"
       }

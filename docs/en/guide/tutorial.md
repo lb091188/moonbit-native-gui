@@ -152,8 +152,9 @@ Key points:
 
 ### generate / run
 
-- `mng init` writes `mng.toml` at the module root (templates / build / run / app-id); `mng gen`, `mng build` and `mng run` look it up upwards when run without arguments, falling back to `moon.mod`/`moon.work` defaults.
-- `mng run`: builds the project and runs it in the foreground; `--inspect` injects the inspector environment (`MNG_INSPECT`). After editing a `.mng` file, run `mng gen` to regenerate and `mng run` to see the change.
+- `mng init` writes `mng.toml` at the module root (templates / build / run / app-id / poll-ms); `mng gen`, `mng build`, `mng dev` and `mng run` look it up upwards when run without arguments, falling back to `moon.mod`/`moon.work` defaults.
+- `mng dev`: starts the app and restarts it automatically when you save a `.mng` file — no hot reload, each change is a full regeneration plus a restart. The inspector environment is injected automatically.
+- `mng run`: builds the project and runs it once in the foreground; `--inspect` injects the inspector environment (`MNG_INSPECT`). Without `mng dev`, run `mng gen` to regenerate after editing a `.mng` file, then `mng run` to see the change.
 - `mng build`: with no arguments generates generated code for the whole project; `mng build <input> -o <out>` compiles a single file. Generated code is committed to the repo (CI compares freshness).
 
 ### Wiring the generated code

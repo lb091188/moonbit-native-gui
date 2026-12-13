@@ -1,5 +1,6 @@
-// build / init / new 子命令与运行命令推导。
-// dev watch 编排（HOT/COLD 热更）已随 native 热更移除——起应用走 `mng run`。
+// build / dev / init / new 子命令与运行命令推导。
+// dev = 启动应用 + 监控文件改动自动重启（全量重建，无热更补丁链——
+// 不重启原位生效的热更由未来 web 交付端承载）。
 
 ///|
 /// 逐级建目录（已存在视为成功）。
@@ -243,7 +244,7 @@ fn artifact_of_log(text : String, module_name : String) -> String? {
 /// 生成码写回模板同包 `<stem>.gen.mbt`，source map 落 `.mng/map/`。
 /// 与 dev 形态共用同一条生成码路径，会互相覆盖——提交前选一种并保持一致。
 fn build_project_at(root : String) -> Int32 {
-  let conf = match load_dev_conf("", "", "", root) {
+  let conf = match load_dev_conf("", "", "", None, root) {
     Ok(c) => c
     Err(e) => {
       eprintln(e)
@@ -428,5 +429,533 @@ fn scaffold_new_app(raw_name : String) -> Int32 {
     None => "."
   }
   scaffold_app_at(cwd, raw_name)
+}
+
+///|
+fn usage_dev() -> Unit {
+  println(
+    tmsg(
+      "用法：\{inv_prefix[0]} dev [<某个 .mng 或目录>] [--build-cmd …] [--run-cmd …] [--app-id …] [--poll-ms 300] [--out-dir <目录>]",
+      "Usage: \{inv_prefix[0]} dev [<one .mng or dir>] [--build-cmd …] [--run-cmd …] [--app-id …] [--poll-ms 300] [--out-dir <dir>]",
+    ),
+  )
+  println(
+    tmsg(
+      "  工程级：无参时向上找 mng.toml（没有就按 moon.mod / moon.work 推默认值），递归扫 templates 里的 *.mng",
+      "  Project mode: with no args, walks up to mng.toml (falls back to moon.mod / moon.work defaults) and scans templates for *.mng recursively",
+    ),
+  )
+  println(
+    tmsg(
+      "  位置参数：只盯这一个文件/目录（可选过滤）", "  Positional: watch only this file/dir (optional filter)",
+    ),
+  )
+  println(
+    tmsg(
+      "  生成码落到模板自己所在的包目录（<stem>.gen.mbt）；--out-dir 仅供调试强行指定",
+      "  Generated code lands in the template's own package dir (<stem>.gen.mbt); --out-dir is a debug-only override",
+    ),
+  )
+  println(
+    tmsg(
+      "  build-cmd / run-cmd / app-id / poll-ms：覆盖 mng.toml；run 留空 = 跑一次 build 后从 Artifacts 抓可执行",
+      "  build-cmd / run-cmd / app-id / poll-ms: override mng.toml; empty run = build once and pick the executable from Artifacts",
+    ),
+  )
+  println(
+    tmsg(
+      "  起应用即注入检查器环境（MNG_INSPECT）；一拍内多个改动合并成一次 build 重启",
+      "  The app is launched with the inspector env injected (MNG_INSPECT); multiple changes in one tick merge into a single build + restart",
+    ),
+  )
+  println(
+    tmsg(
+      "  dev 产物不进源码树：应用日志 / source map 统一落 <项目根>/.mng/（logs / map）",
+      "  Dev artifacts stay out of the source tree: app logs / source maps live under <project root>/.mng/ (logs / map)",
+    ),
+  )
+}
+
+///|
+/// app-id → 日志文件名安全段（非法字符转下划线）。
+fn safe_filename(s : String) -> String {
+  let out = StringBuilder()
+  for c in s {
+    if (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') ||
+      c == '.' ||
+      c == '-' ||
+      c == '_' {
+      out.write_char(c)
+    } else {
+      out.write_char('_')
+    }
+  }
+  out.to_string()
+}
+
+///|
+/// 可选过滤：文件原样、目录递归扫。
+fn filter_files(spec : String) -> Array[String] {
+  let isdir = @fs.is_dir(spec) catch { _ => false }
+  if isdir {
+    scan_templates([spec])
+  } else {
+    [spec]
+  }
+}
+
+///|
+/// 工程源文件扫描（重启触发面）：递归 `*.mbt`（排除 `*.gen.mbt`）、`moon.pkg`、
+/// `moon.pkg.json`、`moon.mod`、`moon.work`；跳过 `_build` / `.mooncakes` /
+/// `.mng` / `target` / `.git` / `node_modules` 与点目录。
+fn scan_source_files(root : String) -> Array[String] {
+  let out : Array[String] = []
+  scan_source_dir(root, out)
+  out.sort()
+  out
+}
+
+///|
+fn scan_source_dir(dir : String, out : Array[String]) -> Unit {
+  let entries = fs_ls(dir)
+  entries.sort()
+  for name in entries {
+    if name == "_build" ||
+      name == ".mooncakes" ||
+      name == "node_modules" ||
+      name == "target" ||
+      name == ".git" {
+      continue
+    }
+    // 点目录先跳过（含 dev 产物目录 `.mng/`）
+    if name.has_prefix(".") {
+      continue
+    }
+    let p = dir + "/" + name
+    let isdir = @fs.is_dir(p) catch { _ => false }
+    if isdir {
+      scan_source_dir(p, out)
+      continue
+    }
+    if (name.has_suffix(".mbt") && !name.has_suffix(".gen.mbt")) ||
+      name == "moon.pkg" ||
+      name == "moon.pkg.json" ||
+      name == "moon.mod" ||
+      name == "moon.work" {
+      out.push(p)
+    }
+  }
+}
+
+///|
+/// 文件清单差分（均按原样集合）：返回 (新增, 删除)，各自按输入序。
+fn diff_file_sets(
+  old : Array[String],
+  new : Array[String],
+) -> (Array[String], Array[String]) {
+  let added : Array[String] = []
+  let removed : Array[String] = []
+  for x in new {
+    if !arr_has_cli(old, x) {
+      added.push(x)
+    }
+  }
+  for x in old {
+    if !arr_has_cli(new, x) {
+      removed.push(x)
+    }
+  }
+  (added, removed)
+}
+
+///|
+/// dev 主流程：首轮编译 + build + 起应用（注入检查器）→ 监控模板与工程源文件，
+/// 改动合并成一拍 → 全量重建重启。没有补丁/分类——每次都是整个进程重启生效。
+fn cmd_dev(args : Array[String]) -> Int32 {
+  let mut filter = ""
+  let mut out_dir = ""
+  let mut build_cmd = ""
+  let mut run_cmd = ""
+  let mut app_id = ""
+  let mut poll_override : Int32? = None
+  let mut k = 0
+  while k < args.length() {
+    let a = args[k]
+    if (a == "--watch" || a == "-w") && k + 1 < args.length() {
+      filter = args[k + 1]
+      k += 2
+    } else if a == "--out-dir" && k + 1 < args.length() {
+      out_dir = args[k + 1]
+      k += 2
+    } else if a == "--build-cmd" && k + 1 < args.length() {
+      build_cmd = args[k + 1]
+      k += 2
+    } else if a == "--run-cmd" && k + 1 < args.length() {
+      run_cmd = args[k + 1]
+      k += 2
+    } else if a == "--app-id" && k + 1 < args.length() {
+      app_id = args[k + 1]
+      k += 2
+    } else if a == "--poll-ms" && k + 1 < args.length() {
+      match parse_int(args[k + 1]) {
+        Some(n) => {
+          poll_override = Some(n)
+          k += 2
+        }
+        None => {
+          eprintln(tmsg("--poll-ms 需要整数", "--poll-ms needs an integer"))
+          return 2
+        }
+      }
+    } else if a.has_prefix("--") {
+      eprintln(tmsg("未知参数：" + a, "Unknown argument: " + a))
+      usage_dev()
+      return 2
+    } else {
+      filter = a
+      k += 1
+    }
+  }
+  let cwd = match @env.current_dir() {
+    Some(d) => d
+    None => "."
+  }
+  let conf = match
+    load_dev_conf(build_cmd, run_cmd, app_id, poll_override, cwd) {
+    Ok(c) => c
+    Err(e) => {
+      eprintln(e)
+      return 2
+    }
+  }
+  // appmeta 单源(mng.toml [package]):没配打包跳过,失败只提示不挡 dev
+  match sync_appmeta(conf.dir) {
+    Err(e) => eprintln("appmeta：" + e)
+    Ok(_) => ()
+  }
+  let files = if filter.length() > 0 {
+    filter_files(filter)
+  } else {
+    scan_templates(conf.templates)
+  }
+  if files.length() == 0 {
+    eprintln(
+      "没扫到 .mng（templates = " + conf.templates.join(", ") + "）",
+    )
+    return 2
+  }
+  match collision_msg(files) {
+    Some(m) => {
+      eprintln(m)
+      return 2
+    }
+    None => ()
+  }
+  let mng_root = conf.dir + "/.mng"
+  let app_log = mng_root + "/logs/" + safe_filename(conf.app_id) + ".log"
+  if !mkdir_p(mng_root + "/logs") {
+    eprintln("建不出目录：" + mng_root + "/logs")
+    return 1
+  }
+  // 首轮：全部模板编译落盘（生成码入库 + map 落 .mng/map），记内容基线
+  let seen : Map[String, String] = Map([])
+  let mut ok = true
+  for f in files {
+    let src = match slurp(f) {
+      Some(s) => s
+      None => {
+        eprintln("读不到：" + f)
+        ok = false
+        continue
+      }
+    }
+    match mng_compile(src, f) {
+      Err(e) => {
+        eprintln(f + " 编译失败：")
+        eprintln(e)
+        ok = false
+      }
+      Ok(r) => {
+        let gp = gen_path(out_dir, f)
+        if !spit(gp, r.code) {
+          eprintln("写不出生成码：" + gp)
+          ok = false
+        } else {
+          let mappath = dev_map_path(mng_root, conf.dir, f)
+          if !write_dev_map(mappath, r.map, basename(gp)) {
+            eprintln("写不出 source map：" + mappath)
+          }
+          let _ = seen.set(f, src)
+        }
+      }
+    }
+  }
+  if !ok {
+    return 1
+  }
+  // build（run 留空时顺带从 Artifacts 推导启动命令）
+  let mut run_expr = conf.run
+  if run_expr.length() == 0 {
+    match derive_run(conf.build, module_name_at(conf.dir)) {
+      Ok(cmd) => {
+        run_expr = cmd
+        eprintln("DEV 从 Artifacts 抓到可执行：" + cmd)
+      }
+      Err(e) => {
+        eprintln(e)
+        return 1
+      }
+    }
+  } else {
+    match split_cmd(conf.build) {
+      Some((bfile, bargs)) =>
+        match @proc.run_wait(bfile, bargs, 600000) {
+          Err(e) => {
+            eprintln("build 失败：" + e)
+            return 1
+          }
+          Ok(code) =>
+            if code != 0 {
+              eprintln("build 退出码 " + code.to_string())
+              return 1
+            }
+        }
+      None => {
+        eprintln("build 为空")
+        return 1
+      }
+    }
+  }
+  let (rfile, rargs) = match split_cmd(run_expr) {
+    Some(p) => p
+    None => {
+      eprintln("run 为空")
+      return 1
+    }
+  }
+  // 旧实例占坑时新进程会「唤醒旧实例并秒退」：起应用前清掉同可执行名的旧实例
+  // （pkill 退出码 1=无匹配，忽略；Windows 无 pkill 时 run_wait 报错也忽略）。
+  let app_base = basename(rfile)
+  let _ = @proc.run_wait("pkill", ["-9", "-f", app_base], 5000)
+  @proc.sleep_ms(200)
+  // 检查器注入：MNG_INSPECT=1 开检查服务、MNG_INSPECT_APP 定 socket 名
+  // （未注入零监听；应用未接线 install 也不受影响）
+  let insp_env : Array[(String, String)] = [
+    ("MNG_INSPECT", "1"),
+    ("MNG_INSPECT_APP", conf.app_id),
+  ]
+  let mut app_pid = match @proc.spawn(rfile, rargs, app_log, env=insp_env) {
+    Ok(pid) => pid
+    Err(e) => {
+      eprintln("应用起不来：" + e)
+      return 1
+    }
+  }
+  @proc.watch(app_pid)
+  eprintln(
+    "DEV 起应用 pid=\{app_pid}（输出 → \{app_log}）；工程级 watch \{files.length()} 个模板 + 工程源文件，\{conf.poll_ms}ms 一拍。Ctrl-C 退出。",
+  )
+  // watch 面 = 模板（内容 + 新增/删除）+ 工程源文件（.mbt/moon.pkg/moon.mod/…）；
+  // 生成码 *.gen.mbt 不监听（dev 自己每拍写它，监听会自激）。一拍内全部改动
+  // 合并成一次 build 重启——没有补丁分类，每次都整进程重启生效。
+  let mut files = files
+  let src_seen : Map[String, String] = Map([])
+  for p in scan_source_files(conf.dir) {
+    match slurp(p) {
+      Some(t) => {
+        let _ = src_seen.set(p, t)
+      }
+      None => ()
+    }
+  }
+  while true {
+    @proc.sleep_ms(conf.poll_ms)
+    let mut had_err = false
+    let mut changes = 0
+    // —— 模板新增/删除：重扫 → 差分（新增并入本拍构建，删除清生成码）——
+    let rescanned = if filter.length() > 0 {
+      filter_files(filter)
+    } else {
+      scan_templates(conf.templates)
+    }
+    let added_removed = diff_file_sets(files, rescanned)
+    for f in added_removed.0 {
+      match slurp(f) {
+        Some(src) =>
+          match mng_compile(src, f) {
+            Ok(r) => {
+              let gp = gen_path(out_dir, f)
+              if spit(gp, r.code) {
+                let mappath = dev_map_path(mng_root, conf.dir, f)
+                let _ = write_dev_map(mappath, r.map, basename(gp))
+                let _ = seen.set(f, src)
+                eprintln("[NEW] " + f + " 已生成（并入本拍构建）")
+                changes += 1
+              } else {
+                eprintln("[ERR] 写不出生成码：" + gp)
+                had_err = true
+              }
+            }
+            Err(e) => {
+              eprintln("[ERR] " + f + "：")
+              eprintln(e)
+              let _ = seen.set(f, src)
+              had_err = true
+            }
+          }
+        None => ()
+      }
+    }
+    for f in added_removed.1 {
+      let _ = seen.remove(f)
+      let gp = gen_path(out_dir, f)
+      let old_gen = read_or_empty(gp)
+      if old_gen.has_prefix("// GENERATED by mngc") {
+        let _ = @fs.remove_file(gp) catch { _ => () }
+        eprintln("[GONE] " + f + "，已清生成码 " + gp)
+        changes += 1
+      } else if old_gen.length() > 0 {
+        eprintln(
+          "[GONE] " + f + "；生成码 " + gp + " 非生成头，未自动删",
+        )
+      }
+    }
+    files = rescanned
+    // —— 模板内容变更：重编译落盘 ——
+    let changed : Array[String] = []
+    for f in files {
+      match slurp(f) {
+        Some(src) =>
+          if src != seen.get_or_default(f, "") {
+            changed.push(f)
+          }
+        None => ()
+      }
+    }
+    for f in changed {
+      let src = match slurp(f) {
+        Some(s) => s
+        None => continue
+      }
+      match mng_compile(src, f) {
+        Err(e) => {
+          eprintln("[ERR] " + f + "：")
+          eprintln(e)
+          let _ = seen.set(f, src)
+          had_err = true
+          continue
+        }
+        Ok(r) => {
+          let gp = gen_path(out_dir, f)
+          if !spit(gp, r.code) {
+            eprintln("[ERR] 写不出生成码：" + gp)
+            let _ = seen.set(f, src)
+            had_err = true
+            continue
+          }
+          let mappath = dev_map_path(mng_root, conf.dir, f)
+          if !write_dev_map(mappath, r.map, basename(gp)) {
+            eprintln("[ERR] 写不出 source map：" + mappath)
+          }
+          let _ = seen.set(f, src)
+          changes += 1
+        }
+      }
+    }
+    // —— 工程源文件变更（.mbt/moon.pkg/moon.mod/…）：并入本拍重启 ——
+    let srcs = scan_source_files(conf.dir)
+    let src_gone : Array[String] = []
+    for p in srcs {
+      match slurp(p) {
+        Some(t) =>
+          if src_seen.get_or_default(p, "") != t {
+            if src_seen.contains(p) {
+              eprintln("[SRC] " + p + " 变更，并入本拍构建")
+              changes += 1
+            }
+            let _ = src_seen.set(p, t)
+          }
+        None => ()
+      }
+    }
+    for (p, _) in src_seen {
+      if !arr_has_cli(srcs, p) {
+        src_gone.push(p)
+      }
+    }
+    for p in src_gone {
+      let _ = src_seen.remove(p)
+      eprintln("[SRC] " + p + " 已删除，并入本拍构建")
+      changes += 1
+    }
+    if changes == 0 {
+      continue
+    }
+    if had_err {
+      eprintln(
+        "[DEV] 有编译错误，本拍不重启（修好保存后自动重试）",
+      )
+      continue
+    }
+    // —— 重启：先停旧再 build（Windows 运行中的 exe 被锁，链接期覆盖同名
+    // 产物会直接 LNK1104）。构建失败把旧产物拉回来——「应用还在但没生效」
+    // 比「应用没了」好排查。
+    eprintln("[DEV] \{changes} 处改动，重建重启…")
+    let was_running = @proc.alive(app_pid)
+    if was_running {
+      let _ = @proc.kill(app_pid)
+      let mut waited = 0
+      while @proc.alive(app_pid) && waited < 3000 {
+        @proc.sleep_ms(50)
+        waited += 50
+      }
+    }
+    let respawn_old = fn() -> Unit {
+      if was_running {
+        match @proc.spawn(rfile, rargs, app_log, env=insp_env) {
+          Ok(pid) => {
+            app_pid = pid
+            @proc.watch(app_pid)
+            eprintln("[DEV] 旧产物已拉起 pid=" + pid.to_string())
+          }
+          Err(e) => eprintln("[DEV] 旧产物拉不起来：" + e)
+        }
+      }
+    }
+    match split_cmd(conf.build) {
+      Some((bfile, bargs)) =>
+        match @proc.run_wait(bfile, bargs, 600000) {
+          Err(e) => {
+            eprintln("[DEV] build 失败，应用不动：" + e)
+            respawn_old()
+          }
+          Ok(code) =>
+            if code != 0 {
+              eprintln("[DEV] build 退出码 " + code.to_string() + "，应用不动")
+              respawn_old()
+            } else {
+              match @proc.spawn(rfile, rargs, app_log, env=insp_env) {
+                Ok(pid) => {
+                  app_pid = pid
+                  @proc.watch(app_pid)
+                  eprintln("[DEV] 应用已重启 pid=" + pid.to_string())
+                }
+                Err(e) => eprintln("[DEV] 重启失败：" + e)
+              }
+            }
+        }
+      None => eprintln("[DEV] build 为空")
+    }
+  }
+  0
+}
+
+///|
+/// 读文件为空串兜底（生成码存在性检查用）。
+fn read_or_empty(path : String) -> String {
+  let s = @fs.read_file_to_string(path) catch { _ => return "" }
+  s
 }
 

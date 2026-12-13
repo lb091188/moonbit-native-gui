@@ -106,8 +106,7 @@ Generated code lands next to the template: `<stem>.gen.mbt` provides `pub fn <st
 ```
 
 - Generated files carry a `// GENERATED … DO NOT EDIT` header — never hand-edit; change the template and regenerate.
-- **Commit generated code** (consumers need no toolchain); CI checks freshness for both dev and production forms (a non-empty diff after regeneration fails the build).
-- Dev and production forms share the same `<stem>.gen.mbt` and overwrite each other — pick one before committing and stay consistent.
+- **Commit generated code** — consumers need no toolchain; CI checks freshness of the generated code (a non-empty diff after regeneration fails the build).
 - Two same-package `.mng` files with the same stem collide (the generated function name is the file stem) — a build error names the files.
 
 ## Page context
@@ -124,6 +123,6 @@ The library injects no context; two conventions:
 | `v-for 源须是 @base.ListStore` | Source was a Store/Signal or plain variable — use `let rows : @base.ListStore[T] = @base.ListStore::new()` |
 | `v-for 与 v-if 不写在同一元素` | Separate them with a container (outer v-if wrapping v-for, or inline v-if) |
 | `String + Int` type errors | Expressions splice verbatim — concatenate via `{{ }}` or `"\{x}"` |
-| `moon check` reports generated code out of date | Template and generated code out of sync — re-run `mng build` or `mng gen`, then commit |
+| `moon check` reports generated code out of date | Template and generated code out of sync — the daily `mng dev` loop regenerates automatically; otherwise re-run `mng build` or `mng gen`, then commit |
 | Same-package generated-function conflict | Two `.mng` files share a stem (function name = file stem) — rename one |
 | `color="#f00"` in a template attribute is a compile error | Style literals must go into `<style>` or `class` — enforced by the compiler, not advisory |

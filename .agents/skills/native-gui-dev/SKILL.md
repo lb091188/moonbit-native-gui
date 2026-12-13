@@ -1,6 +1,6 @@
 ---
 name: native-gui-dev
-description: Workflow rules for building and verifying NoahLiu/native-gui (MoonBit cross-platform desktop GUI) apps with the mng toolchain. Use when scaffolding a new app (mng new / mng init), writing .mng single-file components, running and building mng apps (mng gen / mng run), verifying a UI without watching the window (mng mcp tools, mng inspect, headless @uitest assertions), or packaging (mng icons / package / publish). Applies to projects whose moon.mod imports NoahLiu/native-gui. For visual baselines (spacing, type, color tokens) use the native-gui-design skill instead.
+description: Workflow rules for building and verifying NoahLiu/native-gui (MoonBit cross-platform desktop GUI) apps with the mng toolchain. Use when scaffolding a new app (mng new / mng init), writing .mng single-file components, running and building mng apps (mng gen / mng dev with auto-restart on change / mng run), verifying a UI without watching the window (mng mcp tools, mng inspect, headless @uitest assertions), or packaging (mng icons / package / publish). Applies to projects whose moon.mod imports NoahLiu/native-gui. For visual baselines (spacing, type, color tokens) use the native-gui-design skill instead.
 ---
 
 # native-gui 开发工作流（mng）
@@ -37,7 +37,7 @@ mng --version   # 应打印版本与 mng-schema 位
 | `pages/moon.pkg` | 生成码引用的别名集（@yoga/@ui/@base/@style/@widget/@text） |
 | `mng.toml` | `[dev]` + `[package]` 全键样板 |
 
-- `mng.toml` 常用键：`[dev]` 的 `templates`（扫哪些目录的 `*.mng`）、`build`、`run`（留空 = 从 Artifacts 抓可执行）、`app-id`（留空 = 由模块名派生，裸名自动垫 `local.` 命名空间）——开发运行配置，`mng run` 读取。
+- `mng.toml` 常用键：`[dev]` 的 `templates`（扫哪些目录的 `*.mng`）、`build`、`run`（留空 = 从 Artifacts 抓可执行）、`app-id`（留空 = 由模块名派生，裸名自动垫 `local.` 命名空间）、`poll-ms`（dev 轮询间隔毫秒）——开发运行配置，`mng dev` 读取。
 
 ## 代码组织纪律
 
@@ -65,25 +65,25 @@ mng --version   # 应打印版本与 mng-schema 位
 
 写页面前先查 `references/components.md`——全部内置组件一行速查（用途 / 状态参数 / 事件），别凭 web 直觉猜组件名与参数。
 
-## 开发循环（mng gen + mng run）
+## 开发循环（mng dev）
 
 ```sh
-cd my_app && mng run
+cd my_app && mng dev
 ```
 
-- `mng run` 读 `mng.toml` `[dev]` 段构建并前台运行；`--inspect` 旗标注入检查器环境（`MNG_INSPECT`），检查器流程一律用它起应用。
-- 改 `.mng` 后手动 `mng gen` 重新生成生成码，再 `mng run` 起应用看效果。
+- `mng dev` 起应用并监控改动自动重启，**无热更**——读 `mng.toml` `[dev]` 段首轮全量编译起应用（检查器环境 `MNG_INSPECT` 自动注入），随后盯模板与工程源文件，一拍内改动合并后全量重新生成构建并重启进程；一次性前台运行用 `mng run`，`--inspect` 旗标显式注入检查器环境。
+- 改 `.mng` 保存后 `mng dev` 自动重生成重启；没开 dev 就手动 `mng gen` 重新生成生成码，再 `mng run` 起应用看效果。
 - **生成码纪律**：生成码 `<stem>.gen.mbt` 是唯一生产形态、入库提交（CI 会做新鲜度比对，改了模板忘重生成直接红）。报「生成码不一致」就重跑 `mng gen`（单文件）或 `mng build`（全工程）再提交。
 
 ## AI 推动的布局迭代（无头开发闭环）
 
-底座一句话：**`mng run --inspect` 起应用 + `mng mcp` 直连**——AI「改模板 → `mng gen` → `mng run` → 读数」循环，不需要人碰窗口。
+底座一句话：**`mng dev` 起应用（检查器环境自动注入）+ `mng mcp` 直连**——AI「改模板 → `mng dev` 自动重建重启 → 读数」循环，不需要人碰窗口。
 
-检查服务按注入开关：`MNG_INSPECT=1` 由 `mng run --inspect` / `mng mcp --run` 起应用时自动注入，应用侧 `inspect_auto_install()` 已在模板里接好；未注入零监听。
+检查服务按注入开关：`MNG_INSPECT=1` 由 `mng dev`（自动）/ `mng run --inspect` / `mng mcp --run` 起应用时注入，应用侧 `inspect_auto_install()` 已在模板里接好；未注入零监听。
 
 ### 迭代循环（每轮三步）
 
-1. **改**：改 `.mng` 后 `mng gen` 重新生成，`mng run --inspect` 起应用。
+1. **改**：改 `.mng` 保存，`mng dev` 自动重生成并重启应用；没开 dev 就 `mng gen` 后 `mng run --inspect` 起。
 2. **读树**：`inspector_tree` 拿全树几何，按下面的数值判据核。
 3. **截图**：`inspector_shot` 截视口自审观感，`full=true` 补整页（含视口外）。
 
@@ -108,7 +108,7 @@ cd my_app && mng run
 
 ```sh
 mng mcp --run "moon run ."   # 拉起应用并注入检查开关
-mng mcp                      # 直连已起的应用（如 mng run --inspect 起的那个）
+mng mcp                      # 直连已起的应用（如 mng dev 起的那个）
 ```
 
 | 工具 | 参数 | 用途 |
@@ -137,9 +137,9 @@ mng mcp                      # 直连已起的应用（如 mng run --inspect 起
 | `@ui` 报找不到包 | `moon add` 只写模块级依赖；用它的包要在自己的 `moon.pkg` 里写包级 import |
 | 构建报目标不可用 | `moon.mod` 的 `preferred_target` 必须是 `"native"`，本库不出 wasm |
 | `Missing main function` | moon 只把名为 `main.mbt` 的文件当程序入口 |
-| 连不上检查通道 | 应用没起，或没经 `mng run --inspect` / `mng mcp --run` 起过（没注入 `MNG_INSPECT`） |
+| 连不上检查通道 | 应用没起，或没经 `mng dev` / `mng run --inspect` / `mng mcp --run` 起过（没注入 `MNG_INSPECT`） |
 | 检查 socket 不存在但应用活着 | socket 被占用时服务静默降级不监听——重启应用换新 socket |
-| 改了模板行为没变 | 忘跑 `mng gen`：重生成后再 `mng run` 看 |
+| 改了模板行为没变 | 没开 dev 时忘跑 `mng gen`：重生成后再 `mng run` 看；开了 dev 等它自动重启完 |
 | `v-for 源须是 @base.ListStore` | 列表数据用 `let rows : @base.ListStore[T] = @base.ListStore::new()`，不是 Store 或 Array |
 | 模板属性 `color="#f00"` 编译报错 | 样式字面量必须进 `<style>` 或 `class`——编译器强制，动态 `:属性="表达式"` 不受限 |
 | 编辑器没有补全/诊断 | 装 VS Code 扩展 `tools/vscode-mng`；`mng-schema` 位不匹配时补全/诊断降级为空，高亮照用 |
