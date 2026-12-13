@@ -90,7 +90,7 @@ fn check_regen(uri : String, root : String) -> Unit {
     Some(s) => s
     None => return
   }
-  match mng_compile_dev(src, path) {
+  match mng_compile(src, path) {
     Err(_) => ()
     Ok(r) => {
       let stem = stem_of_path(path)

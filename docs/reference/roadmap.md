@@ -9,7 +9,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
   - mooncakes：MoonBit 官方的包发布仓库，`moon install` 从这里装包。
 - 组件库、图表、文档视图、系统能力、媒体播放、WebView、打包与自动更新主链均已落地，三平台 CI 全绿。
 - **进行中的重点**：
-  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；模板工具链热更项 2026-12-09 判降档停测
+  - 真机验证批：新窗首帧补绘、托盘右键菜单、通知打扰档、inspector 一批条目已合入待真机——托盘 mac 腿、品牌图标透明底三处、空闲动画与内存治理 mac 腿已验（2026-12-08）；GPU 内容画布 3D 接口与窗级点击穿透已验；native 热更（HOT/COLD、IR、applier、mng dev/mng ir）2026-12-13 全量移除，热更改由 web 交付端承载
   - 媒体硬解与全解码器无编码器构建
     - 硬解：由显卡等专用硬件解码视频，比软件解码省 CPU。
     - 进度：Linux VAAPI 已通，mac / Windows 待接。
@@ -18,7 +18,7 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
     - 屏读：屏幕阅读器，把界面念给视障用户听的软件。
     - 进度：三平台桥已通，mdview / code_view 语义挂载待补。
   - 模板工具链「mng 全入口」
-    - mng：本仓的开发者工具命令行，管新建工程、dev 热更、体检与打包发布。
+    - mng：本仓的开发者工具命令行，管新建工程、起应用、体检与打包发布。
     - 内容：向导壳、工程中心化、三通道分发。
   - GPU 合成后续：性能治理读数
 - 平台覆盖与 Linux 桌面环境支持面见文末「Linux 兼容说明」。
@@ -414,7 +414,6 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
 - 🚧 **主题 JSON 加载**：`@theme.from_json(src, base?)`
   - 字段白名单校验、非法报错、缺省回落基底
   - 主题随应用分发为数据文件，换肤不碰编译
-  - dev 档 `mng.toml` 支持 `theme` 键存盘即重载
 - 🚧 **跟随系统默认接线**：`theme_apply_system_once`——首个窗口挂载前探测一次并应用，深色系统首次启动不再白闪
   - 持续轮询仍 opt-in
 - 🚧 **深浅变体接入消费**：`theme_is_dark()` 判档 + 内置变体类注册表 + 两个消费口
@@ -549,19 +548,12 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
 
 ### 开发体验
 
-- ❌ **热更组件全覆盖**：applier 与补丁表扩到全部内置标签，带 children 的容器、表单与值类全进 HOT——已合入，2026-12-09 判降档
-  - 判降档（2026-12-09）：桌面热更停测（SH-1.1～1.7 停测标注），`mng dev` 与受限表达式求值器后续批移除代码；**热更只在 web 端**，方向见对内方案 `proposals/脚本执行层与web前端换轨.md`
-  - 已合入历史：IR 升 mng-ir-2——IComp 统一携带 children 与 events，参数五态加字符串数组字面量；applier 组件表照 `@ui` 构造器默认值全参重建，`Store[Double]` 状态槽、带参事件按签名分 `handler_str`·`bool`·`int` 三槽登记；showcase 组合案例页为样本页
-  - 热更定位收口：界面调试手段，不是功能测试——功能测试照旧走 `moon check` / `moon test` 与真机清单
-  - 模板语法不受降档影响：`.mng` 生产形态与声明式 API 长期共存，`mng build` / LSP / VSIX 生产链照常推进
-- 🚧 **模板 DX 补全批**：`v-for` keyed 生成器、项目级 `mng build`、`mng dev` watch 覆盖面
-  - v-for 生成器（生产项，保留）：嵌套 / 缺 key 报错。
-  - 项目级 `mng build`（生产项，保留）：按 `mng.toml` 一次生成全工程生产形态。
-  - watch 覆盖面（热更项，2026-12-09 随热更判降档）：模板与工程源文件增删改均并入本拍。
-  - Windows 零配置 dev（热更项，同判降档）：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——win 下 `run` 留空可直起
-  - 待验收窄：v-for 复用（生产项保留）；新增 / 删模板重启、双形态提交、win 零配置 dev 三项随热更降档停验
-- ✅ **mngdev 库包与工具链联动**：dev 热更面进库，`mng new` 工程脚手架，`mng lsp` 保存即 regen + 类型错误回投 Problems
-  - 2026-12-09 热更降档：mngdev 热更面（含受限表达式求值器）后续批移除；`mng new` / `mng lsp` 生产链保留
+- 🚧 **模板 DX 补全批**：`v-for` keyed 生成器、项目级 `mng build`
+  - v-for 生成器：嵌套 / 缺 key 报错。
+  - 项目级 `mng build`：按 `mng.toml` 一次生成全工程生产形态。
+  - 待验收窄：v-for 复用；watch 覆盖面、Windows 零配置 dev、新增 / 删模板重启、双形态提交随 native 热更移除不再验
+- ✅ **mngdev 库包与工具链联动**：`mng new` 工程脚手架，`mng lsp` 保存即 regen + 类型错误回投 Problems
+  - 2026-12-13 移除：mngdev 库包与工具链热更面（含受限表达式求值器）已移除；`mng new` / `mng lsp` 生产链保留
   - lsp：语言服务器协议，编辑器靠它拿补全、跳转、诊断。
   - 待验：脚手架真机
 - ✅ **`mng new` 面改版**：裸 `new <名字>` 即建工程、`new page` 出单页样板
@@ -578,7 +570,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - **组件类型名** `Widget.kind`：开放字符串组件类型名，与读屏封闭枚举 `role` 独立演化；进语义快照第 13 列（发布 / win 桩 / AT-SPI 三同步），面板树表与详情显示
   - **服务核**：`yi_insp_*` 四符号（listen / poll / take / respond），POSIX 套接字臂 + Windows 命名管道臂；请求单行命令、响应 TSV 行文本，上限 256KB 截断；socket 被占静默降级
   - **三命令**：`tree` 整树 dump、`style <id>` 生效样式读数五字段、`shot [路径]` 最近一帧 PNG 落盘
-  - **开关纯注入式**：`MNG_INSPECT=1` 由 mng dev / mng mcp 起应用时注入，未注入零监听
+  - **开关纯注入式**：`MNG_INSPECT=1` 由 `mng run --inspect` / `mng mcp` 起应用时注入，未注入零监听
   - **消费端**：`mng inspect` 一次性 CLI、`mng mcp` stdio MCP server（initialize / tools/list / tools/call）、uitest `dump_tree` / `shot` 直调
   - 待验：真机 mng inspect / mng mcp 全链（kind 显示由独立检查器树表承载）；win 管道臂由 CI Windows 腿回证
 - 🚧 **组件树统一口径**：检查器树与读屏语义树都按「一个组件就是一个组件」组织
@@ -586,7 +578,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - mngkit 给每个模板标签调用点注入组件标记（`Node::with_comp`，自定义组件根拿到标签名）；检查器 `tree` 缺省组件视图（每个标签一行、自定义组件也是一行、内部实现件不占行），`tree --full` 全量，图形检查器「内部实现」开关切换
   - 读屏：无语义面的纯布局壳不进语义树（子件挂回最近语义祖先），组件根按 `group` 角色、名字报组件标签；窗根报 `window` 角色与窗题
   - 检查器窗交互：左右分栏可拖（树两份详情一份、树表跟栏宽伸缩）、详情描述列表按实际内容高、样式五字段表单直改选中件（`style set/reset` 单件覆写）、状态栏（内部实现开关与状态）贴底
-  - 检查器附窗与 F12：检查器窗 UI 落 `gui/inspector`（直调服务核，同进程零 socket），`inspect_auto_install` 顺带装快捷键钩子——`mng dev` 起的应用焦点在应用窗按 ⌘⌥I（mac）/ F12（其余平台）开/关附窗；`mngui --inspect` 保留作独立进程版（连别的进程）
+  - 检查器附窗与 F12：检查器窗 UI 落 `gui/inspector`（直调服务核，同进程零 socket），`inspect_auto_install` 顺带装快捷键钩子——`mng run --inspect` 起的应用焦点在应用窗按 ⌘⌥I（mac）/ F12（其余平台）开/关附窗；`mngui --inspect` 保留作独立进程版（连别的进程）
   - 附窗检查目标是触发窗：取数面（树/样式/高亮/截图）锁在按快捷键的那扇窗（活动窗优先，退第一扇），附窗自身不进最近帧登记、不会查到自己；触发窗关闭附窗连坐
   - 平台状态：🚧已合入待真机——组件视图与开关、样式直改、读屏听组件组节点、F12 开关归真机清单（测试用例 HL-5.8 / HL-5.9 / A11Y-9）
 
@@ -667,7 +659,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 组件：`update_dialog` 全态视图
   - 工具：`mng publish` 本地发布器与本地更新测试服务，mac 真机过全链
   - v1 边界：同步下载无进度与取消；Ed25519 清单签名随 v1.5
-- ✅ **应用元信息单源**：`mng dev` / `build` / `package` 从 mng.toml `[package]` 生成 appmeta，版本与 id 不再手抄；使用文档见[打包与自动更新](../guide/publish.md)
+- ✅ **应用元信息单源**：`mng run` / `build` / `package` 从 mng.toml `[package]` 生成 appmeta，版本与 id 不再手抄；使用文档见[打包与自动更新](../guide/publish.md)
 
 ## 已规划
 
@@ -747,23 +739,13 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - v1 指令集：插值、动态属性、事件、双向绑定、条件、keyed 列表、默认 slot
   - 组件带参：props 走签名头
   - CLI 错误回映射模板行列，靠 source map，此为 DX 生死线
-- 🚧 **模板热更新**：编译器旁路产出模板 IR，应用内 applier 经单实例通道原位重挂
-  - IR：中间表示，编译器内部的半成品结构，热更补丁以它下发。
-  - 结构 / class / 样式值 / 受限表达式亚秒
-  - script / v-for / 自定义组件 / v-else-if 回退重启并自动回到改动页
-  - 项目级 dev 已落地，一条命令盯整个工作区
-  - dev 页不占树行：模板根直接挂进真实父容器，dev 形态控件树与生产形态一致
-    - 平台状态：🚧已合入待真机
-- 🚧 **样式类热更新**：`<style>` 规则随补丁以数据重注册命名类，类名与样式值都可热
-  - 主题 token 定义改动仍走重启
-  - 模板属性里的样式字面量一律编译报错；「样式进槽」编译器强制已落
 - 🚧 **模板样式章**：`<style>` 段编译期摊平进命名类注册表
   - 支持：类选择器、`var(--令牌)`、`#rrggbb`、枚举关键字、flex 简写、`%` 宽高、深浅两档、`:hover/:active/:focus` 交互态、文字属性继承
   - 不做：运行时级联 / 元素与后代选择器
   - 布局属性样式化按四层全序口径；待验：Linux 真机
-- 🚧 **dev 工具二进制**：本路线的 Vite 位次，`moon install` 分发
-  - 子命令 `dev` / `build` / `new` / `lsp` / `--version` 就位；工具不依赖 GUI 库
-  - 待验：Windows dev 唤醒真机
+- 🚧 **dev 工具二进制**：本路线的构建与脚手架工具位次，`moon install` 分发
+  - 子命令 `build` / `new` / `lsp` / `gen` / `run` / `--version` 就位；工具不依赖 GUI 库
+  - 待验：Windows 起应用真机
 - 🚧 **编辑器支持**：`lsp` 子命令——诊断、补全、hover、跳转
   - 2026-11-22 增量：class 值跳 `<style>` 选择器、`var(--令牌)` hover 给语义与默认浅色值并语义高亮、标签补全含同包组件 fn、内置表登记 `ui-scroll-view`（state 自动建账）
   - hover 真实类型：经 source map 桥 `moon ide` 取编译器答案，失败回落静态
@@ -819,14 +801,12 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 架构口径：组件 core 由 mbt-core 维护，web 与 mac / win / linux 同为对接环境；`js` 与 `wasm-gc` 是同一份 core 的两种 `--target` 参数，切目标不锁架构。
   - 一致性档位：网页级一致性——刚性布局结构与控件行为设门禁（语义快照对拍，两端各出 `a11y_last_frame()` 树读数），弹性绘制细节允许「浏览器形」。
   - 系统接口：能力探测 → 页面内提示「当前环境不支持」→ 不崩（2026-12-09 用户拍板）；文件、剪贴板、托盘等原生面在 web 端统一走此通道。
-  - 开发体验：`mng dev <应用>` 直开浏览器看界面，热更只在 web 端承载；桌面 mngdev 热更代码随后续批移除。
+  - 开发体验：`mng dev <应用>` 直开浏览器看界面，热更只在 web 端承载；桌面 mngdev 热更代码已于 2026-12-13 移除。
   - 进度：尽调全绿（探针 `experiment/web_probe/`）；设计批已定稿（2026-12-09）——patch 协议、控件 DOM 组件清单、语义快照对拍通道、系统接口 stub 策略、mng dev web 形态、挂载点生命周期六件，落 [proposals/web交付端DOM映射器设计.md](../../proposals/web交付端DOM映射器设计.md)，实施批按它开工。
   - 方案与尽调读数：[proposals/脚本执行层与web前端换轨.md](../../proposals/脚本执行层与web前端换轨.md)。
 
 ### 示例与文档
 
-- ⏳ **dev 工具独立示例**：模板 Dev 对照页随示例收拢出清，库包仍在 `mngdev`，待建独立 dev 工具示例承载；检查器演示页不再建（2026-11-18 拍板：检查器只走独立检查器形态，`gui/inspector` 库保留无头守护）
-  - 前提：验收后。
 - ⏳ **示例第二批拆分**：components 的「GPU 画布」页拆出独立示例，components 只留纯组件页
   - 前提：验收后。
 - ⏳ **mng 逐示例迁移**：hello 已转 mng 单文件形态；其余示例按「演示价值 ÷ 迁移成本」逐个评估

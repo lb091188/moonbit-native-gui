@@ -9,8 +9,6 @@ priv struct DevConf {
   build : String
   run : String
   app_id : String
-  poll_ms : Int32
-  theme : String
 }
 
 ///|
@@ -72,8 +70,6 @@ priv struct TomlDev {
   mut build : String
   mut run : String
   mut app_id : String
-  mut poll_ms : Int32?
-  mut theme : String
 }
 
 ///|
@@ -83,8 +79,6 @@ fn parse_dev_toml(text : String) -> TomlDev {
     build: "",
     run: "",
     app_id: "",
-    poll_ms: None,
-    theme: "",
   }
   let mut in_dev = false
   for raw in text.split("\n") {
@@ -110,12 +104,6 @@ fn parse_dev_toml(text : String) -> TomlDev {
       "build" => t.build = unquote(val)
       "run" => t.run = unquote(val)
       "app-id" | "app_id" => t.app_id = unquote(val)
-      "theme" => t.theme = unquote(val)
-      "poll-ms" | "poll_ms" =>
-        match parse_uint(trim_spaces(val)) {
-          Some(n) => t.poll_ms = Some(n)
-          None => ()
-        }
       _ => ()
     }
   }
@@ -267,7 +255,6 @@ fn load_dev_conf(
   build_override : String,
   run_override : String,
   app_id_override : String,
-  poll_override : Int32?,
   cwd : String,
 ) -> Result[DevConf, String] {
   let (root, kind) = match find_project_root(cwd) {
@@ -284,8 +271,6 @@ fn load_dev_conf(
   let mut build = "moon build ."
   let mut run = ""
   let mut app_id = ""
-  let mut poll_ms = 300
-  let mut theme = ""
   if kind == "mng.toml" {
     let text = match fs_read(root + "/mng.toml") {
       Some(t) => t
@@ -310,13 +295,6 @@ fn load_dev_conf(
     if t.app_id.length() > 0 {
       app_id = t.app_id
     }
-    if t.theme.length() > 0 {
-      theme = join_under(root, t.theme)
-    }
-    match t.poll_ms {
-      Some(n) => poll_ms = n
-      None => ()
-    }
   }
   if templates.length() == 0 {
     templates.push(root)
@@ -329,10 +307,6 @@ fn load_dev_conf(
   }
   if app_id_override.length() > 0 {
     app_id = app_id_override
-  }
-  match poll_override {
-    Some(n) => poll_ms = n
-    None => ()
   }
   if app_id.length() == 0 {
     let mn = module_name_at(root)
@@ -350,7 +324,7 @@ fn load_dev_conf(
     }
     app_id = @scaffold.app_id_of_module(mn)
   }
-  Ok({ dir: root, templates, build, run, app_id, poll_ms, theme, })
+  Ok({ dir: root, templates, build, run, app_id, })
 }
 
 ///|

@@ -231,7 +231,7 @@ test "insp_field_get/set:五字段读改 roundtrip;空输入保持原样" {
 }
 
 ///|
-test "insp_field_set + define_class:回灌注册表并查回(与 mngdev 同口)" {
+test "insp_field_set + define_class:回灌注册表并查回" {
   @style.reset_class_registry()
   @style.define_class("insp-demo", @style.style(background_color="primary"))
   let c0 = match @style.lookup_class("insp-demo") {

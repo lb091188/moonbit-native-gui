@@ -289,18 +289,11 @@ fn main {
         let _ = a.timer(200, tick.val)
       }
       (tick.val)()
-      // 单实例 + D-Bus 排期泵：mng dev 的 HOT 补丁经这条通道送达
+      // 单实例 + D-Bus 排期泵：第二实例唤起经这条通道送达
       match @shell.instance_claim("libyue.hello") {
         Ok(@shell.Primary) => {
           @shell.on_instance_wake(fn(args : Array[String]) -> Unit {
-            if args.length() == 2 && args[0] == "--mng-hot" {
-              match @mngdev.mng_dev_apply_from_file(args[1]) {
-                Ok(_) => println("HELLO-DEV: 模板补丁已应用")
-                Err(e) => println("HELLO-DEV: 补丁失败：" + e)
-              }
-            } else {
-              println("HELLO-DEV: 被第二实例唤起（\{args.length()} 参）")
-            }
+            println("HELLO-DEV: 被第二实例唤起（\{args.length()} 参）")
           })
         }
         Ok(@shell.Existing) => {

@@ -32,10 +32,6 @@
   "contributes": {
     "commands": [
       {
-        "command": "mng.dev",
-        "title": "MNG: dev — 模板开发循环"
-      },
-      {
         "command": "mng.newPage",
         "title": "MNG: 新建页面"
       }

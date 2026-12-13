@@ -1,6 +1,6 @@
 # 单文件组件（.mng）
 
-界面用声明式模板写、状态与逻辑用 MoonBit 写，两段合在一个 `.mng` 文件里，由 `mng` 工具预编译成 `.mbt` 再走 `moon build`——`moon check` 仍是唯一类型门禁。命令与工程配置见 [mng 命令与配置](./mng)；热更循环与编辑器见 [热更与编辑器](./mng-dev)。
+界面用声明式模板写、状态与逻辑用 MoonBit 写，两段合在一个 `.mng` 文件里，由 `mng` 工具预编译成 `.mbt` 再走 `moon build`——`moon check` 仍是唯一类型门禁。命令与工程配置见 [mng 命令与配置](./mng)；起应用与编辑器见 [起应用与编辑器](./mng-dev)。
 
 ## 文件结构
 
@@ -124,7 +124,6 @@ fn user_card(name : String, qty : @base.Store[Int32], on_reset : () -> Unit, wid
 | `v-for 源须是 @base.ListStore` | 源给了 Store/Signal 或普通变量——列表用 `let rows : @base.ListStore[T] = @base.ListStore::new()` |
 | `v-for 与 v-if 不写在同一元素` | 用容器隔开（外层 v-if 包 v-for，或行内 v-if） |
 | `String + Int` 之类的类型错 | 表达式原样拼接——拼接用 `{{ }}` 插值或 `"\{x}"` |
-| `moon check` 报生成码与重生成不一致 | 生成码与模板不同步——重跑 `mng dev`（dev 形态）或 `mng build`（生产形态）再提交 |
+| `moon check` 报生成码与重生成不一致 | 生成码与模板不同步——重跑 `mng build` 或 `mng gen` 再提交 |
 | 同包生成函数冲突 | 两个 `.mng` 撞名（生成函数名取文件 stem）——改文件名 |
 | 模板属性里写 `color="#f00"` 编译报错 | 样式字面量必须进 `<style>` 或 `class`——这是编译器强制，不是建议 |
-| HOT 没生效走了 COLD | script / v-for 行模板 / 自定义组件 / `v-else-if` / 动态 `:class` / 动态数值属性本来就走 COLD；日志 `[HOT→COLD]` 带原因 |

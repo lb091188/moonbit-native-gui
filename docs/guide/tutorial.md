@@ -111,9 +111,9 @@ mng --version   # 应打印 mng 版本与 mng-schema 位
 
 ### 起与改
 
-- **从零起工程**：`mng new my_app`（或向导里点出来）——`cd my_app && moon run .` 或 `mng dev`。
+- **从零起工程**：`mng new my_app`（或向导里点出来）——`cd my_app && mng run`。
 - **既有工程加一页**：`mng new page pages/about`；**接模板**：`mng init` 写 `mng.toml`。
-- **热更循环**：`mng dev` 起应用后改 `.mng` 保存——结构/样式/受限表达式亚秒 HOT，script / v-for 行模板 / 新符号 COLD 重启并自动回到改动页。
+- **起与改**：改 `.mng` 后 `mng gen` 重新生成、`mng run` 起应用看效果。
 
 页面长这样：
 
@@ -134,7 +134,7 @@ fn reset() { count.set(0) }
 </style>
 ```
 
-**深入**：完整文法（指令集 / 组件 props / `<style>` 章 / 生成码纪律）见[单文件组件（.mng）](./sfc)；命令参考与 `mng.toml` 全键表见 [mng 命令与配置](./mng)；热更分类与 VS Code 扩展见[热更与编辑器](./mng-dev)。编辑器体验装 VS Code 扩展 `tools/vscode-mng`（着色/补全/hover/跳转/诊断回投模板行列，见其 README）。
+**深入**：完整文法（指令集 / 组件 props / `<style>` 章 / 生成码纪律）见[单文件组件（.mng）](./sfc)；命令参考与 `mng.toml` 全键表见 [mng 命令与配置](./mng)；起应用与 VS Code 扩展见[起应用与编辑器](./mng-dev)。编辑器体验装 VS Code 扩展 `tools/vscode-mng`（着色/补全/hover/跳转/诊断回投模板行列，见其 README）。
 
 
 ## 5. 内建 Inspector（调试界面）
@@ -154,7 +154,7 @@ fn reset() { count.set(0) }
 
 刷新读的是「上一帧」快照——先动一动界面再点刷新，或开自动刷新（500ms 自重排延时表）。
 
-**v2 编辑回灌**（「样式类」页签）：列出 `@style` 注册表的命名类（与 mngdev 样式热更同一个口），选中后改背景/文字/边框色/边框宽/圆角（base 与 `:hover` 各一套），「应用」即 `@style.define_class` 回灌——用了该类的控件下一帧换新样式；「还原此类」回本会话首次刷新类列表时的快照。空白输入 = 不改该字段；token 名与 `#hex` 都吃。编辑面收窄为五样，其余字段走模板源码或 `mng dev` 补丁。
+**v2 编辑回灌**（「样式类」页签）：列出 `@style` 注册表的命名类——回灌走 `@style.define_class`，选中后改背景/文字/边框色/边框宽/圆角（base 与 `:hover` 各一套），「应用」即回灌——用了该类的控件下一帧换新样式；「还原此类」回本会话首次刷新类列表时的快照。空白输入 = 不改该字段；token 名与 `#hex` 都吃。编辑面收窄为五样，其余字段走模板源码。
 
 ## 6. 常见卡点
 

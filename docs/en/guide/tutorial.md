@@ -106,7 +106,7 @@ moon install ./tools/native-gui-tools/mng
 mng --version   # prints mng 0.2.11 and mng-schema 1
 ```
 
-CLI prompts and errors switch between Chinese and English via `LC_ALL` / `LC_MESSAGES` / `LANG` (a `zh` prefix selects Chinese); when these are absent the system UI language is consulted (Windows), defaulting to Chinese if still unknown; the `dev` watch log and compiler diagnostics stay in Chinese.
+CLI prompts and errors switch between Chinese and English via `LC_ALL` / `LC_MESSAGES` / `LANG` (a `zh` prefix selects Chinese); when these are absent the system UI language is consulted (Windows), defaulting to Chinese if still unknown; compiler diagnostics stay in Chinese.
 
 For editor support install the VS Code extension from `tools/vscode-mng` (coloring / completion / hover / jump / diagnostics; saving runs `moon check` and feeds type errors back into Problems — see its README).
 
@@ -150,11 +150,11 @@ Key points:
 - Styles go into the `<style>` block (class selectors + `var(--token)` + states/dark variants); style literals on template attributes are compile errors — put them in `<style>` or `class`.
 - Expressions are pasted into MoonBit verbatim: concatenate with `{{ }}` or `"\{x}"` interpolation — MoonBit's `+` does not concatenate non-strings.
 
-### dev / build
+### generate / run
 
-- `mng init` writes `mng.toml` at the module root (templates / build / run / app-id / theme); `mng dev` and `mng build` look it up upwards when run without arguments, falling back to `moon.mod`/`moon.work` defaults.
-- `mng dev`: watches all project templates + project sources (`.mbt`/`moon.pkg`/`moon.mod`/`moon.work`) + theme files; the first run generates the dev-form `<stem>.gen.mbt` next to each template and starts the app. Change classes: structure/class/style values/restricted expressions apply hot in under a second; script, v-for row templates and new symbols fall back to a COLD restart which reopens the edited page; `.mng` files created while dev runs are generated and built automatically, deletions clean up (or warn about) generated code. The hot-reload facade lives in the library package `@mngdev` — one `import "NoahLiu/native-gui/mngdev" @mngdev` line in the template package's `moon.pkg` (already written by `mng new`); the app no longer copies any dev-facade `.mbt`.
-- `mng build`: with no arguments generates **production-form** generated code for the whole project (zero dev traces); `mng build <input> -o <out>` compiles a single file. dev and production forms share the same `<stem>.gen.mbt` and overwrite each other — pick one before committing (CI compares both and accepts either).
+- `mng init` writes `mng.toml` at the module root (templates / build / run / app-id); `mng gen`, `mng build` and `mng run` look it up upwards when run without arguments, falling back to `moon.mod`/`moon.work` defaults.
+- `mng run`: builds the project and runs it in the foreground; `--inspect` injects the inspector environment (`MNG_INSPECT`). After editing a `.mng` file, run `mng gen` to regenerate and `mng run` to see the change.
+- `mng build`: with no arguments generates generated code for the whole project; `mng build <input> -o <out>` compiles a single file. Generated code is committed to the repo (CI compares freshness).
 
 ### Wiring the generated code
 
@@ -173,9 +173,8 @@ Commit the generated code (consumers need no toolchain); it carries a `// GENERA
 | `v-for 源须是 @base.ListStore` | Source was a Store/Signal or plain variable — declare `let rows : @base.ListStore[T] = @base.ListStore::new()` |
 | `v-for 与 v-if 不写在同一元素` | Separate them with a container (outer v-if around v-for, or v-if inside the row) |
 | `String + Int` type errors | Expressions are pasted verbatim — use `{{ }}` or `"\{x}"` interpolation; MoonBit's `+` does not concatenate non-strings |
-| `moon check` says generated code is stale | Regenerate with `mng dev` (dev form) or `mng build` (production form) and commit |
+| `moon check` says generated code is stale | Regenerate with `mng gen` or `mng build` and commit |
 | Conflicting generated functions in one package | Two `.mng` files share a stem — rename one |
-| HOT fell back to COLD | v-for row templates / script / new symbols are COLD by design; the `[HOT→COLD]` log line says why |
 
 ## 5. Built-in Inspector (debugging your UI)
 
@@ -194,7 +193,7 @@ Three blocks:
 
 Refresh reads the "previous frame" snapshot — interact first, then refresh, or turn on auto refresh (500ms self-rearming timer).
 
-**v2 write-back** (the "Style classes" tab): lists named classes from the `@style` registry (the same port mngdev style hot-reload writes); pick one and edit background/text/border colour/border width/radius (base and `:hover` each); "Apply" runs `@style.define_class` and widgets using the class pick up the new style next frame; "Restore" puts back the snapshot captured when the class list was first refreshed this session. Empty input = leave the field; both token names and `#hex` are accepted. The editor covers five common fields; everything else goes through template source or `mng dev` patches.
+**v2 write-back** (the "Style classes" tab): lists named classes from the `@style` registry — write-back goes through `@style.define_class`; pick one and edit background/text/border colour/border width/radius (base and `:hover` each); "Apply" writes the class back and widgets using it pick up the new style next frame; "Restore" puts back the snapshot captured when the class list was first refreshed this session. Empty input = leave the field; both token names and `#hex` are accepted. The editor covers five common fields; everything else goes through template source.
 
 ## 6. Common blockers
 

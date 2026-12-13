@@ -49,8 +49,8 @@ fn scaf_render(e : @scaffold.ScafEvent) -> Unit {
       println("OK " + dir)
       println(
         tmsg(
-          "下一步：cd \{name} && moon run .   （热更：mng dev）",
-          "Next: cd \{name} && moon run .   (hot reload: mng dev)",
+          "下一步：cd \{name} && moon run .   （开发循环：改 .mng 后 mng build 重新生成）",
+          "Next: cd \{name} && moon run .   (dev loop: run mng build after editing .mng)",
         ),
       )
     }

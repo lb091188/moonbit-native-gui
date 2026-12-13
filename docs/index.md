@@ -18,7 +18,7 @@ features:
   - title: 一套代码，三个平台
     details: Windows / Linux / macOS 原生窗口；跟随系统主题色与明暗模式，界面文案国际化，主题可自定义。
   - title: 单文件组件，响应式状态
-    details: 一个文件写完 XML 模板、CSS 样式与 MoonBit 逻辑；样式热更新、逻辑热重启，类 .vue 的开发体验、原生的性能。
+    details: 一个文件写完 XML 模板、CSS 样式与 MoonBit 逻辑；声明式 .mng 单文件组件与配套编辑器工具链，类 .vue 的开发体验、原生的性能。
   - title: 系统能力，开箱即用
     details: 托盘、通知、菜单、全局快捷键、文件对话框、拖放、剪贴板、开机自启，封装为同一套 API，三平台无需分别适配。
   - title: 自绘组件，系统渲染

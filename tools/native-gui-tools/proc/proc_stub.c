@@ -79,6 +79,7 @@ static wchar_t *mngpr_cmdline(const char *file, const char *blob, int32_t len) {
 }
 
 int32_t mngpr_run_wait(const char *file, const char *blob, int32_t len,
+                       const char *env_blob, int32_t env_len,
                        int32_t timeout_ms) {
   wchar_t *cmd = mngpr_cmdline(file, blob, len);
   if (cmd == NULL) {
@@ -90,13 +91,20 @@ int32_t mngpr_run_wait(const char *file, const char *blob, int32_t len,
   memset(&si, 0, sizeof(si));
   si.cb = sizeof(si);
   memset(&pi, 0, sizeof(pi));
+  char *envblock = mngpr_env_block(env_blob, env_len);
   if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NEW_PROCESS_GROUP,
-                      NULL, NULL, &si, &pi)) {
+                      envblock, NULL, &si, &pi)) {
     mngpr_err = (int32_t)GetLastError();
     free(cmd);
+    if (envblock != NULL) {
+      free(envblock);
+    }
     return -1;
   }
   free(cmd);
+  if (envblock != NULL) {
+    free(envblock);
+  }
   DWORD w = WaitForSingleObject(pi.hProcess, (DWORD)timeout_ms);
   if (w == WAIT_TIMEOUT) {
     TerminateProcess(pi.hProcess, 1);
@@ -419,6 +427,7 @@ static char **mngpr_argv(const char *file, const char *blob, int32_t len, int32_
 }
 
 int32_t mngpr_run_wait(const char *file, const char *blob, int32_t len,
+                       const char *env_blob, int32_t env_len,
                        int32_t timeout_ms) {
   if (file == NULL || file[0] == '\0') {
     mngpr_err = EINVAL;
@@ -450,6 +459,32 @@ int32_t mngpr_run_wait(const char *file, const char *blob, int32_t len,
   if (pid == 0) {
     setpgid(0, 0);
     close(epipe[0]);
+    // 注入环境（KEY=VALUE\0 分隔；同名覆盖，其余继承）：拷进栈缓冲切键值，
+    // 不动调用方的 blob
+    if (env_blob != NULL && env_len > 0) {
+      int32_t i = 0;
+      while (i < env_len) {
+        int32_t s0 = i;
+        while (i < env_len && env_blob[i] != '\0') {
+          i++;
+        }
+        if (i > s0) {
+          char kv[1200];
+          size_t klen = (size_t)(i - s0);
+          if (klen >= sizeof(kv)) {
+            klen = sizeof(kv) - 1;
+          }
+          memcpy(kv, env_blob + s0, klen);
+          kv[klen] = '\0';
+          char *eq = strchr(kv, '=');
+          if (eq != NULL && eq != kv) {
+            *eq = '\0';
+            setenv(kv, eq + 1, 1);
+          }
+        }
+        i++;
+      }
+    }
     execvp(file, argv);
     int e = errno;
     ssize_t wr = write(epipe[1], &e, sizeof(e));

@@ -16,7 +16,7 @@ fn moon_mod_tpl(
 ) -> String {
   let head = "name = \"" +
     mod_name +
-    "\"\n\nversion = \"0.1.0\"\n\npreferred_target = \"native\"\n\ndescription = \"native-gui 模板应用（.mng 单文件组件 + mng dev/build）\"\n\nlicense = \"MIT\"\n\nimport {\n  \"NoahLiu/native-gui@" +
+    "\"\n\nversion = \"0.1.0\"\n\npreferred_target = \"native\"\n\ndescription = \"native-gui 模板应用（.mng 单文件组件 + mng run/build）\"\n\nlicense = \"MIT\"\n\nimport {\n  \"NoahLiu/native-gui@" +
     gui_ver +
     "\",\n  \"NoahLiu/yoga-mbt@" +
     yoga_ver +
@@ -39,15 +39,15 @@ fn moon_pkg_tpl(mod_name : String) -> String {
 }
 
 ///|
-/// pages 包配置：生成码引用的别名（@yoga/@ui/@base/@style/@widget/@text/@mngdev）。
+/// pages 包配置：生成码引用的别名（@yoga/@ui/@base/@style/@widget/@text）。
 /// 没有 moon.pkg 的目录不成其为包，主包 import `<模块>/pages` 会解不出。
 fn pages_pkg_tpl() -> String {
-  "import {\n  \"NoahLiu/yoga-mbt/src\" @yoga,\n  \"NoahLiu/native-gui/ui\",\n  \"NoahLiu/native-gui/base\" @base,\n  \"NoahLiu/native-gui/style\" @style,\n  \"NoahLiu/native-gui/widget\" @widget,\n  \"NoahLiu/native-gui/text\" @text,\n  \"NoahLiu/native-gui/mngdev\" @mngdev,\n}\n\nsupported_targets = \"native\"\n"
+  "import {\n  \"NoahLiu/yoga-mbt/src\" @yoga,\n  \"NoahLiu/native-gui/ui\",\n  \"NoahLiu/native-gui/base\" @base,\n  \"NoahLiu/native-gui/style\" @style,\n  \"NoahLiu/native-gui/widget\" @widget,\n  \"NoahLiu/native-gui/text\" @text,\n}\n\nsupported_targets = \"native\"\n"
 }
 
 ///|
 fn mng_toml_tpl() -> String {
-  let dev = "# mng 工程配置（mng dev / mng build 无参时向上找到本文件）。\n[dev]\n\n# 递归扫 *.mng（跳过 _build / .mooncakes / 点目录）\ntemplates = [\".\"]\n\nbuild = \"moon build .\"\n\n# 留空 = 跑一次 build 后从 Artifacts 抓可执行路径\nrun = \"\"\n\n"
+  let dev = "# mng 工程配置（mng run / mng build 无参时向上找到本文件）。\n[dev]\n\n# 递归扫 *.mng（跳过 _build / .mooncakes / 点目录）\ntemplates = [\".\"]\n\nbuild = \"moon build .\"\n\n# 留空 = 跑一次 build 后从 Artifacts 抓可执行路径\nrun = \"\"\n\n"
   dev + package_section() + "\n"
 }
 
@@ -75,9 +75,7 @@ fn main_mbt_tpl(mod_name : String) -> String {
   let app_id = app_id_of_module(mod_name)
   let head = "// 模板应用入口：页面在 pages/home.mng（单文件组件），生成码 pages/home.gen.mbt\n"
   let head = head +
-    "// 入口只有生产语义：单实例声称 + 检查服务接线 + 挂窗。dev 三通道由 dev 形态\n"
-  let head = head +
-    "// 生成码自装（生产构建换生产形态生成码后 dev 面整体不在包里），唤起泵在\n"
+    "// 入口只有生产语义：单实例声称 + 检查服务接线 + 挂窗，唤起泵在\n"
   let head = head + "// ui 库内自排。\n\n///|\n"
   let head = head + "fn main {\n"
   let head = head + "  match @shell.instance_claim(\"" + app_id + "\") {\n"
@@ -95,9 +93,9 @@ fn main_mbt_tpl(mod_name : String) -> String {
   let head = head + "    Ok(@shell.Primary) => ()\n"
   let head = head + "  }\n"
   let head = head +
-    "  // 检查服务接线：MNG_INSPECT 注入才启用（mng dev 自动注入），\n"
+    "  // 检查服务接线：MNG_INSPECT 注入才启用（mng run --inspect 注入），\n"
   let head = head +
-    "  // 生产未注入时泵空转零监听；F12/⌘⌥I 附窗开关也由它装。\n"
+    "  // 未注入时泵空转零监听；F12/⌘⌥I 附窗开关也由它装。\n"
   let head = head +
     "  // release 要产物级剔除：删本行并去掉主包 moon.pkg 的 inspector import\n"
   let head = head + "  @inspector.inspect_auto_install()\n"
@@ -121,14 +119,14 @@ fn main_mbt_tpl(mod_name : String) -> String {
 
 ///|
 fn home_mng_tpl() -> String {
-  "<script>\nlet count : @base.Store[Int32] = @base.Store::new(0)\n</script>\n<template>\n  <ui-col class=\"page\">\n    <ui-text class=\"title\" text=\"Hello, .mng!\" />\n    <ui-text text=\"改本页保存：受限改动亚秒 HOT，script/行模板走 COLD 重启回本页。\" />\n    <ui-stepper v-model=\"count\" max=\"10\" />\n    计数: {{ count }}\n  </ui-col>\n</template>\n<style>\n  .page {\n    padding: 24px;\n    row-gap: 8px;\n    align-items: center;\n  }\n  .title {\n    font-size: 18px;\n    font-weight: bold;\n  }\n</style>\n"
+  "<script>\nlet count : @base.Store[Int32] = @base.Store::new(0)\n</script>\n<template>\n  <ui-col class=\"page\">\n    <ui-text class=\"title\" text=\"Hello, .mng!\" />\n    <ui-text text=\"改本页后跑 mng gen 重新生成，再 mng run 起应用。\" />\n    <ui-stepper v-model=\"count\" max=\"10\" />\n    计数: {{ count }}\n  </ui-col>\n</template>\n<style>\n  .page {\n    padding: 24px;\n    row-gap: 8px;\n    align-items: center;\n  }\n  .title {\n    font-size: 18px;\n    font-weight: bold;\n  }\n</style>\n"
 }
 
 ///|
 /// 模块名 → 单实例 app_id：小写、`/` → `.`、其余非法字符 → `_`；
 /// 派生结果无点分（裸名工程，无作者段）时垫 `local.` 命名空间——
 /// 字法规格要 ≥2 个点分元素，裸名会让 instance_claim 给 InvalidAppId、
-/// 单实例通道整个降级（mng dev 的 HOT 唤起与 COLD 回页全失效）。
+/// 单实例通道整个降级（第二实例唤起不可用）。
 pub fn app_id_of_module(name : String) -> String {
   let out = StringBuilder()
   for c in name {

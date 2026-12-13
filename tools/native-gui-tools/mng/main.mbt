@@ -9,8 +9,7 @@
 ///|
 /// CLI 文案语言：LC_ALL / LC_MESSAGES / LANG 依次取第一个表态值（zh 前缀走
 /// 中文，其余表态值走英文），C/POSIX 视为未表态跳过；全未表态走系统 UI 语言，
-/// 仍未知则缺省中文。只覆盖命令面提示与错误；dev 运行期 watch 日志与编译器
-/// 诊断不在其列。
+/// 仍未知则缺省中文。只覆盖命令面提示与错误；编译器诊断不在其列。
 let cli_zh : Array[Bool] = [true]
 
 ///|
@@ -102,14 +101,11 @@ fn usage() -> Unit {
     "Compile template: writes out.mbt and out.mbt.map; no args runs whole-project production generation",
   )
   usage_line(
-    "  gen <input.mng> -o <out.mbt>", "dev 形态编译单个模板", "Dev-form compile of a single template",
+    "  gen <input.mng> -o <out.mbt>", "编译单个模板", "Compile a single template",
   )
   usage_line(
     "  map-errors --map <out.mbt.map> <log>", "把日志中 <gen>.mbt:行:列 映射回模板行列",
     "Map <gen>.mbt:line:col in the log back to template line:col",
-  )
-  usage_line(
-    "  ir <input.mng>", "打印模板的 IR 补丁", "Print the template IR patch",
   )
   usage_line(
     "  new <name>", "生成可跑最小模板工程", "Generate a runnable minimal template project",
@@ -164,9 +160,6 @@ fn usage() -> Unit {
   usage_line("  -v", "版本与 mng-schema 位", "Version and mng-schema bit")
   usage_line("  -V", "版本与 mng-schema 位", "Version and mng-schema bit")
   usage_line(
-    "  dev ...", "watch + 契约分类 + 回退编排；-h 看细目", "Watch + contract classification + rebuild orchestration; -h for details",
-  )
-  usage_line(
     "  package", "打包本平台应用产物（mac：.app+DMG+zip；win：setup+zip；linux：deb+AppImage）；-h 看细目",
     "Package platform-native app artifacts (mac: .app+DMG+zip; win: setup+zip; linux: deb+AppImage); -h for details",
   )
@@ -218,8 +211,8 @@ fn help_package() -> Unit {
   )
   println(
     tmsg(
-      "  在项目根执行（与 dev 同口径）；读 mng.toml [package] 节",
-      "  Run at project root (same convention as dev); reads the [package] section of mng.toml",
+      "  在项目根执行；读 mng.toml [package] 节",
+      "  Run at project root; reads the [package] section of mng.toml",
     ),
   )
   println(
@@ -293,8 +286,8 @@ fn help_build() -> Unit {
   )
   println(
     tmsg(
-      "  无参：按 mng.toml 生成全工程生产形态，生成码落模板同包——会覆盖 dev 形态生成码",
-      "  No args: whole-project production generation per mng.toml, code lands next to each template — overwrites dev-form generated code",
+      "  无参：按 mng.toml 生成全工程生成码，生成码落模板同包",
+      "  No args: whole-project generation per mng.toml, code lands next to each template",
     ),
   )
   println(
@@ -315,13 +308,13 @@ fn help_gen() -> Unit {
   )
   println(
     tmsg(
-      "  dev 形态编译单个模板，生成码写 -o，不产 source map", "  Dev-form compile of one template; generated code goes to -o, no source map",
+      "  编译单个模板，生成码写 -o，不产 source map", "  Compile one template; generated code goes to -o, no source map",
     ),
   )
   println(
     tmsg(
-      "  与 `mng dev` 首轮编译同一形态：CI 重生成后与提交的 <stem>.gen.mbt diff 对账",
-      "  Same form as `mng dev` first pass: regenerate in CI and diff against the committed <stem>.gen.mbt",
+      "  与 `mng build` 生成同形态：CI 重生成后与提交的 <stem>.gen.mbt diff 对账",
+      "  Same form as `mng build`: regenerate in CI and diff against the committed <stem>.gen.mbt",
     ),
   )
 }
@@ -346,21 +339,6 @@ fn help_map_errors() -> Unit {
 }
 
 ///|
-fn help_ir() -> Unit {
-  println(
-    tmsg(
-      "用法：\{inv_prefix[0]} ir <input.mng>",
-      "Usage: \{inv_prefix[0]} ir <input.mng>",
-    ),
-  )
-  println(
-    tmsg(
-      "  打印模板的 IR 补丁 JSON——调试与注册表键校准用", "  Print the template's IR patch JSON — for debugging and registry-key calibration",
-    ),
-  )
-}
-
-///|
 fn help_new() -> Unit {
   println(
     tmsg(
@@ -376,8 +354,8 @@ fn help_new() -> Unit {
   )
   println(
     tmsg(
-      "    全套 import 的 moon.pkg、mng.toml、main.mbt（单实例 + 三条 dev 通道 + 唤起泵）、pages/home.mng 与 dev 形态生成码",
-      "    a moon.pkg with the full import set, mng.toml, main.mbt (single instance + three dev channels + wake pump), pages/home.mng and dev-form generated code",
+      "    全套 import 的 moon.pkg、mng.toml、main.mbt（单实例 + 唤起泵）、pages/home.mng 与生成码",
+      "    a moon.pkg with the full import set, mng.toml, main.mbt (single instance + wake pump), pages/home.mng and generated code",
     ),
   )
   println(
@@ -423,8 +401,8 @@ fn help_init() -> Unit {
   )
   println(
     tmsg(
-      "  向上找模块根（moon.mod / moon.work），写一份带注释的 mng.toml 样板（dev 的项目级配置）",
-      "  Walk up to the module root (moon.mod / moon.work) and write a commented mng.toml sample (project-level dev config)",
+      "  向上找模块根（moon.mod / moon.work），写一份带注释的 mng.toml 样板（开发运行配置）",
+      "  Walk up to the module root (moon.mod / moon.work) and write a commented mng.toml sample (dev-run config)",
     ),
   )
   println(
@@ -560,9 +538,9 @@ fn cmd_build(args : Array[String]) -> Int32 {
 }
 
 ///|
-/// gen 子命令：dev 形态编译单个模板（生成码写 -o，不写 map）。与 dev 循环
-/// 的首轮编译同一形态——CI 生成物新鲜度对账用：重生成后与提交的
-/// `<stem>.gen.mbt` diff，不一致即「手改生成码或忘重新生成」。
+/// gen 子命令：编译单个模板（生成码写 -o，不写 map）。CI 生成物新鲜度
+/// 对账用：重生成后与提交的 `<stem>.gen.mbt` diff，不一致即「手改生成码
+/// 或忘重新生成」。
 fn cmd_gen(args : Array[String]) -> Int32 {
   let mut input = ""
   let mut out = ""
@@ -598,7 +576,7 @@ fn cmd_gen(args : Array[String]) -> Int32 {
       return 1
     }
   }
-  match mng_compile_dev(src, input) {
+  match mng_compile(src, input) {
     Err(e) => {
       println(tmsg(input + " 编译失败：", input + " compile failed:"))
       println(e)
@@ -911,8 +889,6 @@ fn main {
       help_gen()
     } else if cmd == "map-errors" {
       help_map_errors()
-    } else if cmd == "ir" {
-      help_ir()
     } else if cmd == "new" {
       help_new()
     } else if cmd == "lsp" {
@@ -925,8 +901,6 @@ fn main {
       usage_inspect()
     } else if cmd == "mcp" {
       usage_mcp()
-    } else if cmd == "dev" {
-      usage_dev()
     } else if cmd == "package" {
       help_package()
     } else if cmd == "publish" {
@@ -948,14 +922,10 @@ fn main {
     cmd_gen(rest)
   } else if cmd == "map-errors" {
     cmd_map_errors(rest)
-  } else if cmd == "dev" {
-    cmd_dev(rest)
   } else if cmd == "package" {
     cmd_package(rest)
   } else if cmd == "publish" {
     cmd_publish(rest)
-  } else if cmd == "ir" {
-    cmd_ir(rest)
   } else if cmd == "new" {
     cmd_new(rest)
   } else if cmd == "lsp" {

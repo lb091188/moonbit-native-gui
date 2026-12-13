@@ -53,19 +53,19 @@
 ## mng 工具链复验·用户执行
 
 > 自动化分层（2026-12-09）：进程级链路已进 `local_ci.sh` mac 腿门禁，跑门禁即验，不再占真机清单——
-> - `scripts/mng_scenario.sh`：mng new 脚手架文件与 dev 形态生成码、dev 热更与重启编排（HOT / 受限表达式 HOT / script 与新符号 HOT→COLD / COLD 重启回改动页 / watch 的 NEW·GONE·SRC）、mng build 生产形态与生成码双形态、showcase 18 标签热更全覆盖
+> - `scripts/mng_scenario.sh`：mng new 脚手架文件与生成码形态、mng build 生产形态、mng run 起应用冒烟——以代码改后实际为准
 > - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行）、HL-5.2（style 五字段 / shot PNG）、HL-5.3～5.4（mcp stdio 三行全链）、HL-5.8（tree --full 对照）
 > - 编辑器逻辑面在 CI 三腿：类型门禁、TextMate 离线分词、真 mng lsp 协议会话、linux 腿真 VS Code
 > 下表条目只写真机残余。
 
-- [ ] **dev 页无壳复验·真机残余**：HL-1.4 / HL-1.5 热更与日志链路已被 mng_scenario 门禁覆盖；剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行、两形态卡片宽度与间距观感一致——执行者：用户执行（HL-1.5、HL-5.9）
+- [ ] **模板页复验·真机残余**：剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行——起应用走 `mng run --inspect`——执行者：用户执行（HL-1.5、HL-5.9）
 
 - [ ] **mngui 向导壳**：`moon install ./tools/native-gui-tools/mng && moon install ./tools/native-gui-tools/mngui` 后裸 `mng`：
-  - mng：本仓的开发者工具命令行，管新建工程、dev 热更、体检与打包发布。
-  - mngui：mng 的图形向导外壳，五步引导建工程、起应用。
+  - mng：本仓的开发者工具命令行，管新建工程、起应用、体检与打包发布。
+  - mngui：mng 的图形向导外壳，四步引导建工程、起应用。
   - install 按可执行包逐个装，装模块路径会报 not a main package
   1. 应开向导窗
-  2. 五步走通：体检四项 ✓ → 建 demo 工程 → 起 dev 应用窗弹出 → 关向导 dev 仍在 → 完成页命令可选中复制
+  2. 四步走通：体检四项 ✓ → 建 demo 工程 → `mng run` 起应用窗弹出 → 完成页命令可选中复制
   3. 图标步给一个 1024 PNG：应落 `assets/icon.png` 且 `mng.toml` `icon` 键接上；给错路径应红字提示且工程不回滚
   4. 无显示机裸 `mng` 应回 usage
      - 场景：SSH 远程这类没有图形界面的环境。
@@ -83,14 +83,11 @@
   - 前提：体检 ready 有效；ready 是 doctor 体检全绿后写入的就绪标记。
   - 界定：非五步向导。
   1. 标题下工程路径可选中复制
-  2. 四按钮：打包 / 发布 / 启动热更 / 刷新日志
+  2. 按钮组：打包 / 发布 / 启动应用 / 刷新日志
   3. 点打包后提示 pid，跑完刷新日志出 tail
      - 样式：等宽字体末 60 行。
   4. 无 `mng.toml` / `moon.mod` 目录裸 `mng` 仍进新建向导
-  5. dev 形态不跳向导
-     - 界定：dev 形态指 `_build` 起的。
-- [ ] **mng new 脚手架·真机残余**：文件齐全 / dev 形态生成码 / moon.work 注册 / `moon run .` 起窗已被 mng_scenario 门禁覆盖；剩 `mng new page pages/about` 父目录现建、VS Code 命令面板「MNG: 新建页面」——执行者：用户执行
-- [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径
+- [ ] **mng new 脚手架·真机残余**：文件齐全 / 生成码入库 / moon.work 注册 / `moon run .` 起窗已被 mng_scenario 门禁覆盖；剩 `mng new page pages/about` 父目录现建、VS Code 命令面板「MNG: 新建页面」——执行者：用户执行- [ ] **Windows LSP 跳转**：Windows 真机 VS Code 里验跳转落点与行号口径
   - LSP：语言服务器协议，编辑器与编译器之间传补全、跳转、诊断的标准通道。
   - 范围：含 hover 的 `moon ide` 桥。
 - [ ] **mng LSP 令牌与跳转批·真机残余**：协议面已被 CI 真 mng lsp 会话腿覆盖；剩 VS Code 装载后（`moon install ./tools/native-gui-tools/mng` 重建 + Reload Window）——
@@ -98,14 +95,12 @@
   2. `var(--` 令牌补全：候选带中英文档说明、选中整段替换，不再吐坏 JSON 致提示全失
   3. 令牌 hover 与语义高亮
   4. `<ui-scroll-view>` 补全无红、包级组件函数出现在候选
-- [ ] **Windows dev 唤醒**：Windows 下 `mng dev` 唤醒链路真机验证
+- [ ] **Windows 起应用链路**：Windows 下 `mng run` 起应用真机验证
   - 补充：真机执行。
-  - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）、source map 落点与 lsp 反查认反斜杠——`mng dev` 在 Windows `run` 留空也应直起，不再报「sh 起不来」与「写不出 source map」。
+  - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）——`mng run` 在 Windows `run` 留空也应直起，不再报「sh 起不来」。
   - 状态：已合入待真机。
-- [ ] **握手与折层·真机残余**：握手不符日志 `[HOT→COLD]` → `[COLD] 应用已重启` 回改动页与正常 HOT 日志已被 mng_scenario 门禁覆盖；剩 components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
-  - HOT：热更新，小改动不重启应用、原位生效。
-  - COLD：改动超出热更范围时走重启生效。
-- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
+- [ ] **样式优先级折层·真机残余**：components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
+- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng run --inspect` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
   - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务。
   1. HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
   2. HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效
@@ -133,7 +128,7 @@
   - 图标：纯月兔剪影——只有兔子头脸、不带窗口；浅色 / 深色模式下纯黑 / 纯白剪影，Windows / Linux 跟随系统明暗换黑白。
   - 右键菜单 hello：右键托盘弹「关于窗 / 分隔线 / 退出」；「关于窗」开一次关于窗再点收一次；「退出」整应用退出、托盘图标不残留。
   - 右键菜单 system：右键菜单默认已挂且选中项回调跑到——「冒个提示 / 退出」。
-- [ ] **hello 开关窗**：同一档按钮「打开 → 关闭」单例；子窗标题栏关闭后 ≤200ms 按钮回「打开」；提示语为单页组件与开发工具说明、无热更字样
+- [ ] **hello 开关窗**：同一档按钮「打开 → 关闭」单例；子窗标题栏关闭后 ≤200ms 按钮回「打开」；提示语为单页组件与开发工具说明
   - 判据：重复点不叠加。
   - 已验 2026-12-12：Windows 腿通过；mac 腿待验。
 - [ ] **sysmonitor 改版**：按 `测试文档/测试用例.md` 第 9 节 SM-1.1～1.7、SM-2.1～2.6、SM-3.1～3.7 走
@@ -149,12 +144,7 @@
   - 透出判据：mac 透明档已拦 GPU 档。
   - 侧栏变化：少一项、其余页照常。
 - [ ] **模板 v-for·真机残余**：SC-4.11 数据面已进 `examples/components/vfor_wbtest.mbt` 无头回归（加三条按序 / 删首前移 / 清空归零续号）；剩拖动滚动无残影观感——执行者：用户执行
-- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置；同目录 `mng dev` 改 `hello.mng` 保存看声明页热更——执行者：用户执行
-  - 用例：HL-1.4。
-- [ ] **热更真机复验·真机残余**：HOT / 受限表达式 / script 与新符号 COLD 重启回页 / watch 已被 mng_scenario 门禁覆盖；剩状态保活与 Linux 真机——执行者：用户执行
-  1. 状态保活：`examples/hello` 起 dev，stepper 调到 7 再只改字面量走 HOT，值仍 7；COLD 后回 0
-  2. Linux 真机：`<style>` 段布局属性样式化（字号 / 颜色值随保存热更）另走一遍
-  - 环境：`cd examples/hello`，`mng.toml` 已提交。
+- [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置——执行者：用户执行
 - [ ] **编辑器真机复验**：`cd tools/vscode-mng && npx @vscode/vsce package` 打 0.2.15 vsix 安装 → Reload Window，按 `tools/vscode-mng/README.md` 清单走——语义着色、TextMate 着色、snippets、补全、Problems 诊断、hover、跳转、命令面板「MNG: 新建页面」
   - vsix：VS Code 插件安装包格式。
   - 覆盖安装加 `--force`。
@@ -170,7 +160,6 @@
   5. 令牌间距——整板留白与改前一致
 - [ ] **主题批次观感**：`examples/theme-playground` 按 TP-1.1..5.1 走完——深色系统起窗即深色；主题 JSON 落盘改色；深浅变体看 tooltip 反色与滚动条 / 分隔线深档提亮；code_view 在浅色 / 深色主题下底色跟 `theme_current()`，显式 `code_theme` 钉死
   - 深色生效方式：默认一次性探测生效。
-  - 主题 JSON 改色：dev 档 `mng.toml` `theme` 键存盘即重载。
 - [ ] **窗口族探测口径**：无合成器的 Linux 会话上 `shell_caps()` 的 `opacity` / `transparent_bg` 位应为 false，`set_transparent_bg` 应回 `Unsupported` 而非静默无效；`native_handle()` 三平台返回值非 0 且能喂平台 API
   - 合成器：Linux 图形会话里把各窗口画面合成上屏的系统服务。
 - [ ] **浮层原生档 Linux 复验**：browser 示例按 BR-1.4——↑↓ / 回车 / Esc 键盘、开着再点按钮直接收起不闪、点外收起且不触发被点控件、弹出无闪现

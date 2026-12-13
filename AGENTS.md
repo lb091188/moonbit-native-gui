@@ -20,7 +20,7 @@
 
 ```sh
 cd gui && moon check          # 门禁:零错误零警告
-cd gui && moon test base shell widget ui render text theme icons sys input win dbus wayland chart mdview style router uitest mngdev inspector
+cd gui && moon test base shell widget ui render text theme icons sys input win dbus wayland chart mdview style router uitest inspector
 cd tools/native-gui-tools && moon check && moon test mng mngkit proc inst   # mng 工具链检查 + 测试
 cd tools/native-gui-tools && moon build mng --target native --release      # release 形态(符号缺库只在此档露头)
 cd modules/gui-webview && moon test webview                   # webview 扩展模块(点名包,裸跑会连带全 workspace)

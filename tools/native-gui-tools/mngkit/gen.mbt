@@ -604,27 +604,6 @@ fn gen_for_elem(
 }
 
 ///|
-/// 模板树里是否有 v-for（hot_ir 的 COLD 判据）。
-fn template_has_for(nodes : Array[TNode]) -> Bool {
-  for node in nodes {
-    match node {
-      Text(_, _) => ()
-      Elem(_, attrs, children, _) => {
-        for a in attrs {
-          if a.kind is For {
-            return true
-          }
-        }
-        if template_has_for(children) {
-          return true
-        }
-      }
-    }
-  }
-  false
-}
-
-///|
 /// 行体各行拼一串（下标别名「是否被引用」判定用）。
 fn join_body_text(lines : Array[(String, Pos)]) -> String {
   let parts : Array[String] = []
@@ -1341,12 +1320,11 @@ fn let_at(info : ScriptInfo, k : Int32) -> String {
 }
 
 ///|
-/// 编译内核：`dev=false` 产生产形态；`dev=true` 追加页面注册表与挂载点登记。
+/// 编译内核：产生产形态生成码。
 fn compile_impl(
   src : String,
   filename : String,
   resolve : (String) -> String?,
-  dev : Bool,
 ) -> Result[GenOut, String] {
   let sfc = match parse_sfc(src) {
     Ok(v) => v
@@ -1392,7 +1370,7 @@ fn compile_impl(
     used_lets: [],
   }
   // ① 先生成模板树：其间登记被消费的组件 let 与解析到的签名
-  let block = match gen_blocks(ctx, [root], if dev { 2 } else { 1 }) {
+  let block = match gen_blocks(ctx, [root], 1) {
     Ok(bs) =>
       if bs.length() == 1 {
         bs[0]
@@ -1480,83 +1458,8 @@ fn compile_impl(
       g_emit(g, "  " + l, { line: info.line0 + k, col: 1, })
     }
   }
-  if dev {
-    let regs = match dev_collect(sfc.roots, ctx, info.slot_tys) {
-      Ok(r) => r
-      Err(e) => return Err(e)
-    }
-    // 受限表达式求值器要按名取状态：把 script 顶层 Store 全登记，
-    // 不只模板里 v-model 用到的那些。
-    for p in info.params {
-      match kind_of_ty(p.ty) {
-        KStore =>
-          match elem_ty_of(p.ty) {
-            Some(t) =>
-              match state_kind_of(t) {
-                Some(kd) => dev_push_state(regs.states, p.name, kd, hp)
-                None => ()
-              }
-            None => ()
-          }
-        _ => ()
-      }
-    }
-    for (n, line) in info.let_lines {
-      if line >= 0 &&
-        line < info.lines.length() &&
-        (
-          info.lines[line].has_prefix("let ") ||
-          info.lines[line].has_prefix("pub let ")
-        ) {
-        match info.slots.get(n) {
-          Some(KStore) =>
-            match info.slot_tys.get(n) {
-              Some(t) =>
-                match state_kind_of(t) {
-                  Some(kd) => dev_push_state(regs.states, n, kd, hp)
-                  None => ()
-                }
-              None => ()
-            }
-          _ => ()
-        }
-      }
-    }
-    g_emit(g, "  let reg = @mngdev.mng_reg_new()", hp)
-    g_emit(g, "  @mngdev.mng_reg_builtins(reg)", hp)
-    for (k, e, p) in regs.exprs {
-      g_emit(g, "  reg.expr(" + q(k) + ", fn() { " + e + " })", p)
-    }
-    for (k, e, p) in regs.conds {
-      g_emit(g, "  reg.cond(" + q(k) + ", fn() { " + e + " })", p)
-    }
-    // 事件按 script 函数签名选登记口：零参 handler、带参 handler_str/bool/int
-    let fn_tys = script_fn_params(info.lines)
-    for (h, p) in regs.handlers {
-      let reg_m = match fn_tys.get(h) {
-        Some("String") => "handler_str"
-        Some("Bool") => "handler_bool"
-        Some("Int32") => "handler_int"
-        _ => "handler"
-      }
-      g_emit(g, "  reg." + reg_m + "(" + q(h) + ", " + h + ")", p)
-    }
-    for (n, kd, p) in regs.states {
-      g_emit(g, "  reg." + kd + "(" + q(n) + ", " + n + ")", p)
-    }
-    g_emit(
-      g,
-      "  @mngdev.mng_dev_page(" + q(stem_of(filename)) + ", reg, fn() {",
-      hp,
-    )
-    for l in block {
-      g_emit(g, l.0, l.1)
-    }
-    g_emit(g, "  })", root_pos)
-  } else {
-    for l in block {
-      g_emit(g, l.0, l.1)
-    }
+  for l in block {
+    g_emit(g, l.0, l.1)
   }
   g_emit(g, "}", root_pos)
   let map_lines : Array[String] = [
@@ -1570,308 +1473,13 @@ fn compile_impl(
 }
 
 ///|
-/// 模板表达式/条件/事件/状态的键清单（dev 登记与热更检查共用）。
-priv struct DevBindings {
-  exprs : Array[(String, String)]
-  conds : Array[(String, String)]
-  handlers : Array[String]
-  states : Array[String]
-}
-
-///|
-fn dev_bindings(src : String, filename : String) -> Result[DevBindings, String] {
-  let sfc = match parse_sfc(src) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let info = analyze_script(sfc.script, sfc.script_line0)
-  let ctx : Ctx = {
-    slots: info.slots,
-    lets: info.lets,
-    let_paths: info.let_paths,
-    comps: info.comps,
-    resolve: fn(_path : String) -> String? { None },
-    cache: Map([]),
-    sigs: Map([]),
-    style_rules: [],
-    used_lets: [],
-  }
-  let regs = match dev_collect(sfc.roots, ctx, info.slot_tys) {
-    Ok(r) => r
-    Err(e) => return Err(e)
-  }
-  let exprs : Array[(String, String)] = []
-  for (k, e, _) in regs.exprs {
-    exprs.push((k, e))
-  }
-  let conds : Array[(String, String)] = []
-  for (k, e, _) in regs.conds {
-    conds.push((k, e))
-  }
-  let handlers : Array[String] = []
-  for (h, _) in regs.handlers {
-    handlers.push(h)
-  }
-  let states : Array[String] = []
-  for (n, _, _) in regs.states {
-    states.push(n)
-  }
-  let _ = filename
-  Ok({ exprs, conds, handlers, states, })
-}
-
-///|
-fn etype_of_store(t : String) -> EType? {
-  match t {
-    "Int32" => Some(TInt)
-    "Double" => Some(TDouble)
-    "Bool" => Some(TBool)
-    "String" => Some(TStr)
-    _ => None
-  }
-}
-
-///|
-/// script 顶层 Store 名 → 值类型（与 dev 生成码的 state 登记同口径）。
-fn script_store_types(script : String, line0 : Int32) -> Map[String, EType] {
-  let out : Map[String, EType] = Map([])
-  let info = analyze_script(script, line0)
-  for p in info.params {
-    match kind_of_ty(p.ty) {
-      KStore =>
-        match elem_ty_of(p.ty) {
-          Some(t) =>
-            match etype_of_store(t) {
-              Some(et) => {
-                let _ = out.set(p.name, et)
-              }
-              None => ()
-            }
-          None => ()
-        }
-      _ => ()
-    }
-  }
-  for (n, line) in info.let_lines {
-    if line >= 0 &&
-      line < info.lines.length() &&
-      (
-        info.lines[line].has_prefix("let ") ||
-        info.lines[line].has_prefix("pub let ")
-      ) {
-      match info.slots.get(n) {
-        Some(KStore) =>
-          match info.slot_tys.get(n) {
-            Some(t) =>
-              match etype_of_store(t) {
-                Some(et) => {
-                  let _ = out.set(n, et)
-                }
-                None => ()
-              }
-            None => ()
-          }
-        _ => ()
-      }
-    }
-  }
-  out
-}
-
-///|
-/// script 顶层 fn 的 首参类型 表：`fn h(v : String)` → h → "String"。
-/// 事件登记按它选 reg 方法（零参 handler / 带参 handler_str·bool·int）；
-/// 首参类型不在三档内的函数不记，按零参登记，dev 构建期编译报错即暴露。
-fn script_fn_params(lines : Array[String]) -> Map[String, String] {
-  let out : Map[String, String] = Map([])
-  let n = lines.length()
-  let mut i = 0
-  while i < n {
-    let t = lines[i].trim()
-    let rest = if t.has_prefix("pub fn ") {
-      t[7:].to_owned()
-    } else if t.has_prefix("fn ") {
-      t[3:].to_owned()
-    } else {
-      i += 1
-      continue
-    }
-    let cs = chars_of(rest)
-    let mut k = 0
-    while k < cs.length() && is_ident_char(cs[k]) {
-      k += 1
-    }
-    let name = cs[0:k].map(fn(c) { c.to_string() }).join("")
-    if name.length() == 0 || k >= cs.length() || cs[k] != '(' {
-      i += 1
-      continue
-    }
-    // 参数段：跨行取到括号配平（m 从原行里 '(' 之后起步，缩进与前缀已在其中）
-    let lc = chars_of(lines[i])
-    let mut paren = 0
-    while paren < lc.length() && lc[paren] != '(' {
-      paren += 1
-    }
-    let buf = StringBuilder()
-    let mut depth = 1
-    let mut j = i
-    let mut stop = false
-    while j < n && !stop {
-      let lcs = chars_of(lines[j])
-      let mut m = if j == i { paren + 1 } else { 0 }
-      while m < lcs.length() {
-        let c = lcs[m]
-        if c == '(' {
-          depth += 1
-        } else if c == ')' {
-          depth -= 1
-          if depth == 0 {
-            stop = true
-            break
-          }
-        }
-        buf.write_char(c)
-        m += 1
-      }
-      j += 1
-    }
-    i = j
-    let seg = buf.to_string()
-    // 首参类型：第一个冒号之后、首个顶层逗号之前
-    let mut colon = -1
-    let seg_cs = chars_of(seg)
-    let mut q = 0
-    let mut brace = 0
-    while q < seg_cs.length() {
-      let c = seg_cs[q]
-      if c == '(' || c == '[' {
-        brace += 1
-      } else if c == ')' || c == ']' {
-        brace -= 1
-      } else if c == ':' && brace == 0 && colon < 0 {
-        colon = q
-      }
-      q += 1
-    }
-    if colon < 0 {
-      continue
-    }
-    let mut end = colon
-    brace = 0
-    while end < seg_cs.length() {
-      let c = seg_cs[end]
-      if c == '(' || c == '[' {
-        brace += 1
-      } else if c == ')' || c == ']' {
-        brace -= 1
-      } else if c == ',' && brace == 0 {
-        break
-      }
-      end += 1
-    }
-    let ty = seg[colon + 1:end].to_owned().trim().to_owned()
-    if ty == "String" || ty == "Bool" || ty == "Int32" {
-      let _ = out.set(name, ty)
-    }
-  }
-  out
-}
-
-///|
-/// 热更检查：script / `<style>` 未变；新出现的表达式都在受限文法内且只引用
-/// 顶层 Store 与内置函数；新事件函数必须已在旧模板里。通过则返回带 eval 的 IR。
-pub fn hot_ir(
-  new_src : String,
-  base_src : String,
-  filename : String,
-) -> Result[String, String] {
-  let n = match parse_sfc(new_src) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  // v-for 行模板不在热更范围（行内表达式引用行作用域别名，注册表闭包编不过）
-  if template_has_for(n.roots) {
-    return Err("v-for 行模板不在热更范围——回 COLD 重启")
-  }
-  let b = match parse_sfc(base_src) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  if n.script != b.script {
-    return Err("script 段改动")
-  }
-  let nb = match dev_bindings(new_src, filename) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let bb = match dev_bindings(base_src, filename) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  for h in nb.handlers {
-    if !arr_contains(bb.handlers, h) {
-      return Err("新事件函数「" + h + "」不在启动注册表")
-    }
-  }
-  let stores = script_store_types(n.script, n.script_line0)
-  for s in nb.states {
-    match stores.get(s) {
-      Some(_) => ()
-      None => return Err("状态「" + s + "」不是顶层 Store")
-    }
-  }
-  let base_keys : Map[String, Bool] = Map([])
-  for (k, _) in bb.exprs {
-    let _ = base_keys.set(k, true)
-  }
-  for (k, _) in bb.conds {
-    let _ = base_keys.set(k, true)
-  }
-  let evals : Map[String, String] = Map([])
-  for (k, e) in nb.exprs {
-    if !base_keys.get_or_default(k, false) {
-      let want = if k.has_prefix("c:") { "c" } else { "t" }
-      let ast = match parse_eval_expr(e, stores, want) {
-        Ok(v) => v
-        Err(err) => return Err("表达式热更不支持：" + err)
-      }
-      let _ = evals.set(k, ast)
-    }
-  }
-  for (k, e) in nb.conds {
-    if !base_keys.get_or_default(k, false) {
-      let ast = match parse_eval_expr(e, stores, "c") {
-        Ok(v) => v
-        Err(err) => return Err("条件热更不支持：" + err)
-      }
-      let _ = evals.set(k, ast)
-    }
-  }
-  let classes = match style_classes_json(n.style, n.style_line0) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  ir_of_with(new_src, filename, evals, classes)
-}
-
-///|
 /// 生产形态编译（带签名解析器）。
 pub fn compile_with(
   src : String,
   filename : String,
   resolve : (String) -> String?,
 ) -> Result[GenOut, String] {
-  compile_impl(src, filename, resolve, false)
-}
-
-///|
-/// dev 形态编译：script 段外层建状态，树进 build 闭包，登记表随页生成。
-pub fn compile_dev(
-  src : String,
-  filename : String,
-  resolve : (String) -> String?,
-) -> Result[GenOut, String] {
-  compile_impl(src, filename, resolve, true)
+  compile_impl(src, filename, resolve)
 }
 
 ///|

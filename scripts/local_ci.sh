@@ -199,7 +199,7 @@ do_mac() {
     exit $rc ) > /tmp/lc-mac-gen.log 2>&1 \
     && ok "mac:生成物新鲜度对账" || { bad "mac:生成物新鲜度对账"; tail -6 /tmp/lc-mac-gen.log; }
 
-  # mng 应用侧场景(进程级:mng new 脚手架/dev 热更与重启编排/showcase 18 标签热更全覆盖;
+  # mng 应用侧场景(进程级:mng new 脚手架/mng run 起应用冒烟/mng build 生产形态;
   # 不在 CI、只本地——起真进程,跑完自动还原 moon.work)
   ( cd "$ROOT" && bash scripts/mng_scenario.sh ) > /tmp/lc-mac-scenario.log 2>&1 \
     && ok "mac:mng 应用侧场景" || { bad "mac:mng 应用侧场景"; tail -8 /tmp/lc-mac-scenario.log; }

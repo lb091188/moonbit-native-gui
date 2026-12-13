@@ -30,60 +30,50 @@ pub fn combo() -> @widget.Node {
   fn clear_input() {
     s_input.set("")
   }
-  let reg = @mngdev.mng_reg_new()
-  @mngdev.mng_reg_builtins(reg)
-  reg.handler("say_hi", say_hi)
-  reg.handler("clear_input", clear_input)
-  reg.str("s_input", s_input)
-  reg.str("s_mode", s_mode)
-  reg.double("s_volume", s_volume)
-  reg.int("s_score", s_score)
-  @mngdev.mng_dev_page("combo", reg, fn() {
-    @ui.col([
+  @ui.col([
+    @ui.view([
+      @ui.row([
+        @ui.col([
+          @ui.text("native-gui", class=@style.class_of(["heading"])).with_comp("ui-text"),
+          @ui.text("MoonBit 桌面界面开发框架", class=@style.class_of(["subtitle"])).with_comp("ui-text"),
+        ], class=@style.class_of(["hero-title"])).with_comp("ui-col"),
+      ], class=@style.class_of(["hero-head"])).with_comp("ui-row"),
       @ui.view([
-        @ui.row([
-          @ui.col([
-            @ui.text("native-gui", class=@style.class_of(["heading"])).with_comp("ui-text"),
-            @ui.text("MoonBit 桌面界面开发框架", class=@style.class_of(["subtitle"])).with_comp("ui-text"),
-          ], class=@style.class_of(["hero-title"])).with_comp("ui-col"),
-        ], class=@style.class_of(["hero-head"])).with_comp("ui-row"),
-        @ui.view([
-        ], class=@style.class_of(["divider"])).with_comp("ui-view"),
-        @ui.row([
-          @ui.col([
-            @ui.text("按钮", class=@style.class_of(["name"])).with_comp("ui-text"),
-            @ui.row([
-              @ui.button("say hi", on_click=say_hi).with_comp("ui-button"),
-              @ui.button("清理", on_click=clear_input).with_comp("ui-button"),
-            ], class=@style.class_of(["controls"])).with_comp("ui-row"),
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-          @ui.col([
-            @ui.text("文本输入", class=@style.class_of(["name"])).with_comp("ui-text"),
-            @ui.input(s_input, class=@style.class_of(["fill"]), placeholder="请输入内容...").with_comp("ui-input"),
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-        ], class=@style.class_of(["grid"])).with_comp("ui-row"),
-        @ui.row([
-          @ui.col([
-            @ui.text("下拉选择", class=@style.class_of(["name"])).with_comp("ui-text"),
-            @ui.select(["简洁", "标准", "详细"], s_mode).with_comp("ui-select"),
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-          @ui.col([
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-        ], class=@style.class_of(["grid"])).with_comp("ui-row"),
-        @ui.row([
-          @ui.col([
-            @ui.text("滑杆", class=@style.class_of(["name"])).with_comp("ui-text"),
-            @ui.slider(s_volume, class=@style.class_of(["fill"]), min=0, max=100, step=1).with_comp("ui-slider"),
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-          @ui.col([
-            @ui.text("评分", class=@style.class_of(["name"])).with_comp("ui-text"),
-            @ui.rate(s_score, max=5).with_comp("ui-rate"),
-          ], class=@style.class_of(["cell"])).with_comp("ui-col"),
-        ], class=@style.class_of(["grid"])).with_comp("ui-row"),
-        @ui.view([
-        ], class=@style.class_of(["divider"])).with_comp("ui-view"),
-        @ui.text("组合案例：卡片与行列布局组件包裹按钮、输入框、下拉选择、步进器、滑杆与评分。", class=@style.class_of(["note"])).with_comp("ui-text"),
-      ], class=@style.class_of(["hero"])).with_comp("ui-view"),
-    ], class=@style.class_of(["page"])).with_comp("ui-col")
-  })
+      ], class=@style.class_of(["divider"])).with_comp("ui-view"),
+      @ui.row([
+        @ui.col([
+          @ui.text("按钮", class=@style.class_of(["name"])).with_comp("ui-text"),
+          @ui.row([
+            @ui.button("say hi", on_click=say_hi).with_comp("ui-button"),
+            @ui.button("清理", on_click=clear_input).with_comp("ui-button"),
+          ], class=@style.class_of(["controls"])).with_comp("ui-row"),
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+        @ui.col([
+          @ui.text("文本输入", class=@style.class_of(["name"])).with_comp("ui-text"),
+          @ui.input(s_input, class=@style.class_of(["fill"]), placeholder="请输入内容...").with_comp("ui-input"),
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+      ], class=@style.class_of(["grid"])).with_comp("ui-row"),
+      @ui.row([
+        @ui.col([
+          @ui.text("下拉选择", class=@style.class_of(["name"])).with_comp("ui-text"),
+          @ui.select(["简洁", "标准", "详细"], s_mode).with_comp("ui-select"),
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+        @ui.col([
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+      ], class=@style.class_of(["grid"])).with_comp("ui-row"),
+      @ui.row([
+        @ui.col([
+          @ui.text("滑杆", class=@style.class_of(["name"])).with_comp("ui-text"),
+          @ui.slider(s_volume, class=@style.class_of(["fill"]), min=0, max=100, step=1).with_comp("ui-slider"),
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+        @ui.col([
+          @ui.text("评分", class=@style.class_of(["name"])).with_comp("ui-text"),
+          @ui.rate(s_score, max=5).with_comp("ui-rate"),
+        ], class=@style.class_of(["cell"])).with_comp("ui-col"),
+      ], class=@style.class_of(["grid"])).with_comp("ui-row"),
+      @ui.view([
+      ], class=@style.class_of(["divider"])).with_comp("ui-view"),
+      @ui.text("组合案例：卡片与行列布局组件包裹按钮、输入框、下拉选择、步进器、滑杆与评分。", class=@style.class_of(["note"])).with_comp("ui-text"),
+    ], class=@style.class_of(["hero"])).with_comp("ui-view"),
+  ], class=@style.class_of(["page"])).with_comp("ui-col")
 }

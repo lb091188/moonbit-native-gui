@@ -5,7 +5,6 @@ import {
   "NoahLiu/native-gui/style" @style,
   "NoahLiu/native-gui/widget" @widget,
   "NoahLiu/native-gui/text" @text,
-  "NoahLiu/native-gui/mngdev" @mngdev,
 }
 
 supported_targets = "native"

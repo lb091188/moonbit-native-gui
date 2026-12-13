@@ -33,7 +33,7 @@
 
 应用进程内可起一个只读检查服务，`mng` 经 socket 取数：
 
-- **开关纯注入**：`MNG_INSPECT=1` 由 `mng dev` / `mng mcp --run` 起应用时注入环境变量，未注入不启动、零监听；应用侧在 `main` 里调一行 `@inspector.inspect_auto_install()` 接线（`mng new` 生成的模板已带）。
+- **开关纯注入**：`MNG_INSPECT=1` 由 `mng run --inspect` / `mng mcp --run` 起应用时注入环境变量，未注入不启动、零监听；应用侧在 `main` 里调一行 `@inspector.inspect_auto_install()` 接线（`mng new` 生成的模板已带）。
 - **socket 位置**：`$XDG_RUNTIME_DIR` → `$TMPDIR` → `/tmp` 目录下 `moonbit-inspect-<应用名>.<uid>.sock`，与单实例通道互不干扰；被占用即静默降级不监听。
 - **应用名**：取 `MNG_INSPECT_APP`（工具注入时自动带上），缺省 `app`。
 

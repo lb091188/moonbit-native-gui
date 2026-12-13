@@ -1304,7 +1304,7 @@ fn real_type_hover(
     return None
   }
   let map_text = match
-    @mngkit.compile_dev(text, path, fn(_p : String) -> String? { None }) {
+    @mngkit.compile_with(text, path, fn(_p : String) -> String? { None }) {
     Ok(o) => o.map
     Err(_) => return None
   }
@@ -1317,8 +1317,8 @@ fn real_type_hover(
 }
 
 ///|
-/// `moon ide hover` 临时输出的落点：**项目根** `.mng/`（与 dev 的应用
-/// 日志 / source map / IR 补丁同一处，模板包目录不外露临时文件——文件
+/// `moon ide hover` 临时输出的落点：**项目根** `.mng/`（与应用日志 /
+/// source map 同一处，模板包目录不外露临时文件——文件
 /// 浏览器不再裸露）。从模板目录向上找 mng.toml → moon.mod → moon.work，
 /// 都找不到时退回模板所在目录（旧行为，裸文件场景）。
 fn hover_tmp_dir(dir : String) -> String {

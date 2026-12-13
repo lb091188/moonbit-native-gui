@@ -1,15 +1,6 @@
 // dev 循环产物落点回归（无头）：.mng/ 目录推导、相对包路径、文件名安全段、逐级建目录。
 
 ///|
-test "safe_filename：app-id 里的非法字符转下划线" {
-  assert_eq(
-    safe_filename("noahliu.native-gui-examples-showcase"),
-    "noahliu.native-gui-examples-showcase",
-  )
-  assert_eq(safe_filename("comExample.App (dev)"), "comExample.App__dev_")
-}
-
-///|
 test "rel_under：项目根下的相对包路径，根外退回目录名" {
   assert_eq(rel_under("/ws/app", "/ws/app/pages"), "pages")
   assert_eq(rel_under("/ws/app", "/ws/app/pages/sub"), "pages/sub")
@@ -144,43 +135,6 @@ test "build_project_at：模板编译失败非零退出" {
 }
 
 ///|
-test "scan_source_files：收 .mbt（排 .gen.mbt）与工程清单，跳产物目录" {
-  let root = tmp_dir("mng_scan_src")
-  ensure_dir_p(root)
-  ensure_dir_p(root + "/sub")
-  ensure_dir_p(root + "/_build")
-  ensure_dir_p(root + "/.mng")
-  write_file_p(root + "/a.mbt", "fn a {}")
-  write_file_p(root + "/a.gen.mbt", "// GENERATED")
-  write_file_p(root + "/moon.pkg", "{}")
-  write_file_p(root + "/sub/b.mbt", "fn b {}")
-  write_file_p(root + "/_build/c.mbt", "fn c {}")
-  write_file_p(root + "/.mng/d.mbt", "fn d {}")
-  let got = scan_source_files(root)
-  assert_true(arr_has_cli(got, root + "/a.mbt"))
-  assert_true(arr_has_cli(got, root + "/moon.pkg"))
-  assert_true(arr_has_cli(got, root + "/sub/b.mbt"))
-  assert_false(arr_has_cli(got, root + "/a.gen.mbt"))
-  assert_false(arr_has_cli(got, root + "/_build/c.mbt"))
-  assert_false(arr_has_cli(got, root + "/.mng/d.mbt"))
-}
-
-///|
-test "diff_file_sets：新增/删除各自成列，共有的不动" {
-  let (added, removed) = diff_file_sets(["/a.mng", "/b.mng"], [
-    "/b.mng", "/c.mng",
-  ])
-  assert_eq(added, ["/c.mng"])
-  assert_eq(removed, ["/a.mng"])
-  let (added2, removed2) = diff_file_sets([], [])
-  assert_eq(added2, [])
-  assert_eq(removed2, [])
-}
-
-///|
-
-///|
-/// 测试残留清理：递归删目录（tmp root 同名重跑时 scaffold 会撞「已存在」）。
 fn rm_rf_wb(root : String) -> Unit {
   if !@fs.path_exists(root) {
     return
@@ -216,7 +170,7 @@ fn rm_rf_wb(root : String) -> Unit {
 }
 
 ///|
-test "scaffold_app_at：workspace 内现读版本，文件齐全，dev 生成码带 @mngdev" {
+test "scaffold_app_at：workspace 内现读版本，文件齐全，生成码零热更痕迹" {
   let root = tmp_dir("mng_scaffold_ws")
   rm_rf_wb(root)
   ensure_dir_p(root)
@@ -235,19 +189,19 @@ test "scaffold_app_at：workspace 内现读版本，文件齐全，dev 生成码
   let pkg = @fs.read_file_to_string(root + "/my_app/moon.pkg") catch {
     _ => abort("moon.pkg 缺")
   }
-  // 主包零 dev 词：接线自装在 dev 生成码链里，@mngdev 只该出现在 pages 包
+  // 主包与 pages 包零热更痕迹：mngdev 随热更移除，任何包都不再引用
   assert_false(contains_sub_cli(pkg, "mngdev"))
   assert_true(contains_sub_cli(pkg, "my_app/pages\" @pages"))
   assert_true(contains_sub_cli(pkg, "shell\" @shell"))
   let pages_pkg = @fs.read_file_to_string(root + "/my_app/pages/moon.pkg") catch {
     _ => abort("pages/moon.pkg 缺")
   }
-  assert_true(contains_sub_cli(pages_pkg, "mngdev\" @mngdev"))
+  assert_false(contains_sub_cli(pages_pkg, "mngdev"))
   assert_true(contains_sub_cli(pages_pkg, "style\" @style"))
   let gen = @fs.read_file_to_string(root + "/my_app/pages/home.gen.mbt") catch {
     _ => abort("生成码缺")
   }
-  assert_true(contains_sub_cli(gen, "@mngdev.mng_dev_page(\"home\""))
+  assert_false(contains_sub_cli(gen, "@mngdev"))
   assert_true(contains_sub_cli(gen, "pub fn home() -> @widget.Node"))
   let main_mbt = @fs.read_file_to_string(root + "/my_app/main.mbt") catch {
     _ => abort("main.mbt 缺")
@@ -255,7 +209,7 @@ test "scaffold_app_at：workspace 内现读版本，文件齐全，dev 生成码
   assert_true(
     contains_sub_cli(main_mbt, "@shell.instance_claim(\"local.my_app\")"),
   )
-  // 入口零 dev 词：三通道接线自装在 dev 生成码链里
+  // 入口零 dev 词：三通道接线已随热更移除
   assert_false(contains_sub_cli(main_mbt, "@mngdev"))
   // mng.toml 带 [package] 节（脚手架与 init 模板同源——缺它打首个包必撞
   // 「id 未配置」）

@@ -4,11 +4,13 @@
 // 参数走 `\0` 分隔的 blob（C 侧不解析引号与空格）。
 
 ///|
-#borrow(file, blob)
+#borrow(file, blob, env_blob)
 extern "c" fn ffi_run_wait(
   file : Bytes,
   blob : Bytes,
   blob_len : Int32,
+  env_blob : Bytes,
+  env_blob_len : Int32,
   timeout_ms : Int32,
 ) -> Int32 = "mngpr_run_wait"
 
@@ -82,9 +84,18 @@ pub fn run_wait(
   file : String,
   args : Array[String],
   timeout_ms : Int32,
+  env~ : Array[(String, String)] = [],
 ) -> Result[Int32, String] {
   let blob = args_blob(args)
-  let rc = ffi_run_wait(@utf8.encode(file), blob, blob.length(), timeout_ms)
+  let envb = env_blob(env)
+  let rc = ffi_run_wait(
+    @utf8.encode(file),
+    blob,
+    blob.length(),
+    envb,
+    envb.length(),
+    timeout_ms,
+  )
   if rc == -2 {
     Err(file + " 超时（\{timeout_ms}ms）")
   } else if rc < 0 {

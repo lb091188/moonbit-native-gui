@@ -9,7 +9,6 @@ import {
   "NoahLiu/native-gui/ui",
   "NoahLiu/native-gui/style" @style,
   "NoahLiu/native-gui/text",
-  "NoahLiu/native-gui/mngdev" @mngdev,
   "NoahLiu/native-gui/inspector",
 }
 

@@ -575,22 +575,6 @@ function stopClient() {
   }
 }
 
-function registerDevCommand(ctx) {
-  ctx.subscriptions.push(
-    vscode.commands.registerCommand('mng.dev', function () {
-      const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-      if (!ws) {
-        vscode.window.showWarningMessage('MNG: dev 需要先打开工程目录');
-        return;
-      }
-      const cli = vscode.workspace.getConfiguration('mng').get('cliPath', 'mng');
-      const t = vscode.window.createTerminal({ name: 'MNG dev', cwd: ws.uri.fsPath });
-      t.show();
-      t.sendText(cli + ' dev');
-    })
-  );
-}
-
 // 新建页面的实体动作（供命令与自动化用例共用）：跑 `mng new page <rel>`，
 // 回生成的 .mng 绝对路径。命令只负责弹输入框与打开文档——输入框没法程序化
 // 注入，集成用例走这个函数。
@@ -657,7 +641,6 @@ function activateInner(ctx) {
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.show();
   ctx.subscriptions.push(status);
-  registerDevCommand(ctx);
   registerNewPageCommand(ctx);
 
   const diagnostics = vscode.languages.createDiagnosticCollection('mng');

@@ -46,7 +46,6 @@ test "mng.toml 解析：[dev] 段的模板目录/命令/app-id/轮询" {
   assert_eq(t.templates[1], "examples/app")
   assert_eq(t.build, "moon build ./app")
   assert_eq(t.app_id, "com.example.demo")
-  assert_eq(t.poll_ms, Some(500))
 }
 
 ///|
@@ -66,7 +65,7 @@ test "默认推导：moon.mod 目录当模板根，app-id 由 name 派生" {
   let root = tmp_dir("mng_proj_conf")
   ensure_dir_p(root)
   write_file_p(root + "/moon.mod", "name = \"Acme/demo-app\"\n")
-  let conf = match load_dev_conf("", "", "", None, root) {
+  let conf = match load_dev_conf("", "", "", root) {
     Ok(c) => c
     Err(e) => abort(e)
   }
@@ -75,7 +74,6 @@ test "默认推导：moon.mod 目录当模板根，app-id 由 name 派生" {
   assert_eq(conf.templates[0], root)
   assert_eq(conf.build, "moon build .")
   assert_eq(conf.app_id, "acme.demo-app")
-  assert_eq(conf.poll_ms, 300)
 }
 
 ///|
@@ -87,7 +85,7 @@ test "mng.toml 优先：相对模板目录解析成配置根下的路径" {
     root + "/mng.toml",
     "[dev]\ntemplates = [\"pages\", \"examples/x\"]\nbuild = \"moon build x\"\napp-id = \"acme.toml\"\npoll-ms = 120\n",
   )
-  let conf = match load_dev_conf("", "", "", None, root) {
+  let conf = match load_dev_conf("", "", "", root) {
     Ok(c) => c
     Err(e) => abort(e)
   }
@@ -95,14 +93,12 @@ test "mng.toml 优先：相对模板目录解析成配置根下的路径" {
   assert_eq(conf.templates[0], root + "/pages")
   assert_eq(conf.build, "moon build x")
   assert_eq(conf.app_id, "acme.toml")
-  assert_eq(conf.poll_ms, 120)
   // CLI 覆盖优先
-  let conf2 = match load_dev_conf("moon build y", "", "", Some(50), root) {
+  let conf2 = match load_dev_conf("moon build y", "", "", root) {
     Ok(c) => c
     Err(e) => abort(e)
   }
   assert_eq(conf2.build, "moon build y")
-  assert_eq(conf2.poll_ms, 50)
 }
 
 ///|
@@ -213,26 +209,6 @@ test "Artifacts 段解析：按模块名挑，别家模块的行不认（裸 wor
   // 全不是本模块 → None（让调用方提示补 run，而不是乱起别的程序）
   assert_eq(artifact_of_log(log, "Acme/elsewhere"), None)
   assert_eq(artifact_of_log("no artifacts here", "Acme/app"), None)
-}
-
-///|
-test "mng.toml：theme 键解析并落项目根相对路径" {
-  let root = tmp_dir("mng_proj_theme")
-  ensure_dir_p(root)
-  write_file_p(root + "/moon.mod", "name = \"Acme/theme-app\"\n")
-  write_file_p(root + "/mng.toml", "[dev]\ntheme = \"theme.json\"\n")
-  let conf = match load_dev_conf("", "", "", None, root) {
-    Ok(c) => c
-    Err(e) => abort(e)
-  }
-  assert_eq(conf.theme, root + "/theme.json")
-  // 未配置给空串（dev 循环跳过主题盯梢）
-  write_file_p(root + "/mng.toml", "[dev]\n")
-  let conf2 = match load_dev_conf("", "", "", None, root) {
-    Ok(c) => c
-    Err(e) => abort(e)
-  }
-  assert_eq(conf2.theme, "")
 }
 
 ///|

@@ -18,7 +18,7 @@ features:
   - title: One codebase, three platforms
     details: Native windows on Windows / Linux / macOS; follows the system accent color and light/dark mode, with internationalized UI text and a customizable theme.
   - title: Single-file components, reactive state
-    details: One file holds the XML template, CSS styling and MoonBit logic; styles hot-reload and logic restarts automatically — a .vue-like development experience with native performance.
+    details: One file holds the XML template, CSS styling and MoonBit logic; declarative .mng single-file components with a matching editor toolchain — a .vue-like development experience with native performance.
   - title: System capabilities, out of the box
     details: Tray, notifications, menus, global shortcuts, file dialogs, drag & drop, clipboard, autostart — wrapped in one API, no per-platform adaptation needed.
   - title: Custom-drawn widgets, system rendering

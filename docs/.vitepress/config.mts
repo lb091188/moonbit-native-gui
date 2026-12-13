@@ -97,7 +97,7 @@ const zhGuideSidebar = [
     text: '工具链',
     items: [
       { text: 'mng 命令与配置', link: '/guide/mng' },
-      { text: '热更与编辑器', link: '/guide/mng-dev' },
+      { text: '起应用与编辑器', link: '/guide/mng-dev' },
       { text: '界面检查器', link: '/guide/inspector' },
     ],
   },
@@ -211,7 +211,7 @@ const enGuideSidebar = [
     text: 'Toolchain',
     items: [
       { text: 'mng commands & config', link: '/en/guide/mng' },
-      { text: 'Hot reload & editor', link: '/en/guide/mng-dev' },
+      { text: 'Running & editor', link: '/en/guide/mng-dev' },
       { text: 'Inspector', link: '/en/guide/inspector' },
     ],
   },

@@ -99,17 +99,6 @@ fn mng_compile(src : String, path : String) -> Result[@mngkit.GenOut, String] {
 }
 
 ///|
-/// 编译（dev 形态）：多出页面注册表与挂载点登记（状态保活骨架）。
-fn mng_compile_dev(
-  src : String,
-  path : String,
-) -> Result[@mngkit.GenOut, String] {
-  let dir = dir_of(path)
-  let sigs = @mngkit.sigs_new(ws_root(dir), dir, @mngkit.io_new(fs_read, fs_ls))
-  @mngkit.compile_dev(src, path, fn(p : String) { sigs.resolve(p) })
-}
-
-///|
 /// 文件名 → 生成函数名（与 mngkit 同规则：去首个扩展段、非法字符转下划线）。
 fn stem_of_file(name : String) -> String {
   let base = basename(name)

@@ -48,7 +48,7 @@ sudo apt install libgtk-3-0 libpango-1.0-0 libx11-6 \
 
 #### hello — starter sample and basic window demos
 
-The top half is an `.mng` single-file declarative page (name input with live greeting, count stepper); the bottom half is a command-style basic window demo: three preset windows (memo / palette / about) **toggle open/close** (one window per preset; the button label follows the state), every child window carries a "close this window" button, and the status line shows the live window count; a tray icon stays resident (monochrome silhouette that follows the system light/dark mode, left-click counter). Run `mng dev` and edit the template to watch hot reload.
+The top half is an `.mng` single-file declarative page (name input with live greeting, count stepper); the bottom half is a command-style basic window demo: three preset windows (memo / palette / about) **toggle open/close** (one window per preset; the button label follows the state), every child window carries a "close this window" button, and the status line shows the live window count; a tray icon stays resident (monochrome silhouette that follows the system light/dark mode, left-click counter).
 
 #### components — component gallery
 
@@ -89,7 +89,7 @@ MOON_WORK=off moon run .               # resolve the published library from the 
 
 | Directory | What it is |
 |---|---|
-| `examples/hello` | Starter sample: `.mng` single-file page + basic window demos (multi-window / tray, hot-reloadable via `mng dev`) |
+| `examples/hello` | Starter sample: `.mng` single-file page + basic window demos (multi-window / tray) |
 | `examples/components` | Component gallery: all widgets / charts / themes (the `components` prebuilt package) |
 | `examples/canvas` | Drawing board and custom drawing: interactive board (mouse freehand + keyboard lines), Painter drawing, line styles / dashes / clipping / transforms / corners / bitmaps |
 | `examples/system` | System capabilities: system integration (dialogs / notifications / tray / autostart / single instance / self-update) + read-only probes, left grouped menu |

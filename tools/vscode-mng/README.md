@@ -26,7 +26,7 @@
 | 语义着色 | LSP semantic tokens：类型 / let 变量（含 readonly 档）/ props 与签名参数 / 函数 / 方法 / 属性 / `@包` 命名空间按符号表分档（`{{ }}`、`:attr`、`v-model`、`@事件` 表达式槽与 script 段同规则），开语义高亮的主题直接给出区分色；见下方「配色」 |
 | snippets | 页骨架、props 头、单根模板、`v-model`、条件链、样式类、组件调用、跨包绑定 |
 | 补全 | 标签 = 内置组件表 + 页内符号；属性 = 组件签名的全部参数（含可省参数，带类型 detail）+ `v-*` / `@事件`；表达式与 script 段 = 页内符号 + `moon.pkg` 的 `@别名` 表，`@别名.` 后给该包 `.mbti` 的公开成员（函数 / `类型::方法` / 类型 / 常量）；`class="…"` = 本文件 `<style>` 的类名；`<style>` 段 = 属性名（kebab）+ `var(--令牌)` 的主题色/尺度令牌 |
-| 诊断 | 模板结构错误实时回投；**保存时跑 `moon check`**，生成码位置的类型错误经 dev source map 反查回模板行列合并进 Problems（server 无时钟：保存后插件连发 25 个 tick 约 10s 轮询上限；诊断基于磁盘生成码，dev 循环负责新鲜度） |
+| 诊断 | 模板结构错误实时回投；**保存时跑 `moon check`**，生成码位置的类型错误经 source map 反查回模板行列合并进 Problems（server 无时钟：保存后插件连发 25 个 tick 约 10s 轮询上限；诊断基于磁盘生成码，生成码由 `mng gen` 入库） |
 | hover | 组件参数表来自签名（`名? : 类型 = 默认值` 逐行）；属性悬浮首行说用途（取自组件源码的参数级 `///` 文档），第二行给 `名? : 类型 = 默认值` 与所属组件；`v-*` 指令 / `@事件` / `:动态参数` 各给说明；`@别名.成员` 显示源码声明行；`@别名` 显示包目录。文案随编辑器语言（`vscode.env.language`）中英切换；诊断文本来自编译器，暂为中文 |
 | 跳转 | 组件标签 → 组件源码（内置 `ui-*` 走 `@ui.<名>`）；页内标识符 → 声明行；`@别名.成员` → 该包源码文件与行号；裸 `@别名` → 包入口（`.mbti` / `moon.pkg`） |
 | 着色修正 | 静态属性字符串整串按字符串染色（不再把串内英文词二次喂给表达式文法染成变量/类型色）；样式段类选择器行补 `{` 的属性列表标点 scope；块级标签开/闭尖括号统一标点 scope；`@` 与包名同 scope；语言配置 `colorizedBracketPairs` 给空表——括号对着色对 mng 无括号可染，`{{ }}` 任何设置下都走 TextMate 标点色（`brackets` 保留，括号匹配照用） |
@@ -89,7 +89,7 @@ TextMate 是正则文法，只能按词形近似（大写当类型、其余小�
   }
   ```
 
-真机验证清单（装 0.2.13 后）：打开 `examples/showcase/pages/dev_demo.mng`——①`qty`/`nick` 是变量档（不可变，亮于正文）；②`Store`/`String`/`Int` 是类型档；③`on_reset` 函数档、`qty.set()`/`@shared.tx()` 方法档；④`@shared` 命名空间档；⑤`{{ qty }}`、`v-model="nick"`、`:text="@shared.tx(…)"`、`@click="on_reset"` 与 script 段同档；⑥带 props 签名头的页里，签名参数是 parameter 档（与变量不同色）；⑦关 LSP 后着色退回纯 TextMate 不报错；⑧命令面板「MNG: 新建页面」输入 `pages/t1` 回车——生成 `pages/t1.mng` 并打开（验完删）；⑨资源树里 `t1.gen.mbt` 嵌套在 `t1.mng` 条目下（默认收起、`t1.mng` 带数量徽标，点击展开）而非顶层平铺；⑩静态属性字符串整串一色——`text="…script…COLD…"` 里夹的英文词不再被误染成标识符/类型色；⑪括号观感统一——块级标签四角尖括号全部标点色、`@` 与包名同色、`{{ }}` 两组花括号同色（语言配置 `colorizedBracketPairs` 空表，设置强开括号对着色也无括号可染）。
+真机验证清单（装 0.2.13 后）：打开 `examples/showcase/pages/dev_demo.mng`——①`qty`/`nick` 是变量档（不可变，亮于正文）；②`Store`/`String`/`Int` 是类型档；③`on_reset` 函数档、`qty.set()`/`@shared.tx()` 方法档；④`@shared` 命名空间档；⑤`{{ qty }}`、`v-model="nick"`、`:text="@shared.tx(…)"`、`@click="on_reset"` 与 script 段同档；⑥带 props 签名头的页里，签名参数是 parameter 档（与变量不同色）；⑦关 LSP 后着色退回纯 TextMate 不报错；⑧命令面板「MNG: 新建页面」输入 `pages/t1` 回车——生成 `pages/t1.mng` 并打开（验完删）；⑨资源树里 `t1.gen.mbt` 嵌套在 `t1.mng` 条目下（默认收起、`t1.mng` 带数量徽标，点击展开）而非顶层平铺；⑩静态属性字符串整串一色——`text="…script…demo…"` 里夹的英文词不再被误染成标识符/类型色；⑪括号观感统一——块级标签四角尖括号全部标点色、`@` 与包名同色、`{{ }}` 两组花括号同色（语言配置 `colorizedBracketPairs` 空表，设置强开括号对着色也无括号可染）。
 
 ## 自动化验收（改扩展或改文法后先跑这个）
 
@@ -113,7 +113,6 @@ npm run test:vscode   # 真编辑器里跑一遍（首次拉 ~350MB 宿主）
 
 ## 命令面板
 
-- **MNG: dev — 模板开发循环**：在集成终端里对工作区根执行 `mng dev`（读 `mng.toml` 盯整个工程的 `.mng` 与主题文件）。可执行文件取 `mng.cliPath` 设置（默认 `mng`，装法见「装」）；停 Ctrl-C。
 - **MNG: 新建页面**：输入页路径后执行 `mng new page <路径>` 生成单页 `.mng` 样板并打开（父目录不存在会现建）。
 
 ## 已知边界
@@ -121,5 +120,5 @@ npm run test:vscode   # 真编辑器里跑一遍（首次拉 ~350MB 宿主）
 - 跨工程索引不做：跳转与补全只按当前文件所在包的 `moon.pkg` 解析导入。
 - 外部包成员表优先读 `pkg.generated.mbti`；没有该文件时退扫源码 `pub` 顶层声明（可能少列 trait 实现）。
 - `class="…"` 的补全只给**本文件** `<style>` 里的类名；跨文件类名运行时由注册表解析，编辑器侧 v1 不扫描整个工程。
-- v-for 已支持：源须 `@base.ListStore`（keyed），`:key` 走 `key=` 生成、缺省下标对齐；嵌套 v-for、v-for 与 v-if 同元素报错。行模板改动走 COLD 重启（不做行内热更）。
+- v-for 已支持：源须 `@base.ListStore`（keyed），`:key` 走 `key=` 生成、缺省下标对齐；嵌套 v-for、v-for 与 v-if 同元素报错。
 - 语言服务的实时诊断只含模板结构错误；MoonBit 类型错误在**保存时**由 `moon check` 联动回投（见能力表诊断行），未保存内容不参与。

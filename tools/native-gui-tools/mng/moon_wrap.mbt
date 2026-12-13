@@ -4,9 +4,20 @@
 
 ///|
 /// run 子命令：构建当前工程并前台运行可执行。
-/// `mng run [子目录]`——缺省当前目录；子目录用于 monorepo 里指定工程。
+/// `mng run [--inspect] [子目录]`——缺省当前目录；子目录用于 monorepo 里指定
+/// 工程；--inspect 注入检查器环境（MNG_INSPECT=1 + MNG_INSPECT_APP=<app-id>，
+/// 应用窗 ⌘⌥I/F12 附窗与 `mng inspect` 服务靠它）。
 fn cmd_run(args : Array[String]) -> Int32 {
-  if args.length() > 1 {
+  let mut inspect = false
+  let mut dir_arg = ""
+  for a in args {
+    if a == "--inspect" {
+      inspect = true
+    } else {
+      dir_arg = a
+    }
+  }
+  if dir_arg.length() > 0 {
     println(
       tmsg(
         "run 最多带一个子目录参数", "run takes at most one subdirectory",
@@ -18,8 +29,8 @@ fn cmd_run(args : Array[String]) -> Int32 {
     Some(d) => d
     None => "."
   }
-  let dir = if args.length() == 1 {
-    let d = join_under(cwd, args[0])
+  let dir = if dir_arg.length() > 0 {
+    let d = join_under(cwd, dir_arg)
     if !is_dir(d) {
       println(tmsg("目录不存在：" + d, "No such directory: " + d))
       return 1
@@ -28,7 +39,7 @@ fn cmd_run(args : Array[String]) -> Int32 {
   } else {
     cwd
   }
-  let conf = match load_dev_conf("", "", "", None, dir) {
+  let conf = match load_dev_conf("", "", "", dir) {
     Ok(c) => c
     Err(e) => {
       eprintln(e)
@@ -77,9 +88,14 @@ fn cmd_run(args : Array[String]) -> Int32 {
       return 1
     }
   }
-  // 前台执行：stdio 继承终端，退出码透传（与 dev 的后台落日志区分——
-  // 这条面向「我就想跑一下」，不是 watch 循环）
-  match @proc.run_wait(rfile, rargs, 2_000_000_000) {
+  // 前台执行：stdio 继承终端，退出码透传。--inspect 时注入检查器环境
+  // （app-id 缺省由 moon.mod 模块名推导，load_dev_conf 已兜底）。
+  let env : Array[(String, String)] = if inspect {
+    [("MNG_INSPECT", "1"), ("MNG_INSPECT_APP", conf.app_id)]
+  } else {
+    []
+  }
+  match @proc.run_wait(rfile, rargs, 2_000_000_000, env=env) {
     Err(e) => {
       eprintln(tmsg("跑不起来：" + e, "cannot run: " + e))
       1

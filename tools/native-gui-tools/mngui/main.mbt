@@ -24,7 +24,7 @@ struct Wizard {
 
 ///|
 fn steps_labels() -> Array[String] {
-  ["欢迎", "环境体检", "新建应用", "启动热更", "完成"]
+  ["欢迎", "环境体检", "新建应用", "启动应用", "完成"]
 }
 
 ///|
@@ -135,7 +135,7 @@ fn wizard_body(w : Wizard) -> @widget.Node {
     0 => page_welcome(w)
     1 => page_health(w)
     2 => page_new_app(w)
-    3 => page_dev(w)
+    3 => page_run_app(w)
     _ => page_done(w)
   }
   // 预览态（点数字方块进来的）：内容区顶部插提示条，进度页不受影响

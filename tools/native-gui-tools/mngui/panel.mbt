@@ -16,7 +16,7 @@ fn panel_body(w : Wizard) -> @widget.Node {
         [
           @ui.button("打包", on_click=fn() -> Unit { panel_run(w, "package") }),
           @ui.button("发布", on_click=fn() -> Unit { panel_run(w, "publish") }),
-          @ui.button("启动热更", on_click=fn() -> Unit { start_dev(w) }),
+          @ui.button("启动应用", on_click=fn() -> Unit { start_app(w) }),
           @ui.button("刷新日志", variant=@ui.Border, on_click=fn() -> Unit {
             refresh_panel_log(w)
           }),

@@ -18,7 +18,6 @@ import {
   "NoahLiu/native-gui/style",
   "NoahLiu/native-gui/mdview",
   "NoahLiu/gui-gpu/gpu" @guigpu,
-  "NoahLiu/native-gui/mngdev",
   "NoahLiu/native-gui-examples-components/shared",
 }
 

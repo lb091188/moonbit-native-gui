@@ -1,6 +1,6 @@
 # Single-file components (.mng)
 
-Write the UI as a declarative template and the state/logic in MoonBit, both inside one `.mng` file; the `mng` tool pre-compiles it to `.mbt` before `moon build` — `moon check` remains the only type gate. For commands and project config see [mng commands & config](./mng); for the hot-reload loop and editor see [Hot reload & editor](./mng-dev).
+Write the UI as a declarative template and the state/logic in MoonBit, both inside one `.mng` file; the `mng` tool pre-compiles it to `.mbt` before `moon build` — `moon check` remains the only type gate. For commands and project config see [mng commands & config](./mng); for running apps and the editor see [Running & editor](./mng-dev).
 
 ## File structure
 
@@ -124,7 +124,6 @@ The library injects no context; two conventions:
 | `v-for 源须是 @base.ListStore` | Source was a Store/Signal or plain variable — use `let rows : @base.ListStore[T] = @base.ListStore::new()` |
 | `v-for 与 v-if 不写在同一元素` | Separate them with a container (outer v-if wrapping v-for, or inline v-if) |
 | `String + Int` type errors | Expressions splice verbatim — concatenate via `{{ }}` or `"\{x}"` |
-| `moon check` reports generated code out of date | Template and generated code out of sync — re-run `mng dev` (dev form) or `mng build` (production form), then commit |
+| `moon check` reports generated code out of date | Template and generated code out of sync — re-run `mng build` or `mng gen`, then commit |
 | Same-package generated-function conflict | Two `.mng` files share a stem (function name = file stem) — rename one |
 | `color="#f00"` in a template attribute is a compile error | Style literals must go into `<style>` or `class` — enforced by the compiler, not advisory |
-| HOT did not apply, went COLD | script / v-for row templates / custom components / `v-else-if` / dynamic `:class` / dynamic numeric attributes are COLD by design; the `[HOT→COLD]` log line says why |

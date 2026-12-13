@@ -1,9 +1,9 @@
 // inspector v2 编辑回灌:面板加「样式类」页签,直接改命名类样式值回灌界面。
 //
-// 通道口径:回灌目标就是 mngdev 样式热更的同一个注册表——`@style.define_class`
-// (mngdev 补丁的 classes 数组最终也落到这一口),同名覆盖、样式在绘制期现取,
-// define 完 invalidate 一次下一帧就生效。面板是**进程内直灌**,不走 JSON 补丁
-// 与单实例通道;要跨进程/走 mng dev 的样式热更,用 `mng dev` 的 reload 通道。
+// 通道口径:回灌目标就是命名类注册表——`@style.define_class`
+// (同名覆盖、样式在绘制期现取,
+// define 完 invalidate 一次下一帧就生效)。面板是**进程内直灌**,不走 JSON 补丁
+// 与单实例通道。
 //
 // 编辑面 v2 收窄为五样最常用的:背景 / 文字 / 边框色 / 边框宽 / 圆角,
 // base 与 :hover 两档各一套;其余字段走模板源码或 mng dev 补丁,不进编辑器。
@@ -206,7 +206,7 @@ fn insp_classes_section(
   let sel_cls : @base.Store[String] = @base.Store::new("")
   let note : @base.Store[String] = @base.Store::new(
     @i18n.t_or(
-      "gui.inspector.cls_hint", "回灌走 @style.define_class(与 mngdev 样式热更同口);空白输入 = 不改该字段",
+      "gui.inspector.cls_hint", "回灌走 @style.define_class;空白输入 = 不改该字段",
     ),
   )
   fn list_classes() -> Unit {

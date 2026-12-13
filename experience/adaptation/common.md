@@ -1994,7 +1994,7 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **不要在仓库里跑 `moon fmt`**：它按自己的规范重排**整个 workspace**——一次实测改了 564 个文件，含大量与改动无关的示例/文档包——而本仓门禁只有 `moon check`、CI 也没有 fmt-check——重排会以「无关格式化」污染所有在途 diff。误跑后的自救：`git stash` 目标文件 → `git checkout -- .` → 取回。工具链对单文件的格式化结果与本仓手写风格也不一致——如 `pub fn` 签名折行、尾逗号——新增文件保持手写风格即可。
 - **MoonBit 解析器怪癖**——moonc 0.10.x，现象级记录：`match` 臂的花括号块里出现「`out.push((` 多行嵌套元组 + 后随 `for` 循环 + 再一个 push」的组合时，报 `[3002] Parse error: unexpected token }`——提示 expect `,` or `)`——且报错行指向块闭合括号、位置随前面代码增删整体漂移；把字符串拼接先 `let` 再 `push`、或 `match` 臂退化为表达式——无花括号——即过。同一函数「先 let 后 push」与「臂内直接 push」混用时的判据不稳定，没法给更精确的触发条件——遇到就把拼串提出来 `let`，别跟解析器较劲。同批附带：`derive(Eq, Debug)` 要配 `pub extend T with Eq::{equal, not_equal}` 与 `Debug::{to_repr}` 才不报 implicit_impl_as_method——icons 先例；`Char::from_int` 已 deprecated，用 `Int::to_char()`——返回 `Char?`。
 - **终端 `\n` 口径偏离 VT**：`Terminal::feed` 的 `\n` = 回行首 + 下移——日志源都是裸 `\n`，按 VT 的「只下移留列」会让纯文本喂入呈楼梯；进度条类原地重画走 `\r` 不受影响，真 PTY 批若需严格 VT 再按需分化——POSIX tty 的 ONLCR 本就把 `\n` 转成 `\r\n` 下行。
-- **`scan_dir_mng` 的 `.mng` 目录**：dev 产物目录 `.mng/` 名字恰以 `.mng` 结尾，模板扫描的点目录跳过必须放在 `.mng` 后缀判断**之前**，否则第二轮 `mng dev`/项目级 `mng build` 会把产物目录当模板撞名报错——同包撞名文本极具迷惑性，报的是「.mng 与 page.mng 都生成 page」。同目录单文件撞名检查 `stem_conflicts` 同样要跳过目录。
+- **`scan_dir_mng` 的 `.mng` 目录**：工具产物目录 `.mng/` 名字恰以 `.mng` 结尾，模板扫描的点目录跳过必须放在 `.mng` 后缀判断**之前**，否则第二轮 `mng run`/项目级 `mng build` 会把产物目录当模板撞名报错——同包撞名文本极具迷惑性，报的是「.mng 与 page.mng 都生成 page」。同目录单文件撞名检查 `stem_conflicts` 同样要跳过目录。
 
 ## shell 平台感知映射的用例写死非 mac 预期：mac 本地门禁即红——2026-11-07
 
@@ -2065,7 +2065,7 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 ## mng 工具批坑——2026-11-12
 
 - **`*_test.mbt` 结尾的文件是黑盒测试**:`mng/run_check_test.mbt` 被收进测试编译单元,包内符号——顶层私有 fn——全部 unbound,且语法错误探针都不报——check 输出完全看不出这个文件存在。普通源文件命名避开 `_test.mbt` 结尾。
-- **moon 嵌套会卡构建锁**:`moon run …/mng -- run` 里 mng 再 spawn `moon build`——同一 workspace——会等外层 moon 的构建目录锁,看起来像「日志停在 prebuild 不动」。本地冒烟要先把 mng 构建成二进制再直跑——CI 的 mng_scenario 同款；`mng dev` 真机用法——装的二进制——天然无此问题。
+- **moon 嵌套会卡构建锁**:`moon run …/mng -- run` 里 mng 再 spawn `moon build`——同一 workspace——会等外层 moon 的构建目录锁,看起来像「日志停在 prebuild 不动」。本地冒烟要先把 mng 构建成二进制再直跑——CI 的 mng_scenario 同款；`mng run` 真机用法——装的二进制——天然无此问题。
 
 ## prebuild.mbtx 本地门禁不覆盖——2026-11-12，CI 三平台全红复盘
 
@@ -2081,28 +2081,26 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 
 - **批量类型替换要扫全部内嵌 MoonBit 的扩展名**：`.mng` 的 `<script>` 段是 MoonBit 原文——Int32 批只扫 .mbt/.mbti，`vfor_demo.mng` / `hello.mng` 的 `Store[Int]` 漏改，CI 模板对账——按 .mng 重新编译与提交的 .gen.mbt 比对——必红。
 - **.gen.mbt 不能手工改**：手工替换生成码里的类型后与模板源头脱节，而本地门禁不对账模板——同 prebuild.mbtx「本地门禁不覆盖」一条——改模板源头 + 重新生成是唯一正道。
-- **生成器两处类型白名单断线**：mngkit 的 `state_kind_of`——"Int"→reg.int 登记方法名——与 `etype_of_store`——"Int"→TInt，热更白名单的符号类型表——都按槽元素类型原文匹配——模板换 Int32 后 reg.int 不再生成——mng dev 热更状态保活断——热更条件报「表达式符号未登记为顶层 Store」；两处白名单改认 "Int32" 后恢复——mngkit 44/44。
+- **生成器两处类型白名单断线**：mngkit 的 `state_kind_of`——"Int"→reg.int 登记方法名——与 `etype_of_store`——"Int"→TInt——都按槽元素类型原文匹配——模板换 Int32 后 reg.int 不再生成；两处白名单改认 "Int32" 后恢复——mngkit 44/44。
+- 2026-12-13：热更链已移除，生成器类型面归 mng gen 生产档。
 
-## mng dev 场景三类假红：DEV_PID 子 shell、旧实例占坑、补丁先于应用就绪——2026-11-13，场景脚本连红复盘
+## mng run 场景两类假红：子 shell pid、旧实例占坑——2026-11-13，场景脚本连红复盘
 
-- **`DEV_PID` 是子 shell 不是 dev**：`(cd X && "$MNG" dev >log 2>&1) &` 的 `$!` 是子 shell pid，`kill $DEV_PID` 只杀壳、dev 成孤儿继续 watch——多轮场景各留一个 dev，同一工程并发扫码互删生成码——「about.gen.mbt 写了又没」的元凶。修法：子 shell 内 `exec "$MNG" dev`，`$!` 即 dev 本体。
-- **旧实例占坑会让新进程秒退**：应用是单实例语义——新进程发现已有实例就「唤醒旧实例并退出」——dev 记下的 pid 是秒退进程，补丁实际投给旧实例；旧实例注册表来自上一轮生成码，必然 stale——表现为「补丁缺 N 键」的假回归。修法：dev spawn 前按可执行名 `pkill -9 -f <basename>`——受控单实例语义——并 spawn 后查 `@proc.alive` 报「已退出——单实例占坑？」。
-- **补丁不能早于应用就绪**：dev 通道——单实例套接字——在首页首次挂载时才建——首轮 build 完刚 spawn 就推补丁必然「连不上套接字」。修法：spawn 后等套接字文件出现——POSIX 10s 上限、`@proc.alive` 短路；Windows 无文件面短等——就绪后再进 watch。
-- **删模板与 dev 的 build 抢跑**：场景脚本 `[NEW]` 出现就删模板，而 NEW 拍的 workspace build 还在跑——moon 报 `input about.gen.mbt missing`——等 `[COLD] 应用已重启` 再删。
+- **场景记下的 pid 是子 shell 不是应用**：`(cd X && cmd >log 2>&1) &` 的 `$!` 是子 shell pid，`kill $PID` 只杀壳、应用成孤儿继续跑——多轮场景各留一个应用，同一工程并发互踩。修法：子 shell 内 `exec` 目标命令，`$!` 即应用本体。
+- **旧实例占坑会让新进程秒退**：应用是单实例语义——新进程发现已有实例就「唤醒旧实例并退出」——场景记下的 pid 是秒退进程，实际活着的是旧实例——表现为「新改动没出现」的假回归。修法：起应用前按可执行名 `pkill -9 -f <basename>`——受控单实例语义——并 spawn 后查 `@proc.alive` 报「已退出——单实例占坑？」。
 
-## 改工具链后已装的 mng 与常驻 lsp 仍是旧档——2026-11-27，showcase 热更全走重启复盘
+## 改工具链后已装的 mng 与常驻 lsp 仍是旧档——2026-11-27 复盘
 
-- **`mng dev` 跑的是 `~/.moon/bin/mng`，不是仓里刚改的源码**：改了 mngkit / mngdev 之后没重装，dev 首轮还把生成码重写成旧档 dev 形态——本例丢了 `reg.double` 登记行——之后每次保存都按旧补丁表判 COLD，终端日志「组件 `<ui-view>` 不在 v1 补丁表」。
-- **现场不留痕**：补丁在产出前就失败了，`.mng/ir/` 下的补丁文件与 `.ack` 回执都停在上一次成功的时刻——没有 stale 回执可查，别往握手与注册表上找。
-- **判法**：`~/.moon/bin/mng ir <模板>` 与仓内构建 `_build/native/release/build/NoahLiu/native-gui-tools/mng/mng.exe ir <模板>` 各跑一遍——旧档报 v1 补丁表、新档出 `"rev":"mng-ir-2"`；再看 `git diff` 生成码有没有少新登记行。
-- **常驻的 `mng lsp` 同样是旧档**：编辑器扩展起的语言服务器从启动起一直用旧二进制，保存即重生成——它会与新 dev 争写同一份生成码——重装后要重载编辑器窗口让它重启。
+- **`mng` 跑的是 `~/.moon/bin/mng`，不是仓里刚改的源码**：改了 mngkit 之后没重装，`mng gen` 还按旧档生成——生成码与源码档脱节，表现为「重生成后 diff 出旧登记行」。
+- **判法**：`~/.moon/bin/mng --version` 与仓内构建 `_build/native/release/build/NoahLiu/native-gui-tools/mng/mng.exe --version` 对照；再看 `git diff` 生成码与重生成结果一不一致。
+- **常驻的 `mng lsp` 同样是旧档**：编辑器扩展起的语言服务器从启动起一直用旧二进制，保存即重生成——它会与新 mng 争写同一份生成码——重装后要重载编辑器窗口让它重启。
   - lsp：语言服务器进程，编辑器靠它做补全与保存后重生成。
-- **重装走换目录项**：新二进制先放暂存位置，`mv` 到 `~/.moon/bin/mng`——换的是目录项不写原文件，在跑的 dev 与 lsp 继续用旧文件、不受影响。
+- **重装走换目录项**：新二进制先放暂存位置，`mv` 到 `~/.moon/bin/mng`——换的是目录项不写原文件，在跑的进程继续用旧文件、不受影响。
 - **交接清单第一条写重装**：改工具链的批次，给用户的真机步骤必须先列重装 mng 与重载编辑器——本条坑就是交接漏了这步。
 
 ## mng 应用侧场景移出 CI：xvfb 腿偶发红不可收敛——2026-11-13，CI 移出门禁复盘
 
-- **症状**：`scripts/mng_scenario.sh` 本机 mac 连跑 4 轮 15/15 全绿，CI Linux——xvfb——/ mac 两腿仍偶发红，且 `continue-on-error` 挂着也不收敛——进程级 watch / 单实例 / HOT-COLD 编排对启动耗时与负载敏感，xvfb 冷缓存环境的时序与本机不可比，红绿不出信号。
+- **症状**：`scripts/mng_scenario.sh` 本机 mac 连跑 4 轮 15/15 全绿，CI Linux——xvfb——/ mac 两腿仍偶发红，且 `continue-on-error` 挂着也不收敛——进程级起应用冒烟对启动耗时与负载敏感，xvfb 冷缓存环境的时序与本机不可比，红绿不出信号。
 - **口径**：该场景 2026-11-13 起从 ci.yml 两腿删除——连 continue-on-error 一起删——改「改到对应面时本地跑 `bash scripts/mng_scenario.sh`」兜底——AGENTS.md 已同步；CI 剩余的 `continue-on-error` 只有 mac hello 存活冒烟一条，口径不变。
 
 ## py prebuild 全量 mbtx 化：移植语法坑与验证口径——2026-11-13，三模块移植实录
@@ -2190,7 +2188,7 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 
 ## 检查器树行裸容器：占行的件必须有 kind——2026-11-17，F12 附窗真机反馈
 
-- **坑**：裸 `Widget::new()` 的布局壳 kind/role 双空，占了组件视图的树行就只剩 `#id`——hello 页实测 `scroll_view` 的内容容器，组件视图里 scroll_view 自己占行、内容容器跟着占行；`mng_dev_page` 的挂载壳已于 2026-11-24 去除，见文末「模板 dev 页去掉挂载壳」条。
+- **坑**：裸 `Widget::new()` 的布局壳 kind/role 双空，占了组件视图的树行就只剩 `#id`——hello 页实测 `scroll_view` 的内容容器，组件视图里 scroll_view 自己占行、内容容器跟着占行；挂载壳已于 2026-11-24 去除——dev 形态 2026-12-13 随热更移除，见文末「dev 形态移除」条。
 - **口径**：占检查器树一行的件必须有 kind；两处补齐——`ui-scroll-content`（scroll_view 内容容器）、`ui-virt-list-content`（虚拟列表内容容器）。role 保持空——纯布局壳不进读屏语义树，kind 只管检查器树行可读。
 - **行文本兜底**：三处行 label 组装（F12 附窗、内建 v1 面板、mngui 独立窗）kind+role 双空显示 `(无)`——与详情面板空字段口径一致，保证以后再出裸容器也不至于只剩 #id。
 - **`descriptions` 的 label_width 曾设在值列**：参数名叫 label 宽度、min_width 却设给值文本，label 实际不定宽——已挪回 label 列，值列起点随之对齐。样式表单五字段 label 同设最小宽 64 对齐。
@@ -2335,14 +2333,9 @@ GpuCanvas——@render.GpuSink 的 gui-gpu 实现，GPU 线首消费者——落
 - **测试基建坑**：`@shell.set_timer_hooks` 安装时会把排队中的早鸟定时器**补发**进新通道——无宿主的纯控件测试里排出的定时器会漏进下一个装钩子的用例（实测叠加层延时用例的队列断言被 8 条污染）。组件在 `timer_channel_ready()` 为假时不得排节拍。
 - **读数**：`anim_cost_bench` 新增滚动档（万行虚拟列表一步滚动 + relayout + 视口绘制）mac debug 0.89ms/帧；win/linux 待补。
 
-## 模板 dev 页去掉挂载壳：dev 控件树与生产一致——2026-11-24，检查器改样式影响布局的反馈
+## dev 形态移除——2026-12-13：热更链随 native 热更移除，模板生成码唯一生产形态
 
-- **坑**：dev 形态原先给模板树包一层真实控件当挂载点，壳上写死纵排、宽高 100%、min 归零五条样式来模仿生产布局。壳是布局里的真节点，检查器里改它的样式必然影响布局；dev 与生产的控件树也永久差一层，检查器多一行 `mng-page`。
-- **收口**：`mng_dev_page` 改成不建控件的节点，原语是 `@widget.node_of_mount`。挂载时把模板根直接挂进真实父容器，按页登记「父容器 + 该代根 + 退订袋」；补丁在同一个父容器里原位换根，先建新树再摘旧树，构树失败时旧一代原样留着。
-- **多实例**：登记表按页存数组，同一模板挂多处时逐处替换。已从父容器摘下的实例在补丁时摘登记，不往共用父容器里挂树；页已卸载时补丁报未挂载，交工具转 COLD 重启回改动页。
-- **时序**：模板树改为挂载时构建，`mount_window` 先挂树再启动唤醒泵，补丁不会早于挂载到达。
-- **归口**：与 `bind_node` 同一套机制，`index_of` / `remove_child` / `move_child` 直接复用。
-- **测试**：白盒用例的页名必须一例一名。登记表按页存数组后，同名页的旧挂载点会跨用例累积，多实例替换会把前一个用例的树一起换掉。
+原「模板 dev 页去掉挂载壳」一节随热更链移除删除；生成码只有 `mng gen` / `mng build` 一种形态入库，检查器树不再有 `mng-page` 挂载壳一行的历史差异面。
 
 ## 中央动画登记表的活性判定教训：「本帧没画到」≠「离屏」——2026-12-08 真机抓出、12-09 收口
 

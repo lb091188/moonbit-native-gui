@@ -10,22 +10,13 @@ pub fn hello() -> @widget.Node {
     count.set(0)
     name.set("")
   }
-  let reg = @mngdev.mng_reg_new()
-  @mngdev.mng_reg_builtins(reg)
-  reg.expr("t:2cb56a2026da92c2", fn() { "你好, \{name.get()}！" })
-  reg.expr("t:59877c2953aca4cb", fn() { "计数: \{count.get()}" })
-  reg.handler("reset", reset)
-  reg.str("name", name)
-  reg.int("count", count)
-  @mngdev.mng_dev_page("hello", reg, fn() {
-    @ui.col([
-      @ui.text("你好，MoonBit 原生窗口", class=@style.class_of(["title"])).with_comp("ui-text"),
-      @ui.text("一个最小的原生窗口应用：输入、计数、即时回应。", class=@style.class_of(["hint"])).with_comp("ui-text"),
-      @ui.input(name, placeholder="你的名字", width=240.0).with_comp("ui-input"),
-      @ui.bind_label(name, fn(_v) { "你好, \{name.get()}！" }).with_comp("ui-text"),
-      @ui.stepper(count, max=10).with_comp("ui-stepper"),
-      @ui.bind_label(count, fn(_v) { "计数: \{count.get()}" }).with_comp("ui-text"),
-      @ui.button("重置", on_click=reset).with_comp("ui-button"),
-    ], class=@style.class_of(["page"])).with_comp("ui-col")
-  })
+  @ui.col([
+    @ui.text("你好，MoonBit 原生窗口", class=@style.class_of(["title"])).with_comp("ui-text"),
+    @ui.text("一个最小的原生窗口应用：输入、计数、即时回应。", class=@style.class_of(["hint"])).with_comp("ui-text"),
+    @ui.input(name, placeholder="你的名字", width=240.0).with_comp("ui-input"),
+    @ui.bind_label(name, fn(_v) { "你好, \{name.get()}！" }).with_comp("ui-text"),
+    @ui.stepper(count, max=10).with_comp("ui-stepper"),
+    @ui.bind_label(count, fn(_v) { "计数: \{count.get()}" }).with_comp("ui-text"),
+    @ui.button("重置", on_click=reset).with_comp("ui-button"),
+  ], class=@style.class_of(["page"])).with_comp("ui-col")
 }

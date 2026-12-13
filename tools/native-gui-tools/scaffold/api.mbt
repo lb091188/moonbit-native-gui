@@ -37,8 +37,8 @@ pub fn app_at(
     let _ = @fs.remove_dir(dir) catch { _ => () }
     return 1
   }
-  // 首页生成码：dev 形态（热更面在 @mngdev，CI 对账与 mng dev 同形）
-  match compile_dev(home_mng_tpl(), dir + "/pages/home.mng") {
+  // 首页生成码：与 mng gen / mng build 同形态（CI 对账同口径）
+  match compile(home_mng_tpl(), dir + "/pages/home.mng") {
     Err(e) => {
       on_event(CompileFail(e))
       return 1
