@@ -102,6 +102,10 @@ pub(all) struct Style {
   mut blend_mode : @render.BlendMode?
   // 溢出（S4）：Visible 不裁（默认）、Hidden 显式裁到控件矩形
   mut overflow : Overflow?
+  // —— 来源类名记录（web 交付端批 1）：`class_of(names)` 解析时写入该块的来源
+  // 类名，merge 以空格并集传播，`apply` 落到 `Widget.class_names`——DOM 端按它
+  // 打真 class（DevTools 里与 .mng 的 <style> 规则一一对应），native 端不消费。
+  mut class_names : String
   // —— 状态桶（构造端：工厂状态参数收整块 + 三个状态方法收属性参数，§1.3）
   mut hover : Style?
   mut active : Style?
@@ -187,6 +191,7 @@ pub fn empty_style() -> Style {
     border_left_color: None,
     blend_mode: None,
     overflow: None,
+    class_names: "",
     hover: None,
     active: None,
     focus: None,
@@ -326,6 +331,7 @@ pub fn merge(base : Style, over : Style) -> Style {
   s.hover = pick_style(base.hover, over.hover)
   s.active = pick_style(base.active, over.active)
   s.focus = pick_style(base.focus, over.focus)
+  s.class_names = join_class_names(base.class_names, over.class_names)
   s
 }
 
@@ -647,6 +653,34 @@ pub fn merge_all(blocks : Array[Style]) -> Style {
     acc = merge(acc, b)
   }
   acc
+}
+
+///|
+/// 来源类名并集（空格分隔，去重保序；两侧全空给空串）。
+fn join_class_names(a : String, b : String) -> String {
+  if a.length() == 0 {
+    return b
+  }
+  if b.length() == 0 {
+    return a
+  }
+  let out = StringBuilder()
+  let seen : Map[String, Bool] = Map([])
+  let mut first = true
+  for part in [a, b] {
+    for v in part.split(" ") {
+      let n = v.to_owned()
+      if n.length() > 0 && !seen.contains(n) {
+        let _ = seen.set(n, true)
+        if !first {
+          out.write_char(' ')
+        }
+        first = false
+        out.write_string(n)
+      }
+    }
+  }
+  out.to_string()
 }
 
 ///|

@@ -195,6 +195,10 @@ pub fn mirror_align(v : @yoga.AlignItems, rtl : Bool) -> @yoga.AlignItems {
 pub fn apply(w : @widget.Widget, s : Style) -> Unit {
   install_drop_hook()
   install_paint_hook()
+  // 来源类名随样式落控件（web DOM 映射打真 class 用；native 不消费）
+  if s.class_names.length() > 0 {
+    w.class_names = s.class_names
+  }
   let n = w.node
   match s.width {
     Some(v) => n.set_width(@yoga.fixed(v))

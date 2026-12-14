@@ -79,8 +79,12 @@ fn wm_wakeup() -> Unit {
   ()
 }
 
+// 时基不降级：动画 / 帧时钟共用，js 下直通 performance.now（毫秒）。
+extern "js" fn wm_now_ms_js() -> Double =
+  #| () => performance.now()
+
 fn wm_now_ms() -> Int64 {
-  0
+  wm_now_ms_js().to_int64()
 }
 
 fn wm_now_us() -> Int64 {

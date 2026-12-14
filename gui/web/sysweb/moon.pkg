@@ -1,0 +1,5 @@
+// sys 接口的 web 原生能力接通面：能力登记表 + open_url（window.open，A 组唯一
+// 反例直通）+ prefers-color-scheme 探测；「不支持即提示不崩」的降级由 sys 包自身的
+// js 目标降级 ffi 承担，提示钩子由 webshell 安装进 sys 的钩子槽。
+supported_targets = "js"
+

@@ -1,0 +1,330 @@
+// DOM 映射器主体：控件树 → DOM 树翻译、帧尾语义 walk、三档 diff → patch。
+//
+// 口径（设计文档第一节定案）：
+// - 布局归浏览器：不读几何列，不跑 yoga 排版；样式来自 `style_for(w)`（用户面）
+//   与按 kind 选择器的组件基础样式单（内置观感面，随 dev 宿主页注入）。
+// - patch 三档：文本 / 属性（样式串 + class + ARIA）/ 结构（按 widget id 对号）。
+//   单帧合批：一拍 walk 出全部变更后连续 apply（DOM 原位更新，节点不重建——
+//   焦点、滚动位、输入内容跨帧保留是底线；bind_node 重挂换 id 的子树按结构档
+//   删旧建新，输入状态保活由批 2 表单批的原生受控组件承担）。
+// - when / swap 的显隐走 display 切换（节点保留）；hover / focus 态由 CSS
+//   伪类接管，不进 patch。
+
+///|
+/// 语义指纹：一帧 walk 对单个控件收集的全部「参与 diff」读数。
+pub struct Snap {
+  priv text : String
+  priv css : String
+  priv cls : String
+  priv role : String
+  priv state : String
+  priv kids : Array[Int32]
+}
+
+///|
+pub struct Mapper {
+  /// 映射器自己的根容器（挂在挂载点内，语义树的第一层）。
+  priv frame_el : Element
+  els : Map[Int32, Element]
+  prev : Map[Int32, Snap]
+}
+
+///|
+/// 建映射器：清空挂载点、注入根容器与 SVG 精灵占位（精灵块由 dev 构建期注入）。
+pub fn Mapper::new(root_el : Element) -> Mapper {
+  // 挂载点清空防双实例叠加（挂载点生命周期定案）
+  el_clear_children(root_el)
+  let frame = el_create("div")
+  el_set_attr(frame, "id", "natigui-frame")
+  el_set_style_prop(frame, "display", "flex")
+  el_set_style_prop(frame, "flex-direction", "column")
+  el_set_style_prop(frame, "min-height", "100vh")
+  el_append(root_el, frame)
+  { frame_el: frame, els: Map([]), prev: Map([]) }
+}
+
+///|
+/// DOM 标签选型：按 kind 家族映射（设计文档第三节批 1 面）。
+fn dom_tag_of(kind : String) -> String {
+  if kind == "ui-button" {
+    "button"
+  } else if kind == "ui-text" {
+    "span"
+  } else {
+    "div"
+  }
+}
+
+///|
+/// 单控件语义收集：文本面 / 样式串 / class 串 / ARIA / 显隐 / 子序。
+fn snap_of(w : @widget.Widget) -> Snap {
+  let text = match w.a11y_text_now() {
+    Some(t) => t
+    None => w.label
+  }
+  let mut css = style_to_css(@style.style_for(w))
+  if !w.visible {
+    css = css + "display:none;"
+  }
+  // 结构语义 class：kind 本名（.ui-button 这类，基础样式单按它选）+ 来源类名
+  let mut cls = w.kind
+  if w.class_names.length() > 0 {
+    cls = cls + " " + w.class_names
+  }
+  let state = match w.a11y_state_now() {
+    Some((st, _v)) => st
+    None => ""
+  }
+  let kids : Array[Int32] = []
+  for k in w.kids {
+    kids.push(k.id)
+  }
+  { text, css, cls, role: w.role, state, kids }
+}
+
+///|
+/// 递归建子树（挂载期全量；结构档的新建也走这里）。
+fn Mapper::build(self : Mapper, w : @widget.Widget, parent_el : Element) -> Element {
+  let el = el_create(dom_tag_of(w.kind))
+  // id 与 kind 落属性：devtools 定位与 keyed 对号共用
+  el_set_attr(el, "data-wid", w.id.to_string())
+  if w.kind.length() > 0 {
+    el_set_attr(el, "data-kind", w.kind)
+  }
+  if w.comp.length() > 0 {
+    el_set_attr(el, "data-comp", w.comp)
+  }
+  let s = snap_of(w)
+  if s.cls.length() > 0 {
+    el_set_class(el, s.cls)
+  }
+  if s.css.length() > 0 {
+    el_set_style_text(el, s.css)
+  }
+  if s.role.length() > 0 {
+    el_set_attr(el, "role", s.role)
+  }
+  if !w.enabled {
+    el_set_attr(el, "aria-disabled", "true")
+  }
+  if s.text.length() > 0 && w.role != "text" && w.kind != "ui-text" {
+    el_set_attr(el, "aria-label", s.text)
+  }
+  let _ = self.els.set(w.id, el)
+  let _ = self.prev.set(w.id, s)
+  for k in w.kids {
+    let ke = self.build(k, el)
+    el_append(el, ke)
+  }
+  self.wire_events(w, el)
+  el_append(parent_el, el)
+  el
+}
+
+///|
+/// 交互接线（批 1 面）：button 类挂 click——DOM 命中天然最深，事件桥把 click
+/// 翻译成 Down + Up 两投给 `on_pointer`（native 的 Up 落在自己范围内才算一次，
+/// click 语义与之等价）；输入类控件的事件随批 2 表单批。
+fn Mapper::wire_events(self : Mapper, w : @widget.Widget, el : Element) -> Unit {
+  ignore(self)
+  let interactive = w.kind == "ui-button" || w.role == "button"
+  if interactive && w.on_pointer is Some(_) {
+    let wid = w.id
+    let _ = wid
+    el_on(el, "click", fn(_ev : DomEvent) -> Unit {
+      // 点击回调经控件回调表驱动：Store 更新 → invalidate → rAF 帧 → patch
+      dispatch_click(w)
+    })
+  }
+}
+
+///|
+/// 点击派发：投 Down + Up 给控件自己的 on_pointer（坐标按控件本地 0,0——
+/// 组件的 Up 落点判定以 rect 为界，click 已保证落点在本元素内）。
+/// 控件句柄不进闭包（引用环纪律）：经 id 从登记表取。
+fn dispatch_click(w : @widget.Widget) -> Unit {
+  match w.on_pointer {
+    Some(f) => {
+      let down : @widget.PointerEvent = {
+        kind: @widget.Down,
+        x: 0.0,
+        y: 0.0,
+        button: 0,
+        mods: 0,
+      }
+      let up : @widget.PointerEvent = {
+        kind: @widget.Up,
+        x: 0.0,
+        y: 0.0,
+        button: 0,
+        mods: 0,
+      }
+      let _ = f(w, down)
+      let _ = f(w, up)
+    }
+    None => ()
+  }
+}
+
+///|
+/// 帧尾 walk + diff + patch：一拍收集变更后连续 apply。返回本拍变更数
+/// （读数用，0 = 界面无变化）。
+pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
+  let mut changes = 0
+  // walk：收集本帧全部快照（先 walk 后 apply——半帧抖动防线）
+  let touched : Map[Int32, Snap] = Map([])
+  let alive : Map[Int32, Bool] = Map([])
+  fn walk(w : @widget.Widget, depth : Int) -> Unit {
+    ignore(depth)
+    let s = snap_of(w)
+    let _ = touched.set(w.id, s)
+    let _ = alive.set(w.id, true)
+    for k in w.kids {
+      walk(k, 0)
+    }
+  }
+
+  walk(root, 0)
+  // 结构档：从根开始对号（新序里存在的复用、消失的摘除、新增的建）
+  changes += self.reconcile(root, self.frame_el, touched, alive)
+  // 文本 / 属性档：逐个 touched 比对上帧
+  for id, s in touched {
+    match self.prev.get(id) {
+      Some(old) => {
+        if old.text != s.text {
+          match self.els.get(id) {
+            Some(el) => el_set_text(el, s.text)
+            None => ()
+          }
+          changes += 1
+        }
+        if old.css != s.css {
+          match self.els.get(id) {
+            Some(el) => el_set_style_text(el, s.css)
+            None => ()
+          }
+          changes += 1
+        }
+        if old.cls != s.cls {
+          match self.els.get(id) {
+            Some(el) => el_set_class(el, s.cls)
+            None => ()
+          }
+          changes += 1
+        }
+        if old.role != s.role {
+          match self.els.get(id) {
+            Some(el) =>
+              if s.role.length() > 0 {
+                el_set_attr(el, "role", s.role)
+              } else {
+                el_remove_attr(el, "role")
+              }
+            None => ()
+          }
+          changes += 1
+        }
+        if old.state != s.state && s.state.length() > 0 {
+          match self.els.get(id) {
+            Some(el) => el_set_attr(el, "aria-checked", s.state)
+            None => ()
+          }
+          changes += 1
+        }
+      }
+      None => changes += 1
+    }
+    let _ = self.prev.set(id, s)
+  }
+  // 摘除死账：上帧在、本帧不在树上的控件
+  let dead : Array[Int32] = []
+  for id, _s in self.prev {
+    if !alive.contains(id) {
+      dead.push(id)
+    }
+  }
+  for id in dead {
+    let _ = self.els.remove(id)
+    let _ = self.prev.remove(id)
+  }
+  changes
+}
+
+///|
+/// 结构对号：按 widget id 对号入座（widget id 即 key）。复用节点按新序重排、
+/// 新 id 递归建、消失 id 摘除。返回变更数。
+fn Mapper::reconcile(
+  self : Mapper,
+  w : @widget.Widget,
+  parent_el : Element,
+  touched : Map[Int32, Snap],
+  alive : Map[Int32, Bool],
+) -> Int32 {
+  let mut changes = 0
+  // 自身节点确保存在
+  let self_el = match self.els.get(w.id) {
+    Some(el) => el
+    None => {
+      changes += 1
+      let _ = self.build(w, parent_el)
+      return changes
+    }
+  }
+  // 子序对号：目标序 = w.kids 的 id 序
+  let target = touched.get_or_default(w.id, snap_of(w)).kids
+  // 摘除不在新序的
+  match self.prev.get(w.id) {
+    Some(old) =>
+      for oid in old.kids {
+        if !target.contains(oid) {
+          match self.els.get(oid) {
+            Some(oe) => {
+              el_remove(parent_el, oe)
+              changes += 1
+            }
+            None => ()
+          }
+          self.drop_subtree(oid, alive)
+        }
+      }
+    None => ()
+  }
+  // 按新序重排（从后往前 insertBefore：anchor 链成目标序）
+  let mut anchor : Element? = None
+  let mut i = target.length() - 1
+  while i >= 0 {
+    let kid_id = target[i]
+    match self.els.get(kid_id) {
+      Some(ke) => {
+        el_insert_before(parent_el, ke, anchor)
+        anchor = Some(ke)
+      }
+      None => {
+        // 新建：找 widget 子件递归 build（插到锚前）
+        for k in w.kids {
+          if k.id == kid_id {
+            let ne = self.build(k, parent_el)
+            el_insert_before(parent_el, ne, anchor)
+            anchor = Some(ne)
+            changes += 1
+            break
+          }
+        }
+      }
+    }
+    i -= 1
+  }
+  // 递归子件
+  for k in w.kids {
+    changes += self.reconcile(k, self_el, touched, alive)
+  }
+  changes
+}
+
+///|
+/// 摘除子树的登记账（DOM 节点由父层 remove，登记表随账清）。
+fn Mapper::drop_subtree(self : Mapper, id : Int32, alive : Map[Int32, Bool]) -> Unit {
+  let _ = alive.set(id, false)
+  let _ = self.els.remove(id)
+  let _ = self.prev.remove(id)
+}

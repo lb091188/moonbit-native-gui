@@ -1,0 +1,6 @@
+// web 交付端对接件总目录（B2 落点）。三个子件与 gui/shell、gui/win 同层——
+// 都是「对接 core 的一个环境」，不是 Painter 的第三后端、不是第二个引擎：
+//   webshell  事件桥、帧驱动、页面生命周期（对应自绘端 shell + win）
+//   dommap    控件树 → DOM 翻译、Style → CSS、帧尾语义 diff → patch（对应 render 的职责位）
+//   sysweb    web 原生能力接通面与能力登记（对应 sys 的 web 形态）
+// 全部仅 js 目标；native 构建不参与。

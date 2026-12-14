@@ -30,7 +30,11 @@ pub fn class_of(names : Array[String]) -> Array[Style] {
   let out : Array[Style] = []
   for n in names {
     match registry.get(n) {
-      Some(c) => out.push(c.style)
+      Some(c) => {
+        // 拷贝并记来源类名（不污染注册表本体）：merge 后经 apply 落
+        // Widget.class_names，web 端据此打真 class。
+        out.push({ ..c.style, class_names: n })
+      }
       None => ()
     }
   }

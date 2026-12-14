@@ -1,0 +1,17 @@
+// DOM 映射器：把控件树翻译成浏览器页面元素，只翻译语义与结构，不画像素。
+// 内部三段文件组织：
+//   dom_ffi.mbt   extern "js" 薄封装（探针 experiment/web_probe/dom_patch 已验证的形态）
+//   css.mbt       Style → CSS 文本、Theme → :root CSS 变量
+//   map.mbt       Widget 树 → DOM 树翻译、帧尾语义 walk、三档 diff → patch
+// 布局不跑 yoga：浏览器 flexbox 接管排版，几何列不参与 diff（「浏览器形」放行）。
+supported_targets = "js"
+
+import {
+  "NoahLiu/yoga-mbt/src" @yoga,
+  "moonbitlang/core/math",
+  "NoahLiu/native-gui/widget" @widget,
+  "NoahLiu/native-gui/style" @style,
+  "NoahLiu/native-gui/text" @text,
+  "NoahLiu/native-gui/render" @render,
+  "NoahLiu/native-gui/theme" @theme,
+}

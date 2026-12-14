@@ -1886,6 +1886,14 @@ pub fn last_frame_bitmap() -> (@render.Bitmap?, String) {
 ///|
 /// 最近一帧的窗口根控件：指定窗活着取指定窗根（整页重画用），否则回落
 /// 最近帧登记；都没上过帧给 None。
+///|
+/// web 端帧根登记口：webshell 挂页后把根控件记进最近帧位——anim 表的
+/// 可见性复核（`last_frame_root`）在无 WindowHost 的 web 环境据此取根。
+pub fn note_web_frame_root(w : Widget) -> Unit {
+  g_last_frame_root.val = Some(w)
+}
+
+///|
 pub fn last_frame_root() -> Widget? {
   match inspect_target_alive() {
     Some(h) => Some(h.root)
