@@ -39,7 +39,7 @@
 3. **同包文件级目标分流成立**:`options(targets: { "a_native.mbt": ["native"], "a_js.mbt": ["js"] })` 把 `extern "c"` 声明挪进 `_native.mbt`,`_js.mbt` 写同名同签名的 MoonBit 降级函数,双目标各自编译通过、运行读数各归各(探针 native 42 / js 1)。这是本设计唯一的 FFI 处理机制,不改包结构、不建平行走廊。
 4. `native-stub` 的 C 桩在 js 目标下**被忽略不编**——包内带 C 桩不妨碍开放 js。
 5. js 产物是**自包含单文件**(默认 esm 格式 `main.js` + sourcemap,一行 `<script>` 引入即用;格式可配 iife / cjs)。
-6. `--moonbit-unstable-prebuild` 在 js 目标下**照常运行**——gui 的 prebuild 会去 cc 编 C 桩,js 下必须按目标短路(判据取 `MOON_BUILD_DIR` 路径里的 target 段),否则「没有原生环境时的交付面」变成依赖 C 工具链,定位名存实亡。
+6. `--moonbit-unstable-prebuild` 在 js 目标下**不执行**(2026-12-14 冷缓存对照实测:native 构建执行、js 构建不执行,缓存也不跨目标复用)——「没有原生环境时的交付面」不受 C 工具链牵连,prebuild **无需改动**,此前的「须短路」判断作废。
 
 **事实修正(对本节原稿的关键纠偏)**:`base` / `widget` / `ui` / `style` / `theme` 并非零 FFI 的纯 MoonBit 包——`widget` 依赖 `shell` / `win` / `render` / `text` / `sys`(`WindowHost` 持 `@shell.Session`、`Widget` 持 `@render.Painter` 闭包签名与 `@render.Bitmap` 槽、`@yoga.Node`),`style` 依赖 `yoga` / `text`(`FontWeight`)/ `render`(`BlendMode`)/ `shell` / `theme`,`theme` 依赖 `render` / `sys` / `text`。逐文件实测的真实分布:**core 语义包(`base` / `i18n` / `input` / `icons` / `theme` / `style` / `widget` / `ui` / `router`)自身零 `extern "c"`**,全部 FFI 集中在 `win`(149) / `sys`(69) / `render`(53) / `text`(26) / `shell`(6) 及 `dbus` / `inspector` / `wayland`;`yoga-mbt` 是纯 MoonBit Flexbox 实现(零 FFI)。所以「core 不变」成立——core 语义包源码不动,只需开放 `+native+js`;工作面集中在五个底层包的 FFI 声明按目标分流 + js 降级实现,与「win / shell 的原生 FFI 面留在 native 目标包」合并成一句:**FFI 声明文件 `targets: ["not", "js"]` 排除出 js 编译,js 侧同名降级文件补位**。`native-env`(gui 的 moon.mod 依赖)与 `moonsqlitefile` / `mdparse` / `moonbitlang/x` 的 js 支持面随第 0 刀逐个核实(`mdparse` 已声明 `js+wasm+wasm-gc+native`,`moonsqlitefile` 纯 MoonBit)。
 
@@ -171,7 +171,7 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
 
 | 批 | 内容 | 判据 |
 | --- | --- | --- |
-| 0 双目标打通 | prebuild 按 js 目标短路;`native-env` 等依赖闭包 js 支持面核实;五底层包(win / sys / render / text / shell)FFI 按文件分流 + js 降级;core 语义包与 yoga 开 `+native+js`;`gui/web` 三子件建包 + widget / ui 的 js 驱动接线;hello 页面包与原生壳分离 | native 全门禁零回归;`moon check --target js` core 全包零错误零警告,通过面清单落本文 |
+| 0 双目标打通 | prebuild js 下不执行(实测确认,无需改动);`native-env` 等依赖闭包 js 支持面核实;五底层包(win / sys / render / text / shell)FFI 按文件分流 + js 降级;core 语义包与 yoga 开 `+native+js`;`gui/web` 三子件建包 + widget / ui 的 js 驱动接线;hello 页面包与原生壳分离 | native 全门禁零回归;`moon check --target js` core 全包零错误零警告,通过面清单落本文 |
 | 1 最小闭环 + mng dev web | webshell(挂载点 + rAF 帧 + 事件桥 + 能力降级提示)+ cssmap(Theme→CSS 变量 / Style→CSS / 组件基础样式单 / SVG 精灵)+ dommap(容器 / 文本 / 按钮 / 图标 / 分隔线 / 滚动 / 分栏,三档 patch)+ Widget 语义交互槽 + `mng dev web` 全量(HTTP 服务 + 报错浮层 + 调试浮条)+ **纯 `<style>` 段免编译热更** | `mng dev web` 起 hello:浏览器出界面、F12 可见 class 与 `:root` 变量、按钮可点且增量更新、托盘等原生面 toast 降级不崩、改 `.mng` 自动刷新、只改样式不刷页不丢输入;全链耗时读数回写第六节 |
 | 2 表单批 | 表单与输入全族 + validate(双向绑定接原生控件事件) | components 表单页对拍通过(八列零差异) |
 | 3 导航浮层表格批 | 导航 + 浮层 + 表格 + 虚拟化读数 + 降级面占位(chart / terminal / code_view / GPU 画布 / mdview 纯文本);`mng build web` 静态产物 | components 全页(除降级面)对拍通过;静态目录可独立部署 |
