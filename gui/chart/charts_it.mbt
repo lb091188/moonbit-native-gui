@@ -286,10 +286,10 @@ pub fn line_chart_it(
     ],
     row_gap=6.0,
     width~,
-    handle=ci_it_handle(
-      width,
-      fn(w : @widget.Widget) -> Unit { @ui.follow_store_at(w, series); handle(w) },
-    ),
+    handle=ci_it_handle(width, fn(w : @widget.Widget) -> Unit {
+      @ui.follow_store_at(w, series)
+      handle(w)
+    }),
   )
 }
 
@@ -424,10 +424,10 @@ pub fn bar_chart_it(
     ],
     row_gap=6.0,
     width~,
-    handle=ci_it_handle(
-      width,
-      fn(w : @widget.Widget) -> Unit { @ui.follow_store_at(w, data); handle(w) },
-    ),
+    handle=ci_it_handle(width, fn(w : @widget.Widget) -> Unit {
+      @ui.follow_store_at(w, data)
+      handle(w)
+    }),
   )
 }
 
@@ -543,9 +543,9 @@ pub fn donut_chart_it(
     ],
     row_gap=6.0,
     width~,
-    handle=ci_it_handle(
-      width,
-      fn(w : @widget.Widget) -> Unit { @ui.follow_store_at(w, data); handle(w) },
-    ),
+    handle=ci_it_handle(width, fn(w : @widget.Widget) -> Unit {
+      @ui.follow_store_at(w, data)
+      handle(w)
+    }),
   )
 }

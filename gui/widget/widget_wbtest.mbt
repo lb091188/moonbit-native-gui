@@ -173,7 +173,7 @@ test "指针事件：本地坐标换算 + 沿祖先链冒泡 + 消费即停" {
     true
   })
   assert_eq(
-    root.dispatch_pointer({ kind: Up, x: 15.0, y: 15.0, button: 1, mods: 0 }),
+    root.dispatch_pointer({ kind: Up, x: 15.0, y: 15.0, button: 1, mods: 0, }),
     true,
   )
   assert_eq(order2.length(), 1)
@@ -475,7 +475,7 @@ test "右键祖先优先：走完路径不越界，顺序根→叶" {
   // 祖先优先：根先收；无人消费要能走完路径并返回 false
   // （早先取下标前自增：走完末项 i 恰好等于长度，path[i] 越界，真机右键必崩）
   assert_eq(
-    root.dispatch_pointer({ kind: Down, x: 50.0, y: 50.0, button: 3, mods: 0 }),
+    root.dispatch_pointer({ kind: Down, x: 50.0, y: 50.0, button: 3, mods: 0, }),
     false,
   )
   assert_eq(order, ["root", "mid", "leaf"])
@@ -484,7 +484,7 @@ test "右键祖先优先：走完路径不越界，顺序根→叶" {
   solo.set_size(50.0, 50.0)
   solo.relayout(50.0, 50.0)
   assert_eq(
-    solo.dispatch_pointer({ kind: Down, x: 10.0, y: 10.0, button: 3, mods: 0 }),
+    solo.dispatch_pointer({ kind: Down, x: 10.0, y: 10.0, button: 3, mods: 0, }),
     false,
   )
 }
@@ -581,7 +581,7 @@ test "应用级键钩子：按注册序问、吃掉即停" {
     seen.push("c")
     true
   })
-  let ev : KeyEvent = { press: true, keysym: 97, mods: 0 }
+  let ev : KeyEvent = { press: true, keysym: 97, mods: 0, }
   assert_true(fire_app_key_hooks(ev))
   // 第一个吃掉的截断：c 没被问
   assert_eq(seen, ["a", "b"])
@@ -646,7 +646,10 @@ test "transform：旋转 90 度绕中心，绘制区与外接矩形换轴" {
   holder.append_child(child)
   root.append_child(holder)
   root.relayout(40.0, 40.0)
-  assert_eq((child.rect.x, child.rect.y, child.rect.w, child.rect.h), (10.0, 15.0, 20.0, 10.0))
+  assert_eq(
+    (child.rect.x, child.rect.y, child.rect.w, child.rect.h),
+    (10.0, 15.0, 20.0, 10.0),
+  )
   root.on_draw = Some(fn(_w : Widget, p : @render.Painter, r : Rect) -> Unit {
     p.set_fill_color("#ff0000")
     p.fill_rect(0.0, 0.0, r.w, r.h)
@@ -674,7 +677,7 @@ test "transform：旋转 90 度绕中心，绘制区与外接矩形换轴" {
 ///|
 test "transform_expanded_rect：缩放与平移的外接、无变换原样" {
   let w = Widget::new()
-  let r : Rect = { x: 100.0, y: 50.0, w: 20.0, h: 10.0 }
+  let r : Rect = { x: 100.0, y: 50.0, w: 20.0, h: 10.0, }
   let eb0 = w.transform_expanded_rect(r)
   assert_eq((eb0.x, eb0.y, eb0.w, eb0.h), (100.0, 50.0, 20.0, 10.0))
   w.tr_sx = 2.0
@@ -684,7 +687,6 @@ test "transform_expanded_rect：缩放与平移的外接、无变换原样" {
   let eb2 = w.transform_expanded_rect(r)
   assert_eq((eb2.x, eb2.y, eb2.w, eb2.h), (95.0, 50.0, 40.0, 10.0))
 }
-
 
 ///|
 test "backdrop_blur：进控件先把已画内容糊掉再画自己" {
@@ -767,12 +769,14 @@ test "hover_hit_test：满窗浮层让出悬停、保留点击，子浮层仍认
     None => abort("点击命中不该为空")
   }
   match root.hover_hit_test(10.0, 10.0) {
-    Some(w) => assert_eq(w.id, page.id, msg="悬停应穿过图层落到页面控件")
+    Some(w) =>
+      assert_eq(w.id, page.id, msg="悬停应穿过图层落到页面控件")
     None => abort("悬停不该为空")
   }
   // 2) 气泡范围内：两个入口都命中气泡
   match root.hover_hit_test(120.0, 110.0) {
-    Some(w) => assert_eq(w.id, bubble.id, msg="悬停应命中图层里的气泡")
+    Some(w) =>
+      assert_eq(w.id, bubble.id, msg="悬停应命中图层里的气泡")
     None => abort("气泡上悬停不该为空")
   }
   match root.hit_test(120.0, 110.0) {

@@ -13,10 +13,7 @@
 /// `node_of_new` 的 finish 首行或组装层 `handle` 链里调——整组子树矩形一次
 /// 标齐（「改一个点只画图表矩形」的粒度）。退订随本代回收袋；无宿主
 /// （无头测试）时 `invalidate_id` 是空操作。
-pub fn[T] follow_store_at(
-  w : @widget.Widget,
-  s : @base.Store[T],
-) -> Unit {
+pub fn[T] follow_store_at(w : @widget.Widget, s : @base.Store[T]) -> Unit {
   let sig = s.signal()
   let sid = sig.subscribe(fn(_v : T) -> Unit { @widget.invalidate_id(w.id) })
   @base.sub_bag_register(fn() { sig.remove(sid) })

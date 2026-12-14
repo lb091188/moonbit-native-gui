@@ -7,14 +7,17 @@
 test "真结构复刻：深层嵌套旋转卡溢出带不被裁、且压过后画 code_view" {
   @theme.theme_apply(@theme.default_theme())
   let card_w : Ref[@widget.Widget?] = Ref(None)
-  let card = view([text("常驻旋转")], width=150.0, height=64.0, class=[
-    @style.style(
-      background_color="#00ff00",
-      border_width=1.0,
-      rotate=14.0,
-    ),
-  ], align_items=@yoga.AlignItems::Center, justify_content=@yoga.JustifyContent::Center,
-    handle=fn(w) { card_w.val = Some(w) })
+  let card = view(
+    [text("常驻旋转")],
+    width=150.0,
+    height=64.0,
+    class=[
+      @style.style(background_color="#00ff00", border_width=1.0, rotate=14.0),
+    ],
+    align_items=@yoga.AlignItems::Center,
+    justify_content=@yoga.JustifyContent::Center,
+    handle=fn(w) { card_w.val = Some(w) },
+  )
   let code = view(
     [text("let a = 1")],
     width=400.0,
@@ -50,9 +53,13 @@ test "真结构复刻：深层嵌套旋转卡溢出带不被裁、且压过后�
   let rr = cw.rect
   // 旋转 14°：上下溢出集中在左右两半、左右溢出集中在上下两半，采样点按
   // 几何取（避开 1px 描边）
-  let probes : Array[(Int, Int, String)] = [
+  let probes : Array[(Int32, Int32, String)] = [
     ((rr.x + 30.0).to_int(), (rr.y - 6.0).to_int(), "上带"),
-    ((rr.x + 120.0).to_int(), (rr.y + rr.h + 6.0).to_int(), "下带压 code_view"),
+    (
+      (rr.x + 120.0).to_int(),
+      (rr.y + rr.h + 6.0).to_int(),
+      "下带压 code_view",
+    ),
     ((rr.x - 2.0).to_int(), (rr.y + rr.h * 0.5 + 8.0).to_int(), "左带"),
     ((rr.x + rr.w + 2.0).to_int(), (rr.y + rr.h * 0.5 - 8.0).to_int(), "右带"),
   ]
@@ -64,11 +71,7 @@ test "真结构复刻：深层嵌套旋转卡溢出带不被裁、且压过后�
       bad.push("\{name}(\{x},\{y})=(\{c.r},\{c.g},\{c.b})")
     }
   }
-  let first = if bad.length() > 0 {
-    bad[0]
-  } else {
-    ""
-  }
+  let first = if bad.length() > 0 { bad[0] } else { "" }
   assert_true(
     bad.length() == 0,
     msg="旋转溢出带被裁（\{first}），卡 rect=\{rr.x},\{rr.y}",
@@ -82,21 +85,27 @@ test "真结构复刻：深层嵌套旋转卡溢出带不被裁、且压过后�
 test "祖先显式 overflow:Hidden 照裁变换溢出（重画不越裁切）" {
   @theme.theme_apply(@theme.default_theme())
   let card_w : Ref[@widget.Widget?] = Ref(None)
-  let card = view([], width=150.0, height=64.0, class=[
-    @style.style(
-      background_color="#00ff00",
-      border_width=1.0,
-      rotate=30.0,
-    ),
-  ], handle=fn(w) { card_w.val = Some(w) })
+  let card = view(
+    [],
+    width=150.0,
+    height=64.0,
+    class=[
+      @style.style(background_color="#00ff00", border_width=1.0, rotate=30.0),
+    ],
+    handle=fn(w) { card_w.val = Some(w) },
+  )
   // 裁切壳：padding 5，overflow:Hidden——卡的旋转溢出只能在壳内可见
   let clip_box = view([card], padding=5.0, corner_radius=0.0, class=[
     @style.style(background_color="#ffffff", overflow=@style.Hidden),
   ])
   let (_root, page) = mounted(
-    view([view([], height=100.0), clip_box], width=400.0, height=300.0, corner_radius=0.0, class=[
-      @style.style(background_color="#ffffff"),
-    ]),
+    view(
+      [view([], height=100.0), clip_box],
+      width=400.0,
+      height=300.0,
+      corner_radius=0.0,
+      class=[@style.style(background_color="#ffffff")],
+    ),
     400.0,
     300.0,
   )

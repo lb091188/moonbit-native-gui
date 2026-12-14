@@ -78,6 +78,8 @@ pub fn host_new_wid() -> Int32 {
 /// 建一扇壳层窗：后端/平台窗建不起来给 None。`popup_of` 与 `place` 要在
 /// show 之前定（弹层类型提示与 transient 关系在映射时生效）。`popup_focus`
 /// 是弹层是否要键盘焦点（菜单/下拉 false，对话框 true，见 `Window::set_popup`）。
+/// `show=false` 只建窗不上屏：调用方拿到窗口后可以先按内容定尺寸/摆位，
+/// 再自己 `window.show()`——避免「先按默认尺寸亮出来、内容到了又跳一下」。
 pub fn session_open(
   width : Int32,
   height : Int32,
@@ -85,6 +87,7 @@ pub fn session_open(
   popup_of : @win.Window?,
   place : (Int32, Int32)?,
   popup_focus~ : Bool = false,
+  show~ : Bool = true,
 ) -> Session? {
   if !@win.init_backend() {
     return None
@@ -117,15 +120,17 @@ pub fn session_open(
       g_windows.val.push(s)
       s.primary = g_windows.val.length() == 1
       g_active.val = s.wid
-      window.show()
-      // 菜单/下拉类弹层不抢键盘焦点：键盘（↑↓/回车/Esc）归 owner 的触发件。
-      // 对话框（popup_focus）照常要焦点，输入框才能打字。
-      let want_focus = match popup_of {
-        None => true
-        Some(_) => popup_focus
-      }
-      if want_focus {
-        window.request_focus()
+      if show {
+        window.show()
+        // 菜单/下拉类弹层不抢键盘焦点：键盘（↑↓/回车/Esc）归 owner 的触发件。
+        // 对话框（popup_focus）照常要焦点，输入框才能打字。
+        let want_focus = match popup_of {
+          None => true
+          Some(_) => popup_focus
+        }
+        if want_focus {
+          window.request_focus()
+        }
       }
       // 建窗即挂系统投放目标（W23a）：后端不可用（非 Windows / OLE 起不来）时
       // 这一步静默失败，应用内拖放照常

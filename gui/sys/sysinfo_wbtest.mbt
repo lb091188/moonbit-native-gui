@@ -46,7 +46,7 @@ test "si_parse_os_release:真实形态样例(引号/注释/缺键)" {
   assert_true(
     si_parse_os_release(sample)
     is Some(
-      { pretty_name: "Ubuntu 24.04.5 LTS", id: "ubuntu", version_id: "24.04", }
+      { pretty_name: "Ubuntu 24.04.5 LTS", id: "ubuntu", version_id: "24.04", },
     ),
   )
   // VERSION_ID 缺省留空串，其余照取

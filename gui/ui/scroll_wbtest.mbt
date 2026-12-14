@@ -635,10 +635,7 @@ test "滚动手感：橡皮筋映射单调饱和，临界弹簧不过冲、欠�
 
 ///|
 /// 树里找 kind 名匹配的第一个控件。
-fn find_scroll_shell(
-  w : @widget.Widget,
-  kind : String,
-) -> @widget.Widget? {
+fn find_scroll_shell(w : @widget.Widget, kind : String) -> @widget.Widget? {
   if w.kind == kind {
     return Some(w)
   }
@@ -708,7 +705,9 @@ test "偏移量化到整像素：连续小数输入不再逐帧整视口重绘" 
 test "弹簧滚动全程条带：到底回顶终态与静止基准帧逐点一致" {
   let st = ScrollState::new()
   let host = @widget.WindowHost::test_headless(240, 140)
-  host.mount([scroll_view(scroll_rows(20, 20.0, "#4488CC"), st, width=200.0, height=100.0)])
+  host.mount([
+    scroll_view(scroll_rows(20, 20.0, "#4488CC"), st, width=200.0, height=100.0),
+  ])
   let _ = host.step()
   let bm_base = match @widget.last_frame_bitmap() {
     (Some(b), _) => b
@@ -804,14 +803,17 @@ test "滚动位移不作废布局缓存：连续滚动拍测量数零增长" {
   // 允许少量重测（首拍对齐等），但绝不能随拍数线性涨（旧链路 10 拍 ≈ 10 次
   // 全树重测、measure 数百起）
   assert_true(
-    summary == "measure=0 hit=0" || summary.contains("measure=1") || summary.contains("measure=2") || summary.contains("measure=3"),
+    summary == "measure=0 hit=0" ||
+    summary.contains("measure=1") ||
+    summary.contains("measure=2") ||
+    summary.contains("measure=3"),
     msg="滚动触发布局重测：\{summary}",
   )
 }
 
 ///|
 /// 横纹用例的卡片：标题 + 长文本 + 按钮行，页面底色从卡片外缘与间距里露出。
-fn stripe_card(i : Int) -> @widget.Node {
+fn stripe_card(i : Int32) -> @widget.Node {
   col(
     [
       text("窗口 API 段 " + i.to_string(), class=[@style.text_title]),
@@ -819,7 +821,14 @@ fn stripe_card(i : Int) -> @widget.Node {
         "运行期也能改变窗口：改标题、切全屏、调尺寸、去边框、最大化与还原。Mixed English 123.",
         wrap=true,
       ),
-      row([button("改标题"), button("全屏切换"), text("最近操作：还没操作")], column_gap=8.0),
+      row(
+        [
+          button("改标题"),
+          button("全屏切换"),
+          text("最近操作：还没操作"),
+        ],
+        column_gap=8.0,
+      ),
     ],
     padding=24.0,
     row_gap=8.0,
@@ -858,14 +867,10 @@ test "滚动条带快路径：真实滚动容器逐帧与整幅重绘一致" {
     cards.push(stripe_card(i))
   }
   host.mount([
-    scroll_view(
-      cards,
-      st,
-      handle=fn(v) {
-        v.node.set_width(@yoga.percent(100.0))
-        v.node.set_flex_grow(1.0)
-      },
-    ),
+    scroll_view(cards, st, handle=fn(v) {
+      v.node.set_width(@yoga.percent(100.0))
+      v.node.set_flex_grow(1.0)
+    }),
   ])
   host.paint_frame()
   let offs = [3.0, 1.0, 17.0, 40.0, 7.0, 1.0, 23.0, 2.0, 12.0, 31.0, 5.0, 9.0]

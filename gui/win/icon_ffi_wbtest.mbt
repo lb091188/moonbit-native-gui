@@ -16,7 +16,9 @@ fn icon_backend_real() -> Bool {
 ///|
 test "icon_from_bgra: 真 FFI 建图出正句柄" {
   if !icon_backend_real() {
-    println("icon: skip [需真后端]（Linux 建图层按设计句柄 0，托盘走 SNI 像素通道）")
+    println(
+      "icon: skip [需真后端]（Linux 建图层按设计句柄 0，托盘走 SNI 像素通道）",
+    )
     return
   }
   let px : FixedArray[Byte] = FixedArray::make(8 * 8 * 4, b'\xff')
@@ -25,6 +27,9 @@ test "icon_from_bgra: 真 FFI 建图出正句柄" {
       assert_true(ic.handle > 0)
       ic.free()
     }
-    None => fail("icon_from_bgra 真 FFI 建图失败（平台桩或像素口径回归）")
+    None =>
+      fail(
+        "icon_from_bgra 真 FFI 建图失败（平台桩或像素口径回归）",
+      )
   }
 }

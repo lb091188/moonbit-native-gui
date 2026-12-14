@@ -5,4 +5,5 @@ import {
 }
 
 // web 交付端批 0：依赖 render/sys/text（均已开 js），直开。
+
 supported_targets = "+native+js"

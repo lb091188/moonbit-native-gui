@@ -188,10 +188,7 @@ test "apply：flex_wrap=Wrap 让子项换到第二行" {
 test "单件覆写：set 只并设到的字段、读数与 reset 回基" {
   let id = 987654
   // 覆写直接进侧表（不经 apply 全链，只验覆写合并口径）
-  override_set(id, {
-    ..empty_style(),
-    background_color: Some(Hex("#ff0000")),
-  })
+  override_set(id, { ..empty_style(), background_color: Some(Hex("#ff0000")), })
   assert_true(override_has(id))
   let merged = resolved_by_id(id)
   match merged.background_color {
@@ -201,7 +198,7 @@ test "单件覆写：set 只并设到的字段、读数与 reset 回基" {
   // 基块没有的字段不因覆写而多出来
   assert_true(merged.font_size is None)
   // 再叠一个字段：同件覆写合并，先写的保留
-  override_set(id, { ..empty_style(), border_radius: Some(6.0) })
+  override_set(id, { ..empty_style(), border_radius: Some(6.0), })
   let merged2 = resolved_by_id(id)
   match merged2.background_color {
     Some(Hex(v)) => assert_eq(v, "#ff0000")
@@ -305,8 +302,8 @@ test "槽刷新：关键帧轴上的 rotate 进槽、停轴回落" {
   animate(
     w,
     [
-      { at_ms: 0.0, style: style(rotate=90.0) },
-      { at_ms: 100.0, style: style(rotate=0.0) },
+      { at_ms: 0.0, style: style(rotate=90.0), },
+      { at_ms: 100.0, style: style(rotate=0.0), },
     ],
     mode=Loop,
   )

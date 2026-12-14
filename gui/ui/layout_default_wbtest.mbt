@@ -55,10 +55,7 @@ test "定宽顶层子件不被窗根拉伸：width 定死优先于交叉轴 Stre
 test "行容器：交叉向 auto 的子项缺省撑满行高，要居中显式传 Center" {
   // 行定高 80，子项只声明宽（高 auto）：缺省 Stretch 拉到整行
   let host = mount_window_like(
-    [
-      row([view([], width=60.0, background_color="#333333")],
-        height=80.0),
-    ],
+    [row([view([], width=60.0, background_color="#333333")], height=80.0)],
     200.0,
     100.0,
   )
@@ -68,8 +65,10 @@ test "行容器：交叉向 auto 的子项缺省撑满行高，要居中显式�
   // 交叉向定死的子项不被拉伸：height 定死优先于 Stretch
   let host_fix = mount_window_like(
     [
-      row([view([], width=60.0, height=20.0, background_color="#333333")],
-        height=80.0),
+      row(
+        [view([], width=60.0, height=20.0, background_color="#333333")],
+        height=80.0,
+      ),
     ],
     200.0,
     100.0,
@@ -79,8 +78,11 @@ test "行容器：交叉向 auto 的子项缺省撑满行高，要居中显式�
   // 显式 Center：auto 高的子项保持按内容
   let host2 = mount_window_like(
     [
-      row([view([], width=60.0, background_color="#333333")],
-        height=80.0, align_items=@yoga.AlignItems::Center),
+      row(
+        [view([], width=60.0, background_color="#333333")],
+        height=80.0,
+        align_items=@yoga.AlignItems::Center,
+      ),
     ],
     200.0,
     100.0,
@@ -94,10 +96,7 @@ test "行容器：交叉向 auto 的子项缺省撑满行高，要居中显式�
 test "列容器：交叉向 auto 的子项缺省撑满列宽" {
   // 列定宽 150，子项只声明高（宽 auto）：缺省 Stretch 拉到整列
   let host = mount_window_like(
-    [
-      col([view([], height=20.0, background_color="#333333")],
-        width=150.0),
-    ],
+    [col([view([], height=20.0, background_color="#333333")], width=150.0)],
     200.0,
     100.0,
   )
@@ -107,8 +106,10 @@ test "列容器：交叉向 auto 的子项缺省撑满列宽" {
   // 交叉向定死的子项不被拉伸：width 定死优先于 Stretch
   let host_fix = mount_window_like(
     [
-      col([view([], width=60.0, height=20.0, background_color="#333333")],
-        width=150.0),
+      col(
+        [view([], width=60.0, height=20.0, background_color="#333333")],
+        width=150.0,
+      ),
     ],
     200.0,
     100.0,

@@ -14,8 +14,10 @@ extern "c" fn rt_new(
   italic : Int32,
 ) -> Int64 = "rt_new"
 
+///|
 extern "c" fn rt_free(h : Int64) -> Unit = "rt_free"
 
+///|
 extern "c" fn rt_set_format(
   h : Int64,
   align : Int32,
@@ -24,6 +26,7 @@ extern "c" fn rt_set_format(
   ellipsize : Int32,
 ) -> Unit = "rt_set_format"
 
+///|
 extern "c" fn rt_add_color(
   h : Int64,
   start : Int32,
@@ -74,6 +77,7 @@ extern "c" fn rt_draw(
   a : Int32,
 ) -> Int32 = "rt_draw"
 
+///|
 extern "c" fn rt_draw_cr(
   cr_id : Int64,
   h : Int64,
@@ -87,6 +91,7 @@ extern "c" fn rt_draw_cr(
   a0 : Int32,
 ) -> Int32 = "rt_draw_cr"
 
+///|
 extern "c" fn rt_line_count(h : Int64, box_w : Double, box_h : Double) -> Int32 = "rt_line_count"
 
 ///|
@@ -125,8 +130,10 @@ extern "c" fn rt_caret_x(
   out_x : Ref[Double],
 ) -> Int32 = "rt_caret_x"
 
+///|
 extern "c" fn pt_families_len() -> Int32 = "pt_families_len"
 
+///|
 extern "c" fn pt_families_byte(index : Int32) -> Int32 = "pt_families_byte"
 
 ///|
@@ -200,6 +207,7 @@ extern "c" fn pt_measure_font(
   out_baseline : Ref[Int32],
 ) -> Int32 = "pt_measure_font"
 
+///|
 #borrow(data, text, family)
 extern "c" fn pt_draw_box(
   data : FixedArray[Byte],
@@ -226,6 +234,7 @@ extern "c" fn pt_draw_box(
   spacing : Double,
 ) -> Int32 = "pt_draw_box"
 
+///|
 extern "c" fn pt_set_base_dir(rtl : Int32) -> Unit = "pt_set_base_dir"
 
 ///|
@@ -262,10 +271,13 @@ extern "c" fn pt_render_stats(
   read_us : Ref[Int64],
 ) -> Int32 = "pt_render_stats"
 
+///|
 extern "c" fn pt_set_batching(on : Int32) -> Unit = "pt_set_batching"
 
+///|
 extern "c" fn pt_flush() -> Int32 = "pt_flush"
 
+///|
 extern "c" fn pt_flush_if_overlap(
   x0 : Int32,
   y0 : Int32,

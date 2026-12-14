@@ -119,7 +119,13 @@ fn key_cp(k : Key) -> Int32 {
 ///|
 /// 修饰键位掩码（契约见 sys_stub.c）：bit0 Ctrl、bit1 Alt、bit2 Shift、
 /// bit3 Meta。大写字母自动补 Shift（真实键盘上大写就是 Shift+键）。
-fn key_mods(k : Key, ctrl : Bool, alt : Bool, shift : Bool, meta : Bool) -> Int32 {
+fn key_mods(
+  k : Key,
+  ctrl : Bool,
+  alt : Bool,
+  shift : Bool,
+  meta : Bool,
+) -> Int32 {
   let mut m = 0
   if ctrl {
     m = m | 1
@@ -134,10 +140,7 @@ fn key_mods(k : Key, ctrl : Bool, alt : Bool, shift : Bool, meta : Bool) -> Int3
     m = m | 8
   }
   match k {
-    Char(c) =>
-      if c >= 'A' && c <= 'Z' {
-        m = m | 4
-      }
+    Char(c) => if c >= 'A' && c <= 'Z' { m = m | 4 }
     _ => ()
   }
   m
@@ -169,8 +172,14 @@ pub fn inject_key(
   }
   match key {
     Char(c) =>
-      if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-        return Err(Failed("字符键仅支持字母与数字，其余符号走文本注入"))
+      if !((c >= 'A' && c <= 'Z') ||
+        (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9')) {
+        return Err(
+          Failed(
+            "字符键仅支持字母与数字，其余符号走文本注入",
+          ),
+        )
       }
     _ => ()
   }

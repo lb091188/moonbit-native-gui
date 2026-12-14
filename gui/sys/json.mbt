@@ -422,7 +422,7 @@ pub fn vsc_json_str(v : VscJson?) -> String? {
       | VscJInt(_)
       | VscJFloat(_)
       | VscJArr(_)
-      | VscJObj(_)
+      | VscJObj(_),
     ) => None
     None => None
   }

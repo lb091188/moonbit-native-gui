@@ -7,14 +7,12 @@ import {
 // web 交付端批 0：开 js 目标——extern "c" 声明抽到 ffi_native.mbt（仅 native 编译），
 // js 侧同名安全值降级在 ffi_js.mbt（js 下无 Pango/CoreText/DirectWrite，测量返回
 // 零值、绘制为空操作；web 端排版由浏览器接管，测量结果不被消费）。
+
 supported_targets = "+native+js"
 
 options(
   "native-stub": [ "stub.c", "dwrite_text.cpp" ],
-  targets: {
-    "ffi_native.mbt": [ "native" ],
-    "ffi_js.mbt": [ "js" ],
-  },
+  targets: { "ffi_native.mbt": [ "native" ], "ffi_js.mbt": [ "js" ] },
 )
 
 // 文本层按「单一 stub.c 多分支 + prebuild 宏」组织（与 render/win 同例）：

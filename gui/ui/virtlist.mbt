@@ -141,7 +141,7 @@ pub fn[T] virt_list(
           let h = pair.1.rect.h
           if idx >= 0 && idx < count {
             let cur = heights.val[idx]
-            if h > 0.5 && (cur <= 0.0 || (h - cur) > 1.0 || (cur - h) > 1.0) {
+            if h > 0.5 && (cur <= 0.0 || h - cur > 1.0 || cur - h > 1.0) {
               heights.val[idx] = h
               changed = true
             }
@@ -248,7 +248,7 @@ pub fn[T] virt_list(
       r : @base.Rect,
     ) -> Unit {
       // 只同步几何（滚动条比例与夹取吃它），不在绘制里改子控件树
-      let vh_changed = (r.h - state.view_h) > 0.5 || (state.view_h - r.h) > 0.5
+      let vh_changed = r.h - state.view_h > 0.5 || state.view_h - r.h > 0.5
       state.view_h = r.h
       if fixed {
         state.content_h = total.val.to_double() * rh

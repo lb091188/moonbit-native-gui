@@ -703,7 +703,9 @@ test {
 ///|
 test {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档画不出着色墨迹）")
+    println(
+      "mdview: skip [需真后端]（回退估算档画不出着色墨迹）",
+    )
     return
   }
   // 链接段的主题色要落在**自己那几个字**上:开头八个中文之后才是链接。
@@ -738,7 +740,9 @@ test {
 ///|
 test {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档画不出删除线墨迹）")
+    println(
+      "mdview: skip [需真后端]（回退估算档画不出删除线墨迹）",
+    )
     return
   }
   // 删除线横线要落在**被划的那几个字**上：混排行里「逐段单独量宽再累加」比整行
@@ -826,7 +830,9 @@ test "正文行距留前导，块间留缝" {
 ///|
 test "跟随容器的富文本 measure 三档分答：列表标签不塌成一字一行" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算折行与真后端口径不同）")
+    println(
+      "mdview: skip [需真后端]（回退估算折行与真后端口径不同）",
+    )
     return
   }
   // 塌形守卫：max-content 探询（aw=None）曾拿上一次折叠的残 state 当答案
@@ -863,7 +869,9 @@ test "跟随容器的富文本 measure 三档分答：列表标签不塌成一�
 ///|
 test "探询档不顶高块盒：一行列表项就是一行高" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算折行与真后端口径不同）")
+    println(
+      "mdview: skip [需真后端]（回退估算折行与真后端口径不同）",
+    )
     return
   }
   // 真机反馈：Markdown 页每个列表项之间空出半屏。根因在 measure 的 min/max-content
@@ -975,7 +983,9 @@ fn md_sel_up(root : @widget.Widget, x : Double, y : Double) -> Unit {
 ///|
 test "选中档：逐字命中落字节、拖选区间就是原文子串" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档量不出逐字边界）")
+    println(
+      "mdview: skip [需真后端]（回退估算档量不出逐字边界）",
+    )
     return
   }
   let src = "甲乙丙丁戊己庚辛壬癸"
@@ -1037,7 +1047,9 @@ test "选中档：逐字命中落字节、拖选区间就是原文子串" {
 ///|
 test "选中档：混排行里段界仍取联合几何，跨行拖选把两行都算进选区" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档量不出逐字几何）")
+    println(
+      "mdview: skip [需真后端]（回退估算档量不出逐字几何）",
+    )
     return
   }
   let src = "支持 **粗体**、*斜体*、`行内代码` 与一段足够长的中文用来把它折成两行显示"
@@ -1099,7 +1111,9 @@ fn byte_prefix(s : String, bj : Int32) -> String {
 ///|
 test "选中档：逐字边缘是前缀实测量（kerning 混排也精确落边界，不再 ±1 字）" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（kerning 精度判据只在真字体下成立）")
+    println(
+      "mdview: skip [需真后端]（kerning 精度判据只在真字体下成立）",
+    )
     return
   }
   // "AV" 反复： kerning 让「逐字单独量之和」与「联合排版宽」差出几十像素
@@ -1186,7 +1200,9 @@ test "选中档：逐字边缘是前缀实测量（kerning 混排也精确落边
 ///|
 test "跨段选中：markdown_view 文档级拖选跨块连续、复制得跨块原文" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档量不出逐字几何）")
+    println(
+      "mdview: skip [需真后端]（回退估算档量不出逐字几何）",
+    )
     return
   }
   let src = "# 标题甲\n\n段落乙有足够长的文本用来折成两行显示，跨块拖选要能一路延伸。\n\n段落丙结尾。"
@@ -1255,7 +1271,9 @@ test "跨段选中：markdown_view 文档级拖选跨块连续、复制得跨块
 ///|
 test "选中档：拖选松手后再移动不改选区（带链接的段落也必须成立）" {
   if !md_text_real() {
-    println("mdview: skip [需真后端]（回退估算档量不出逐字几何）")
+    println(
+      "mdview: skip [需真后端]（回退估算档量不出逐字几何）",
+    )
     return
   }
   // 带链接的段落走的是「链接命中优先」的指针分支——Up 若不转发进选中链，

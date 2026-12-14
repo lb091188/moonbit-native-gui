@@ -458,8 +458,16 @@ pub fn AttributedText::draw_at(
         off.height,
         0.0,
         0.0,
-        if w > 0.0 { w * fsx } else { 0.0 },
-        if h > 0.0 { h * fsy } else { 0.0 },
+        if w > 0.0 {
+          w * fsx
+        } else {
+          0.0
+        },
+        if h > 0.0 {
+          h * fsy
+        } else {
+          0.0
+        },
         base.r,
         base.g,
         base.b,

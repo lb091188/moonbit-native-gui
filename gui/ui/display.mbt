@@ -1289,7 +1289,7 @@ pub fn carousel(
           _r : @base.Rect,
         ) -> Unit {
           if rotation.running.val {
-            anim_clock_feed(w, tick.val, interval_ms=interval_ms)
+            anim_clock_feed(w, tick.val, interval_ms~)
           }
         })
       }

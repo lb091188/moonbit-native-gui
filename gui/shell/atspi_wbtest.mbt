@@ -50,7 +50,10 @@ test "atspi：行 TSV 往返解析（字段序与发布侧一致）" {
   assert_true(atspi_row_parse("1\t2\t3") is None)
   assert_true(atspi_row_parse("x\t2\t1\tb\t\t\t\t\t10\t20\t80\t30") is None)
   // 尾部追加列自动兼容：第 13 列起是组件类型名 kind（inspector 用），桥不读
-  match atspi_row_parse("7\t3\t1\tbutton\t确定\t\t\t确定\t10\t20\t80\t30\tButton") {
+  match
+    atspi_row_parse(
+      "7\t3\t1\tbutton\t确定\t\t\t确定\t10\t20\t80\t30\tButton",
+    ) {
     Some(r) => assert_eq(r.id, 7)
     None => fail("13 列解析失败")
   }

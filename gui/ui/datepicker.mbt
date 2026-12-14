@@ -370,7 +370,10 @@ fn time_popup(
           )
           b.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
             let st_p = @style.style_for(self)
-            let rad_p = @style.number_of(st_p.border_radius, @theme.radius_ctrl())
+            let rad_p = @style.number_of(
+              st_p.border_radius,
+              @theme.radius_ctrl(),
+            )
             self.clip_rounded = rad_p > 0.0
             self.style_clip_radius = rad_p
           })

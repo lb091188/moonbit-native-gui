@@ -207,13 +207,14 @@ pub fn inspect_auto_install() -> Unit {
 /// 检查器快捷键命中：mac 是 ⌘⌥I（Cmd+Option+I，浏览器检查器同款；mac 键盘
 /// F 键默认是媒体键不收），也收 F12 兼容外接键盘；Windows/Linux 是 F12。
 /// 平台作参数传入，白盒用例不依赖真机。
-pub fn devtls_shortcut_hit(keysym : Int, mods : Int32, macos : Bool) -> Bool {
+pub fn devtls_shortcut_hit(keysym : Int32, mods : Int32, macos : Bool) -> Bool {
   if keysym == 65481 {
     return true
   }
-  macos && keysym == 'i'.to_int() &&
-    (mods & @base.MOD_META) != 0 &&
-    (mods & @base.MOD_ALT) != 0
+  macos &&
+  keysym == 'i'.to_int() &&
+  (mods & @base.MOD_META) != 0 &&
+  (mods & @base.MOD_ALT) != 0
 }
 
 ///|
@@ -232,7 +233,8 @@ pub fn inspect_pump() -> Unit {
       Some(a) if a != "" => a
       _ => "app"
     }
-    match yi_insp_listen(
+    match
+      yi_insp_listen(
         @utf8.encode(inspect_socket_path(app_id)),
         @utf8.encode(insp_slug(app_id)),
       ) {
@@ -511,11 +513,7 @@ fn parse_insp_int(s : String) -> Int32? {
     return None
   }
   let neg = t[0] == '-'
-  let body = if t[0] == '-' || t[0] == '+' {
-    t[1:].to_owned()
-  } else {
-    t
-  }
+  let body = if t[0] == '-' || t[0] == '+' { t[1:].to_owned() } else { t }
   if body.length() == 0 {
     return None
   }
@@ -588,7 +586,9 @@ pub fn insp_style_dump(id : Int32) -> String {
   let sb = StringBuilder()
   sb.write_string("#field\tvalue\n")
   // 编辑器口径的五字段在前（名字稳定，GUI 样式面板与旧消费方依赖）
-  let names = ["background", "color", "border_color", "border_width", "border_radius"]
+  let names = [
+    "background", "color", "border_color", "border_width", "border_radius",
+  ]
   for i = 0; i < 5; i = i + 1 {
     sb.write_string(names[i])
     sb.write_string("\t")
@@ -630,10 +630,9 @@ pub fn insp_shot(path : String?, full : Bool) -> String {
       Some(root) =>
         match @widget.paint_full_page(root) {
           (Some(b), c) => (Some(b), c)
-          (None, _) => {
+          (None, _) =>
             // 页内没有滚动容器：没有「整页」可言，如实报错让调用方改 shot
             return "error: 页内无滚动容器（无整页可截），改用 shot 截视口帧\n"
-          }
         }
       None => (None, false)
     }
@@ -775,14 +774,13 @@ pub fn insp_highlight(id : Int32) -> String {
     return "error: id \{id} 不在当前树快照\n"
   }
   match @widget.last_frame_root() {
-    Some(root) => {
+    Some(root) =>
       if insp_highlight_place(root, id) {
         g_insp_hl_target.val = id
         "ok highlight \{id}\n"
       } else {
         "error: id \{id} 不在当前控件树\n"
       }
-    }
     None => "error: 尚无上屏帧\n"
   }
 }

@@ -368,6 +368,7 @@ fn ScrollState::tick(self : ScrollState, gen : Int32) -> Unit {
   self.tick_at(gen, @shell.now_ms())
 }
 
+///|
 /// 一拍：临界阻尼弹簧趋近目标，或触边欠阻尼回弹。用真实经过时间推进，
 /// 定时器抖动只影响采样、不影响动画时长；上屏取整，取整值没变的拍不重绘。
 /// 帧时钟档的 `now` 是本帧目标上屏时刻——位置按它取，少一帧延迟。
@@ -442,7 +443,9 @@ fn ScrollState::tick_at(self : ScrollState, gen : Int32, now : Int64) -> Unit {
       let left = self.over_hold_until - now
       let g = gen
       if left > 0 {
-        let _ = @shell.set_timeout(left.to_int(), fn() { self.release_bounce(g) })
+        let _ = @shell.set_timeout(left.to_int(), fn() {
+          self.release_bounce(g)
+        })
       } else {
         self.release_bounce(g)
       }
@@ -694,6 +697,7 @@ fn scroll_bar_h(state : ScrollState) -> @widget.Widget {
 ///   唯一说了算的数。
 /// `vscroll=false` 关纵向档：内容高钉住视口（percent 100），不纵滚也不出纵向
 /// 滚动条——子项自己带滚动（如段正文各自滚动）时，用它横滚而不打断纵向确定高。
+
 ///|
 /// class 样式的「内容流」分流：gap / 排布方向 / 对齐这些作用于子项排布的属性
 /// 自动落内容壳，视口壳剥掉——视口的直接子项是内容壳与滚动条，gap 留在视口

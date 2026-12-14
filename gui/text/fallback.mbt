@@ -129,7 +129,12 @@ fn fallback_ellipsize(
 /// 贪心断行：行宽不超 max_width。空格触发超宽时断行并丢弃该空格（行尾
 /// 空格不占下一行行首）；非空格触发超宽时断在行内最近空格处（空格后的
 /// 词挪到下一行）；无空格（CJK/超长词）就地断。返回各行字符串。
-fn fallback_wrap_lines(s : String, size : Double, spacing : Double, max_width : Int32) -> Array[String] {
+fn fallback_wrap_lines(
+  s : String,
+  size : Double,
+  spacing : Double,
+  max_width : Int32,
+) -> Array[String] {
   let limit = max_width.to_double()
   let lines : Array[String] = []
   let cur = StringBuilder()
@@ -183,7 +188,7 @@ fn fallback_wrap_lines(s : String, size : Double, spacing : Double, max_width : 
 }
 
 ///|
-fn slice_to(s : String, n : Int) -> String {
+fn slice_to(s : String, n : Int32) -> String {
   let out = StringBuilder()
   let mut i = 0
   for ch in s {
@@ -197,7 +202,7 @@ fn slice_to(s : String, n : Int) -> String {
 }
 
 ///|
-fn drop_to(s : String, n : Int) -> String {
+fn drop_to(s : String, n : Int32) -> String {
   let out = StringBuilder()
   let mut i = 0
   for ch in s {
@@ -245,12 +250,7 @@ fn fallback_measure(
   let lines = fallback_wrap_lines(text, size, spacing, max_width)
   if ellipsize {
     let n = lines.length()
-    lines[n - 1] = fallback_ellipsize(
-        lines[n - 1],
-        size,
-        spacing,
-        max_width,
-      )
+    lines[n - 1] = fallback_ellipsize(lines[n - 1], size, spacing, max_width)
   }
   let mut w = 0.0
   for l in lines {
@@ -259,11 +259,7 @@ fn fallback_measure(
       w = lw
     }
   }
-  {
-    width: w,
-    height: line_h * lines.length(),
-    baseline,
-  }
+  { width: w, height: line_h * lines.length(), baseline, }
 }
 
 ///|

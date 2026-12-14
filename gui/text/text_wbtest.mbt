@@ -211,7 +211,9 @@ test "中文可测可画" {
     None => assert_eq(false, true)
   }
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档画不了字，测量部分已验）")
+    println(
+      "text: skip [需真后端]（回退估算档画不了字，测量部分已验）",
+    )
     return
   }
   let bm = @render.Bitmap::new(80, 24)
@@ -227,7 +229,9 @@ test "空文本与空缓冲的安全边界" {
   assert_eq(draw_to(empty, 0.0, 0.0, "x", 14.0, "#00ff00"), false)
   // 非法 hex 按黑色兜底，不应崩也不应空画（这条要走真后端，回退档跳过）
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档画不了字，边界两条已验）")
+    println(
+      "text: skip [需真后端]（回退估算档画不了字，边界两条已验）",
+    )
     return
   }
   let bm2 = @render.Bitmap::new(60, 20)
@@ -295,11 +299,15 @@ test "绘制结果缓存：同输入第二次命中且像素一致" {
   // cairo 通道不走离屏缓存（mac / Windows 纯光栅档才走），跳过计数断言
   let raster_path = p1.cairo_id() is None
   let before = draw_cache_stats()
-  let ok1 = draw_text_at(p1, 4.0, 4.0, "缓存测试 Cache 123", 14.0, "#112233")
+  let ok1 = draw_text_at(
+    p1, 4.0, 4.0, "缓存测试 Cache 123", 14.0, "#112233",
+  )
   p1.end()
   let bm2 = @render.Bitmap::new(140, 40)
   let p2 = @render.Painter::new(bm2)
-  let ok2 = draw_text_at(p2, 4.0, 4.0, "缓存测试 Cache 123", 14.0, "#112233")
+  let ok2 = draw_text_at(
+    p2, 4.0, 4.0, "缓存测试 Cache 123", 14.0, "#112233",
+  )
   p2.end()
   assert_eq(ok1, true)
   assert_eq(ok2, true)
@@ -315,6 +323,10 @@ test "绘制结果缓存：同输入第二次命中且像素一致" {
       diff = diff + 1
     }
   }
-  assert_eq(diff, 0, msg="缓存命中帧与现场绘制不一致：\{diff} 字节")
+  assert_eq(
+    diff,
+    0,
+    msg="缓存命中帧与现场绘制不一致：\{diff} 字节",
+  )
   draw_cache_clear()
 }

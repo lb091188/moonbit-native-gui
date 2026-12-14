@@ -14,6 +14,7 @@ import {
 // web 交付端批 0：开 js 目标——extern "c" 声明抽到 ffi_native.mbt（仅 native 编译），
 // js 侧同名安全值降级在 ffi_js.mbt（能力探测 → 安全值，web 端「不支持即提示不崩」
 // 的通道由此成立；native-stub 在 js 目标下被忽略不编）。
+
 supported_targets = "+native+js"
 
 // sys 桩只用标准头，直接走 native-stub（要 GTK 头的桩才走 prebuild
@@ -21,8 +22,5 @@ supported_targets = "+native+js"
 
 options(
   "native-stub": [ "sys_stub.c" ],
-  targets: {
-    "ffi_native.mbt": [ "native" ],
-    "ffi_js.mbt": [ "js" ],
-  },
+  targets: { "ffi_native.mbt": [ "native" ], "ffi_js.mbt": [ "js" ] },
 )

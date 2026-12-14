@@ -21,13 +21,13 @@ pub fn mount_page(
   if g_page_armed.val {
     return false
   }
-  let root_el = match @dommap.dom_query("#natigui-root") {
-    Some(el) => el
-    None => {
-      syslog_page("挂载点 #natigui-root 不存在——宿主 html 必须显式 <body> 与挂载点（挂载点生命周期定案）")
-      return false
-    }
+  if !@dommap.dom_query_exists("#natigui-root") {
+    syslog_page(
+      "挂载点 #natigui-root 不存在——宿主 html 必须显式 <body> 与挂载点（挂载点生命周期定案）",
+    )
+    return false
   }
+  let root_el = @dommap.dom_query_el("#natigui-root")
   if title.length() > 0 {
     js_set_document_title(title)
   }
@@ -36,7 +36,13 @@ pub fn mount_page(
     Some(v) => v
     None => sysweb_prefers_dark()
   }
-  @theme.theme_apply(if is_dark { @theme.dark_theme() } else { @theme.default_theme() })
+  @theme.theme_apply(
+    if is_dark {
+      @theme.dark_theme()
+    } else {
+      @theme.default_theme()
+    },
+  )
   inject_theme_style(is_dark)
   inject_base_style()
   // shell timer 钩子：js setTimeout 接进通用通道（anim 表 / 组件 timer 同走）
@@ -73,8 +79,14 @@ pub fn mount_page(
 ///|
 /// 运行时单例位与句柄。
 let g_page_armed : Ref[Bool] = Ref(false)
+
+///|
 let g_root : Ref[@widget.Widget?] = Ref(None)
+
+///|
 let g_mapper : Ref[@dommap.Mapper?] = Ref(None)
+
+///|
 let g_frame_armed : Ref[Bool] = Ref(false)
 
 ///|
@@ -104,7 +116,10 @@ fn inject_theme_style(is_dark : Bool) -> Unit {
   let t = @theme.theme_current()
   let _ = t
   // 深浅切换单独重取主题（theme_apply 已落全局，这里现取现出）
-  @dommap.js_inject_style("natigui-theme-vars", @dommap.theme_css_vars(@theme.theme_current()))
+  @dommap.js_inject_style(
+    "natigui-theme-vars",
+    @dommap.theme_css_vars(@theme.theme_current()),
+  )
   ignore(is_dark)
 }
 

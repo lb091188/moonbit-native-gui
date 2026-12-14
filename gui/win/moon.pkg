@@ -5,6 +5,7 @@ import {
 // web 交付端批 0：开 js 目标——FFI 声明抽到 ffi_native.mbt（仅 native 编译），js 侧
 // 同名安全值降级在 ffi_js.mbt（js 下无窗口系统：init 失败、枚举为空、回调注册空操作，
 // 上层按既有判定自然降级）。native-stub 四文件在 js 目标下被忽略不编。
+
 supported_targets = "+native+js"
 
 // stub.c 一个文件四条分支：_WIN32 真 Win32 实现（moon native-stub 自编，

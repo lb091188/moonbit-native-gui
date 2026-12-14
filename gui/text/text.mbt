@@ -57,26 +57,15 @@ pub fn measure(
   wrap~ : Bool = false,
   spacing~ : Double = 0.0,
 ) -> TextMetrics? {
-  match measure_real(
-      text,
-      size,
-      family~,
-      max_width~,
-      ellipsize~,
-      wrap~,
-      spacing~,
-    ) {
+  match
+    measure_real(text, size, family~, max_width~, ellipsize~, wrap~, spacing~) {
     Some(m) => Some(m)
     None =>
-      Some(fallback_measure(
-          text,
-          size,
-          family,
-          max_width,
-          ellipsize,
-          wrap,
-          spacing,
-        ))
+      Some(
+        fallback_measure(
+          text, size, family, max_width, ellipsize, wrap, spacing,
+        ),
+      )
   }
 }
 
@@ -280,27 +269,16 @@ pub fn measure_font(
 ) -> TextMetrics? {
   if max_lines > 0 && wrap {
     let clamped = clamp_lines(text, font, max_width, max_lines)
-    match measure_font_real(
-        clamped,
-        font,
-        max_width=max_width,
-        ellipsize~,
-        wrap~,
-      ) {
+    match measure_font_real(clamped, font, max_width~, ellipsize~, wrap~) {
       Some(m) => Some(m)
       None =>
         Some(fallback_measure_font(clamped, font, max_width, ellipsize, wrap))
     }
   } else {
-    match measure_font_real(
-        text,
-        font,
-        max_width=max_width,
-        ellipsize~,
-        wrap~,
-      ) {
+    match measure_font_real(text, font, max_width~, ellipsize~, wrap~) {
       Some(m) => Some(m)
-      None => Some(fallback_measure_font(text, font, max_width, ellipsize, wrap))
+      None =>
+        Some(fallback_measure_font(text, font, max_width, ellipsize, wrap))
     }
   }
 }
@@ -334,7 +312,7 @@ pub fn clamp_lines(
     None => return text
   }
   let limit = probe * max_lines
-  match measure_font(text, font, max_width=max_width, wrap=true) {
+  match measure_font(text, font, max_width~, wrap=true) {
     None => return text
     Some(m) => if m.height <= limit { return text }
   }
@@ -355,12 +333,7 @@ pub fn clamp_lines(
       i += 1
     }
     sb.write_string("…")
-    match measure_font(
-        sb.to_string(),
-        font,
-        max_width=max_width,
-        wrap=true,
-      ) {
+    match measure_font(sb.to_string(), font, max_width~, wrap=true) {
       None => true
       Some(m) => m.height <= limit
     }

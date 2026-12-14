@@ -37,11 +37,7 @@ fn strip_row(h : Double, color : String) -> Widget {
   let row = Widget::new()
   row.node.set_width(@yoga.percent(100.0))
   row.node.set_height(@yoga.fixed(h))
-  row.on_draw = Some(fn(
-    _w : Widget,
-    p : @render.Painter,
-    r : Rect,
-  ) -> Unit {
+  row.on_draw = Some(fn(_w : Widget, p : @render.Painter, r : Rect) -> Unit {
     p.set_fill_color(color)
     p.fill_rect(0.0, 0.0, r.w, r.h)
   })
@@ -58,7 +54,11 @@ fn strip_frame(a : WindowHost) -> @render.Bitmap {
 }
 
 ///|
-fn strip_rgb(bm : @render.Bitmap, x : Int32, y : Int32) -> (Int32, Int32, Int32) {
+fn strip_rgb(
+  bm : @render.Bitmap,
+  x : Int32,
+  y : Int32,
+) -> (Int32, Int32, Int32) {
   let c = bm.pixel(x, y)
   (c.r, c.g, c.b)
 }
@@ -76,11 +76,7 @@ fn strip_scene(kind : String) -> (WindowHost, Widget, Widget) {
   marker.node.set_top(@yoga.fixed(5.0))
   marker.node.set_width(@yoga.fixed(20.0))
   marker.node.set_height(@yoga.fixed(20.0))
-  marker.on_draw = Some(fn(
-    _w : Widget,
-    p : @render.Painter,
-    r : Rect,
-  ) -> Unit {
+  marker.on_draw = Some(fn(_w : Widget, p : @render.Painter, r : Rect) -> Unit {
     p.set_fill_color("#FF0000")
     p.fill_rect(0.0, 0.0, r.w, r.h)
   })
@@ -118,11 +114,7 @@ fn strip_scene(kind : String) -> (WindowHost, Widget, Widget) {
   bar.node.set_right(@yoga.fixed(0.0))
   bar.node.set_width(@yoga.fixed(8.0))
   bar.node.set_height(@yoga.fixed(120.0))
-  bar.on_draw = Some(fn(
-    _w : Widget,
-    p : @render.Painter,
-    r : Rect,
-  ) -> Unit {
+  bar.on_draw = Some(fn(_w : Widget, p : @render.Painter, r : Rect) -> Unit {
     p.set_fill_color("#FFFF00")
     p.fill_rect(0.0, 0.0, r.w, r.h)
   })
@@ -179,7 +171,8 @@ test "滚动条带快路径：普通滚动容器（ui-scroll-view）同样命中
 }
 
 ///|
-test "滚动条带快路径：视口里多了外来子件就退回普通重绘" {  host_reset()
+test "滚动条带快路径：视口里多了外来子件就退回普通重绘" {
+  host_reset()
   let (a, vp, inner) = strip_scene("ui-scroll-view")
   // 模拟调用方往视口挂浮层：结构白名单不认，条带宽高比整块平移更安全
   let extra = Widget::new()
@@ -277,11 +270,7 @@ test "滚动条带快路径：视口描边页逐帧与整幅重绘一致" {
     let card = Widget::new()
     card.node.set_width(@yoga.percent(100.0))
     card.node.set_height(@yoga.fixed(166.0))
-    card.on_draw = Some(fn(
-      _w : Widget,
-      p : @render.Painter,
-      r : Rect,
-    ) -> Unit {
+    card.on_draw = Some(fn(_w : Widget, p : @render.Painter, r : Rect) -> Unit {
       // 卡片占 150 高、四周留 16 的页边与间距：页面底色从缝里露出来
       p.set_fill_color(if i % 2 == 0 { "#FFFFFF" } else { "#FBFBFA" })
       p.fill_round_rect(16.0, 0.0, r.w - 32.0, 150.0, 6.0)
@@ -335,8 +324,7 @@ test "滚动条带快路径：视口描边页逐帧与整幅重绘一致" {
         let i = (y * want.width + x) * 4
         let mut d = 0
         for k = 0; k < 4; k = k + 1 {
-          let diff = (got.data[i + k].to_int() - want.data[i + k].to_int())
-            .abs()
+          let diff = (got.data[i + k].to_int() - want.data[i + k].to_int()).abs()
           if diff > d {
             d = diff
           }
@@ -369,5 +357,8 @@ test "滚动条带快路径：视口描边页逐帧与整幅重绘一致" {
       msg="off=\{target} 第 \{widest_y} 行有 \{widest} 个差异像素（成行差异即横纹）",
     )
   }
-  assert_true(strip_hits.val > 0, msg="这段序列一次条带快路径都没命中")
+  assert_true(
+    strip_hits.val > 0,
+    msg="这段序列一次条带快路径都没命中",
+  )
 }

@@ -15,8 +15,12 @@ fn frame_regs_reset() -> Unit {
 test "检查目标窗优先档：设了读指定窗，目标关了回落最近帧，置 None 还原" {
   host_reset()
   frame_regs_reset()
-  let a1 = test_app(@shell.fake_session(1, @shell.host_new_wid(), true, 800, 600))
-  let a2 = test_app(@shell.fake_session(2, @shell.host_new_wid(), false, 400, 300))
+  let a1 = test_app(
+    @shell.fake_session(1, @shell.host_new_wid(), true, 800, 600),
+  )
+  let a2 = test_app(
+    @shell.fake_session(2, @shell.host_new_wid(), false, 400, 300),
+  )
   host_add_app(a1)
   host_add_app(a2)
   // 模拟 a1 最近上屏：登记里有它的根与位图
@@ -59,7 +63,9 @@ test "检查目标窗优先档：设了读指定窗，目标关了回落最近�
 test "frame_untracked：上屏登记被跳过，最近帧不被顶掉" {
   host_reset()
   frame_regs_reset()
-  let a = test_app(@shell.fake_session(3, @shell.host_new_wid(), true, 800, 600))
+  let a = test_app(
+    @shell.fake_session(3, @shell.host_new_wid(), true, 800, 600),
+  )
   host_add_app(a)
   // untracked 档：登记直接跳过，最近帧还是空
   a.frame_untracked = true

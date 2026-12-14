@@ -12,18 +12,26 @@ test "inspect_socket_path：目录链、文件名与 slug 净化" {
   let q = inspect_socket_path("a b/c.d")
   assert_true(q.contains("moonbit-inspect-a_b_c_d."))
   // 超长截断 + 哈希尾
-  let long = inspect_socket_path("x-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+  let long = inspect_socket_path(
+    "x-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  )
   assert_true(long.length() < 140)
 }
 
 ///|
 test "inspect_handle：tree 列头与数据行、未知命令" {
   let t = inspect_handle("tree")
-  assert_true(t.has_prefix("#kind\trole\tname\tid\tparent\tx\ty\tw\th\tstate\tvalue\ttext\tenabled\n"))
+  assert_true(
+    t.has_prefix(
+      "#kind\trole\tname\tid\tparent\tx\ty\tw\th\tstate\tvalue\ttext\tenabled\n",
+    ),
+  )
   assert_true(inspect_handle("nope").has_prefix("error: 未知命令"))
   assert_true(inspect_handle("").has_prefix("error: 空请求"))
   assert_true(inspect_handle("style").has_prefix("error: style 需要 <id>"))
-  assert_true(inspect_handle("style abc").has_prefix("error: style 需要 <id>"))
+  assert_true(
+    inspect_handle("style abc").has_prefix("error: style 需要 <id>"),
+  )
 }
 
 ///|
@@ -50,8 +58,13 @@ test "parse_insp_int：正负与拒非数字" {
 ///|
 test "inspect_handle：style <id> 不在快照给 error；空树 tree 只有列头" {
   // 测试进程没跑过帧同步，快照为空：tree 只剩列头、style 给 not found
-  assert_eq(inspect_handle("tree"), "#kind\trole\tname\tid\tparent\tx\ty\tw\th\tstate\tvalue\ttext\tenabled\n")
-  assert_true(inspect_handle("style 5").has_prefix("error: id 5 不在当前树快照"))
+  assert_eq(
+    inspect_handle("tree"),
+    "#kind\trole\tname\tid\tparent\tx\ty\tw\th\tstate\tvalue\ttext\tenabled\n",
+  )
+  assert_true(
+    inspect_handle("style 5").has_prefix("error: id 5 不在当前树快照"),
+  )
 }
 
 ///|
@@ -114,7 +127,11 @@ test "inspect_handle：highlight 参数校验与无帧档" {
     inspect_handle("highlight abc").has_prefix("error: highlight 需要 <id>"),
   )
   // 空快照：目标 id 不在树里
-  assert_true(inspect_handle("highlight 5").has_prefix("error: id 5 不在当前树快照"))
+  assert_true(
+    inspect_handle("highlight 5").has_prefix(
+      "error: id 5 不在当前树快照",
+    ),
+  )
   // 0 = 取消，不需要帧
   assert_true(inspect_handle("highlight 0").has_prefix("ok highlight off"))
 }
@@ -133,10 +150,10 @@ test "insp_tree_walk：组件视图收模板件藏内部件，子件挂回最近
   let label = @widget.Widget::new()
   label.comp = "ui-text"
   label.kind = "ui-text"
-  @widget.mount_children(
-    stepper,
-    [@widget.node_of(inner_row), @widget.node_of(label)],
-  )
+  @widget.mount_children(stepper, [
+    @widget.node_of(inner_row),
+    @widget.node_of(label),
+  ])
   @widget.mount_children(root, [@widget.node_of(stepper)])
   let out : Array[@widget.A11yNode] = []
   insp_tree_walk(root, 0, false, false, out)
@@ -191,7 +208,9 @@ test "devtls_shortcut_hit：mac ⌘⌥I 与 F12、其余平台仅 F12" {
   assert_true(devtls_shortcut_hit('i'.to_int(), cmd_alt_i, true))
   assert_true(devtls_shortcut_hit(65481, 0, true))
   assert_true(!devtls_shortcut_hit('i'.to_int(), @base.MOD_ALT, true))
-  assert_true(!devtls_shortcut_hit('i'.to_int(), @base.MOD_CTRL | @base.MOD_ALT, true))
+  assert_true(
+    !devtls_shortcut_hit('i'.to_int(), @base.MOD_CTRL | @base.MOD_ALT, true),
+  )
   // 非 mac：仅 F12，⌘⌥I 不收
   assert_true(devtls_shortcut_hit(65481, 0, false))
   assert_true(!devtls_shortcut_hit('i'.to_int(), cmd_alt_i, false))

@@ -9,9 +9,9 @@ supported_targets = "js"
 import {
   "NoahLiu/yoga-mbt/src" @yoga,
   "moonbitlang/core/math",
-  "NoahLiu/native-gui/widget" @widget,
-  "NoahLiu/native-gui/style" @style,
-  "NoahLiu/native-gui/text" @text,
-  "NoahLiu/native-gui/render" @render,
-  "NoahLiu/native-gui/theme" @theme,
+  "NoahLiu/native-gui/widget",
+  "NoahLiu/native-gui/style",
+  "NoahLiu/native-gui/text",
+  "NoahLiu/native-gui/render",
+  "NoahLiu/native-gui/theme",
 }

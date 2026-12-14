@@ -23,7 +23,11 @@ const PACING_BUCKETS : Int32 = 1000
 /// 拖到秒级。下限 50ms 兜住刷新率读不到时的 60Hz 假设。
 fn pacing_idle_us() -> Int64 {
   let v = g_frame_prof.budget_us * 4L
-  if v < 50000L { 50000L } else { v }
+  if v < 50000L {
+    50000L
+  } else {
+    v
+  }
 }
 
 ///|

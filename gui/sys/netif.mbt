@@ -36,11 +36,9 @@ fn netif_is_rfc1918(ip : String) -> Bool {
     return false
   }
   // 172.16 ～ 172.31：第二段是 16~31 才算
-  match (ip[4:]).find(".") {
+  match ip[4:].find(".") {
     Some(i) => {
-      let second = @string.parse_int(ip[4 : 4 + i]) catch {
-        _ => -1
-      }
+      let second = @string.parse_int(ip[4:4 + i]) catch { _ => -1 }
       second >= 16 && second <= 31
     }
     None => false

@@ -85,13 +85,12 @@ test {
     }
     Err(NfUnsupported) =>
       println("notify: skip（会话总线/通知服务不可用）")
-    Err(NfFailed(m)) => {
+    Err(NfFailed(m)) =>
       // 真总线的环境构成三平台千差万别（CI runner 没装通知服务报 ServiceUnknown；
       // 桌面机经 dbus-run-session 临时总线，桌面服务可能被自动激活后不应答，
       // 实测过 gdbus.timeout 与激活失败的其他错误文本）——错误文本不可枚举，
       // Err 一律按环境缺项打印跳过、不当成代码失败；语义正确性归真机人工清单。
       println("notify: skip（通知服务不可用：\{m}）")
-    }
   }
 }
 

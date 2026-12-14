@@ -17,17 +17,26 @@ fn tf_bm(w : @widget.Widget, wpx : Int32, hpx : Int32) -> @render.Bitmap {
 test "hover 放大：溢出带越过 row 矩形仍可见（演示页复刻）" {
   @theme.theme_apply(@theme.default_theme())
   let card_w : Ref[@widget.Widget?] = Ref(None)
-  let card = view([text("悬停放大")], width=150.0, height=64.0, class=[
-    @style.style(
-      background_color="#f0f0f0",
-      border_color="#888888",
-      border_width=1.0,
-      border_radius=8.0,
-      transition_ms=0.0,
-    ).hover(scale_x=2.0, scale_y=2.0),
-  ], handle=fn(w) { card_w.val = Some(w) })
+  let card = view(
+    [text("悬停放大")],
+    width=150.0,
+    height=64.0,
+    class=[
+      @style.style(
+        background_color="#f0f0f0",
+        border_color="#888888",
+        border_width=1.0,
+        border_radius=8.0,
+        transition_ms=0.0,
+      ).hover(scale_x=2.0, scale_y=2.0),
+    ],
+    handle=fn(w) { card_w.val = Some(w) },
+  )
   let (_root, page) = mounted(
-    view([row([card], column_gap=24.0, align_items=@yoga.AlignItems::Center)], padding=20.0),
+    view(
+      [row([card], column_gap=24.0, align_items=@yoga.AlignItems::Center)],
+      padding=20.0,
+    ),
     400.0,
     140.0,
   )

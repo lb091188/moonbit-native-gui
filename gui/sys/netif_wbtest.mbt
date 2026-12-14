@@ -39,6 +39,9 @@ test "netif：真机枚举读数（结果随环境打印记录）" {
       println("netif: lan=\{ip}")
       assert_true(netif_is_rfc1918(ip))
     }
-    None => println("netif: lan=无候选（无网卡或无私网地址的环境是正常读数）")
+    None =>
+      println(
+        "netif: lan=无候选（无网卡或无私网地址的环境是正常读数）",
+      )
   }
 }

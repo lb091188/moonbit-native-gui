@@ -1098,7 +1098,7 @@ pub fn Painter::clip_bounds(self : Painter) -> (Int32, Int32, Int32, Int32) {
 /// 当前 save 栈深度（诊断）：帧末非零说明某控件 save/restore 不配对，平移
 /// 与裁剪会泄漏给后续兄弟（真机「悬停局部重绘后内容整体偏移/被裁」的
 /// 头号嫌疑）。
-pub fn Painter::stack_depth(self : Painter) -> Int {
+pub fn Painter::stack_depth(self : Painter) -> Int32 {
   self.stack.length()
 }
 
@@ -1124,9 +1124,9 @@ pub fn Painter::rect_in_clip(
   let x1 = ax.max(bx)
   let y1 = ay.max(by)
   !(x1 <= s.clip_x0.to_double() ||
-    x0 >= s.clip_x1.to_double() ||
-    y1 <= s.clip_y0.to_double() ||
-    y0 >= s.clip_y1.to_double())
+  x0 >= s.clip_x1.to_double() ||
+  y1 <= s.clip_y0.to_double() ||
+  y0 >= s.clip_y1.to_double())
 }
 
 ///|

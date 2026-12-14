@@ -1,6 +1,7 @@
 // 关键帧时间轴回归：分段插值、三种循环形态、Once 落定、与 style_for 的接线。
 
 ///|
+
 ///|
 /// "#rrggbb" 的红通道 ≥ 0xf0（近白判定）。
 fn hex_first_ge_f0(h : String) -> Bool {
@@ -17,9 +18,15 @@ fn hex_first_ge_f0(h : String) -> Bool {
 fn tl_of(frames : Array[(Double, Style)], mode : KfLoop) -> Timeline {
   let fs : Array[Keyframe] = []
   for f in frames {
-    fs.push({ at_ms: f.0, style: f.1 })
+    fs.push({ at_ms: f.0, style: f.1, })
   }
-  { frames: fs, dur: fs[fs.length() - 1].at_ms, mode, start: 1000, finished: false }
+  {
+    frames: fs,
+    dur: fs[fs.length() - 1].at_ms,
+    mode,
+    start: 1000,
+    finished: false,
+  }
 }
 
 ///|
@@ -75,13 +82,10 @@ test "kf_progress：Loop 取模回卷，PingPong 折返" {
 test "kf_step：Once 到点落定（末帧仍盖），kf_running 翻假" {
   let w = @widget.Widget::new()
   apply(w, style(background_color="#ff0000"))
-  animate(
-    w,
-    [
-      { at_ms: 0.0, style: style(background_color="#ffffff") },
-      { at_ms: 100.0, style: style(background_color="#000000") },
-    ],
-  )
+  animate(w, [
+    { at_ms: 0.0, style: style(background_color="#ffffff"), },
+    { at_ms: 100.0, style: style(background_color="#000000"), },
+  ])
   assert_true(kf_running(w.id))
   // 刚起轴：e≈0 取首帧附近的近白（真实时钟下起轴到断言间会走几毫秒）
   let near0 = hex_of(style_for(w).background_color)
@@ -95,14 +99,11 @@ test "kf_step：Once 到点落定（末帧仍盖），kf_running 翻假" {
 ///|
 test "animate：少于两帧或零时长不立轴" {
   let w = @widget.Widget::new()
-  animate(w, [{ at_ms: 0.0, style: style(background_color="#ffffff") }])
+  animate(w, [{ at_ms: 0.0, style: style(background_color="#ffffff"), }])
   assert_true(!kf_running(w.id))
-  animate(
-    w,
-    [
-      { at_ms: 0.0, style: style(background_color="#ffffff") },
-      { at_ms: 0.0, style: style(background_color="#000000") },
-    ],
-  )
+  animate(w, [
+    { at_ms: 0.0, style: style(background_color="#ffffff"), },
+    { at_ms: 0.0, style: style(background_color="#000000"), },
+  ])
   assert_true(!kf_running(w.id))
 }

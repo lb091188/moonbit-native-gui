@@ -832,13 +832,13 @@ fn icon_for(
 pub fn menu(
   items : Array[String],
   selected : @base.Store[String],
-  icons? : Array[(String, @icons.IconKind)] = [],
-  labels? : Array[(String, String)] = [],
-  label_of? : (String) -> String = fn(_k) { "" },
-  focusable? : Bool = false,
-  width? : Double = 180.0,
-  class? : Array[@style.Style] = [],
-  handle? : (@widget.Widget) -> Unit = default_handle,
+  icons~ : Array[(String, @icons.IconKind)] = [],
+  labels~ : Array[(String, String)] = [],
+  label_of~ : (String) -> String = fn(_k) { "" },
+  focusable~ : Bool = false,
+  width~ : Double = 180.0,
+  class~ : Array[@style.Style] = [],
+  handle~ : (@widget.Widget) -> Unit = default_handle,
 ) -> @widget.Node {
   let nodes : Array[@widget.Node] = []
   let n = items.length()
@@ -860,7 +860,7 @@ pub fn menu(
           }
         },
         skin=paint_subset(class),
-        focusable=focusable,
+        focusable~,
         step=fn(d : Int32) {
           // 环绕换选：方向键的落点与点击一致（换 selected 本身）
           selected.set(items[((idx + d) % n + n) % n])
@@ -1004,17 +1004,12 @@ pub fn menu_sections(
     blocks.push(head)
     blocks.push(@widget.node_of(body))
   }
-  view(
-    blocks,
-    row_gap=2.0,
-    padding=6.0,
-    width~,
-    class~,
-    handle=fn(w : @widget.Widget) -> Unit {
-      follow_store_at(w, selected)
-      handle(w)
-    },
-  )
+  view(blocks, row_gap=2.0, padding=6.0, width~, class~, handle=fn(
+    w : @widget.Widget,
+  ) -> Unit {
+    follow_store_at(w, selected)
+    handle(w)
+  })
 }
 
 ///|

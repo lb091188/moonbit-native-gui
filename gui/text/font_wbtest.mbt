@@ -161,7 +161,9 @@ test "盒内垂直对齐：start < center < end，且 center 居盒中" {
 ///|
 test "AttributedText：属性面与包围盒" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档量不出真包围盒）")
+    println(
+      "text: skip [需真后端]（回退估算档量不出真包围盒）",
+    )
     return
   }
   let at = AttributedText::new("hello world")

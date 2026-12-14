@@ -63,7 +63,13 @@ pub fn animate(
   if dur <= 0.0 {
     return
   }
-  timelines.set(w.id, { frames: fs, dur, mode, start: @shell.now_ms(), finished: false })
+  timelines.set(w.id, {
+    frames: fs,
+    dur,
+    mode,
+    start: @shell.now_ms(),
+    finished: false,
+  })
   // 轴涉及的 transform 字段置「样式管过」位：停轴/回落时槽刷新才把槽回恒等，
   // 否则槽卡在最后一帧的值上（样式基块没写这些字段、style_for 出 None 不回落）
   let mut mask = w.tr_style_mask
@@ -126,9 +132,7 @@ fn kf_progress(tl : Timeline, now : Int64) -> Style {
     e = 0.0
   }
   match tl.mode {
-    Once => if e > tl.dur {
-      e = tl.dur
-    }
+    Once => if e > tl.dur { e = tl.dur }
     Loop => e = e % tl.dur
     PingPong => {
       let c = e % (tl.dur * 2.0)

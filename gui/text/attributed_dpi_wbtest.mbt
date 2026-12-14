@@ -5,7 +5,9 @@
 ///|
 test "富文本会话按倍率放大字号：量高同比放大" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档建不了富文本会话）")
+    println(
+      "text: skip [需真后端]（回退估算档建不了富文本会话）",
+    )
     return
   }
   let at = AttributedText::new("Hello 你好")

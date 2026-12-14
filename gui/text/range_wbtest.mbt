@@ -116,7 +116,9 @@ test "字节下标：多字节文本切在字节上而不是字符上" {
 ///|
 test "字号区间：抬高包围盒高度且不超过无区间时的一半宽度" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档量不出真包围盒）")
+    println(
+      "text: skip [需真后端]（回退估算档量不出真包围盒）",
+    )
     return
   }
   let plain = AttributedText::new("Ag", wrap=false)
@@ -157,7 +159,9 @@ test "后设的区间覆盖先设的" {
 ///|
 test "越界区间与非法输入都不炸、不落像素" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档画不出字形，墨迹断言不可比）")
+    println(
+      "text: skip [需真后端]（回退估算档画不出字形，墨迹断言不可比）",
+    )
     return
   }
   let at = AttributedText::new("hi", wrap=false)
@@ -175,7 +179,9 @@ test "越界区间与非法输入都不炸、不落像素" {
 ///|
 test "区间不改变无颜色时的绘制语义（空文本、空盒）" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档画不出字形，绘制返值不可比）")
+    println(
+      "text: skip [需真后端]（回退估算档画不出字形，绘制返值不可比）",
+    )
     return
   }
   let at = AttributedText::new("", wrap=false)

@@ -120,7 +120,8 @@ fn anim_clock_reschedule(now : Int64) -> Unit {
     g_anim_wake.val = -1L
     return
   }
-  if g_anim_wake.val == next_wake && g_anim_wake_gen.val == @shell.timer_hooks_generation() {
+  if g_anim_wake.val == next_wake &&
+    g_anim_wake_gen.val == @shell.timer_hooks_generation() {
     return
   }
   // 本帧已经在走（滚动等场合）：蹭帧对齐，不再排定时器——帧本来就要发生，

@@ -3,7 +3,7 @@
 // 并聚焦一个文本框后才真投，面向真机验证；CI 与日常 moon test 都不碰。
 
 ///|
-fn chunks_units(c : Bytes) -> Int {
+fn chunks_units(c : Bytes) -> Int32 {
   c.length() / 2
 }
 
@@ -16,10 +16,12 @@ fn chunks_roundtrip(chunks : Array[Bytes]) -> String {
   out
 }
 
+///|
 test "inject_chunks：空串给零片" {
   assert_eq(inject_chunks("").length(), 0)
 }
 
+///|
 test "inject_chunks：中文按 20 单元分片" {
   // 26 个汉字，每字一个 UTF-16 单元 → 20 + 6
   let text = "一二三四五六七八九十甲乙丙丁戊己庚壬子丑寅卯辰巳午未"
@@ -30,6 +32,7 @@ test "inject_chunks：中文按 20 单元分片" {
   assert_eq(chunks_roundtrip(chunks), text)
 }
 
+///|
 test "inject_chunks：emoji 代理对不劈开" {
   // 10 个 emoji 各占两个单元，恰好一片 20
   let ten = "😀😀😀😀😀😀😀😀😀😀"
@@ -46,6 +49,7 @@ test "inject_chunks：emoji 代理对不劈开" {
   assert_eq(chunks_roundtrip(two), mixed)
 }
 
+///|
 test "inject_chunks：中英混合回环" {
   let text = "注入测试 abc 😀 你好 🚀 moonbit"
   let chunks = inject_chunks(text)
@@ -56,9 +60,12 @@ test "inject_chunks：中英混合回环" {
   }
 }
 
+///|
 test "inject_text：真机回环（NATIVEGUI_INJECT_EVB=1 才投）" {
   if @env.get_env_var("NATIVEGUI_INJECT_EVB") != Some("1") {
-    println("inject: skip（默认不投；设 NATIVEGUI_INJECT_EVB=1 并聚焦一个文本框后重跑）")
+    println(
+      "inject: skip（默认不投；设 NATIVEGUI_INJECT_EVB=1 并聚焦一个文本框后重跑）",
+    )
     return
   }
   if !inject_available() {

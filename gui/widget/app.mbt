@@ -227,7 +227,11 @@ fn prof_budget_once() -> Unit {
     prof_budget_done.val = true
     let hz = @win.display_hz()
     @base.prof_set_budget_us(
-      if hz > 0 { 1000000L / hz.to_int64() } else { 16667L },
+      if hz > 0 {
+        1000000L / hz.to_int64()
+      } else {
+        16667L
+      },
     )
   }
 }
@@ -274,9 +278,18 @@ fn app_window(
   popup_of : @win.Window?,
   place : (Int32, Int32)?,
   popup_focus~ : Bool = false,
+  show~ : Bool = true,
 ) -> WindowHost? {
   match
-    @shell.session_open(width, height, title, popup_of, place, popup_focus~) {
+    @shell.session_open(
+      width,
+      height,
+      title,
+      popup_of,
+      place,
+      popup_focus~,
+      show~,
+    ) {
     None => None
     Some(session) => {
       let root = Widget::new()
@@ -398,9 +411,10 @@ pub fn WindowHost::open_window(
   width : Int32,
   height : Int32,
   title : String,
+  show~ : Bool = true,
 ) -> WindowHost? {
   let _ = self
-  app_window(width, height, title, None, None)
+  app_window(width, height, title, None, None, show~)
 }
 
 ///|
@@ -650,11 +664,7 @@ fn blur_rect_hit(w : Widget, rect : Rect) -> Bool {
 fn WindowHost::mark_widget_rect(self : WindowHost, w : Widget) -> Unit {
   self.session.dirty = true
   let r = w.transform_expanded_rect(w.rect)
-  self.dirty_rect = accept_widget_rect(
-    self.dirty_full,
-    self.dirty_rect,
-    r,
-  )
+  self.dirty_rect = accept_widget_rect(self.dirty_full, self.dirty_rect, r)
   if !self.dirty_full {
     let hits : Array[Rect] = []
     fn walk(w : Widget) -> Unit {
@@ -692,7 +702,11 @@ fn host_scroll_touch(viewport_id : Int32) -> Unit {
 ///|
 /// 滚动重绘：按视口控件局部置脏，并记下位移供条带快路径判定（未安装滚动
 /// 钩子时由 `@widget.scroll_repaint` 回退整窗）。
-fn host_scroll_repaint(viewport_id : Int32, dy : Double, extent : Double) -> Unit {
+fn host_scroll_repaint(
+  viewport_id : Int32,
+  dy : Double,
+  extent : Double,
+) -> Unit {
   for a in host_windows() {
     match a.root.by_id(viewport_id) {
       Some(w) => a.mark_scroll(w, dy, extent)
@@ -1030,8 +1044,16 @@ pub fn raw_to_event(
       x: xf,
       y: yf,
       // 精确滚量优先（Windows delta/120、GTK smooth、mac 触控板），零则回退方向刻度
-      dx: if dx_f != 0.0 { dx_f } else { button.to_double() },
-      dy: if dy_f != 0.0 { dy_f } else { axis.to_double() },
+      dx: if dx_f != 0.0 {
+        dx_f
+      } else {
+        button.to_double()
+      },
+      dy: if dy_f != 0.0 {
+        dy_f
+      } else {
+        axis.to_double()
+      },
       mods,
     })
   } else {
@@ -1067,7 +1089,17 @@ pub fn WindowHost::test_pump_pointer(
   y : Int32,
   button : Int32,
 ) -> Unit {
-  self.route({ code, keysym: 0, mods: 0, x, y, button, axis: 0, dx_f: 0.0, dy_f: 0.0, })
+  self.route({
+    code,
+    keysym: 0,
+    mods: 0,
+    x,
+    y,
+    button,
+    axis: 0,
+    dx_f: 0.0,
+    dy_f: 0.0,
+  })
 }
 
 ///|
@@ -1473,6 +1505,8 @@ let canvas_rebuilds : Ref[Int32] = Ref(0)
 ///|
 /// NATIVEGUI_PROF=1 的周期读数：上次打印的时刻与 a11y 对账的上次时刻。
 let prof_log_last : Ref[Int64] = Ref(0)
+
+///|
 let a11y_sync_last : Ref[Int64] = Ref(0)
 
 ///|
@@ -1485,7 +1519,7 @@ let g_strip_snapshot : Ref[@render.Bitmap?] = Ref(None)
 /// 设备像素对齐判据：值离最近的整数不到百分之一像素。
 fn dev_int_ok(v : Double) -> Bool {
   let r = v.round()
-  (v - r) > -0.01 && (v - r) < 0.01
+  v - r > -0.01 && v - r < 0.01
 }
 
 ///|
@@ -1606,7 +1640,7 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
         Some(v) => {
           let vr = v.rect
           let dyi = sdy.round()
-          let int_ok = (sdy - dyi) > -0.01 && (sdy - dyi) < 0.01
+          let int_ok = sdy - dyi > -0.01 && sdy - dyi < 0.01
           let same = cr.x == vr.x &&
             cr.y == vr.y &&
             cr.w == vr.w &&
@@ -1678,18 +1712,18 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
       let ad = if sdy > 0.0 { sdy } else { 0.0 - sdy }
       let band_h = ad + ext + ink
       let band : Rect = if sdy > 0.0 {
-        { x: vr.x, y: vr.y, w: vr.w, h: band_h }
+        { x: vr.x, y: vr.y, w: vr.w, h: band_h, }
       } else {
-        { x: vr.x, y: vr.y + vr.h - band_h, w: vr.w, h: band_h }
+        { x: vr.x, y: vr.y + vr.h - band_h, w: vr.w, h: band_h, }
       }
-      let sb : Rect = { x: vr.x + vr.w - 12.0, y: vr.y, w: 12.0, h: vr.h }
+      let sb : Rect = { x: vr.x + vr.w - 12.0, y: vr.y, w: 12.0, h: vr.h, }
       // 视口描边/底色随整块平移：新露条带在另一端，对侧的边线被移出后要补画；
       // 补线高度取 2 行与墨迹宽度的较大值
       let edge_h = if ink > 2.0 { ink } else { 2.0 }
       let edge : Rect = if sdy > 0.0 {
-        { x: vr.x, y: vr.y + vr.h - edge_h, w: vr.w, h: edge_h }
+        { x: vr.x, y: vr.y + vr.h - edge_h, w: vr.w, h: edge_h, }
       } else {
-        { x: vr.x, y: vr.y, w: vr.w, h: edge_h }
+        { x: vr.x, y: vr.y, w: vr.w, h: edge_h, }
       }
       paint_clipped(self.root, p, band)
       paint_clipped(self.root, p, sb)
@@ -1750,8 +1784,7 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
   match @env.get_env_var("NATIVEGUI_FRAME_DUMP") {
     Some(dir) =>
       if dir.length() > 0 && frame_dump_seq.val < 300 {
-        let path =
-          dir +
+        let path = dir +
           "/frame-" +
           frame_dump_seq.val.to_string() +
           "_d" +
@@ -1851,11 +1884,7 @@ pub fn inspect_target_set(h : WindowHost?) -> Unit {
 /// 取数窗裁决：指定窗还活着回指定窗，否则 None（调用方回落最近帧登记）。
 fn inspect_target_alive() -> WindowHost? {
   match g_inspect_target.val {
-    Some(h) => if h.is_running() {
-      Some(h)
-    } else {
-      None
-    }
+    Some(h) => if h.is_running() { Some(h) } else { None }
     None => None
   }
 }
@@ -1886,6 +1915,7 @@ pub fn last_frame_bitmap() -> (@render.Bitmap?, String) {
 ///|
 /// 最近一帧的窗口根控件：指定窗活着取指定窗根（整页重画用），否则回落
 /// 最近帧登记；都没上过帧给 None。
+
 ///|
 /// web 端帧根登记口：webshell 挂页后把根控件记进最近帧位——anim 表的
 /// 可见性复核（`last_frame_root`）在无 WindowHost 的 web 环境据此取根。

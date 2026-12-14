@@ -4,9 +4,9 @@ supported_targets = "js"
 
 import {
   "NoahLiu/yoga-mbt/src" @yoga,
-  "NoahLiu/native-gui/widget" @widget,
-  "NoahLiu/native-gui/theme" @theme,
+  "NoahLiu/native-gui/widget",
+  "NoahLiu/native-gui/theme",
   "NoahLiu/native-gui/shell",
-  "NoahLiu/native-gui/web/dommap" @dommap,
-  "NoahLiu/native-gui/web/sysweb" @sysweb,
+  "NoahLiu/native-gui/web/dommap",
+  "NoahLiu/native-gui/web/sysweb",
 }

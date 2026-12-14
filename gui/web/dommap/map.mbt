@@ -25,6 +25,8 @@ pub struct Snap {
 pub struct Mapper {
   /// 映射器自己的根容器（挂在挂载点内，语义树的第一层）。
   priv frame_el : Element
+  /// 重排锚的哨兵（无锚时传它 + has_anchor=false）。
+  priv sentinel : Element
   els : Map[Int32, Element]
   prev : Map[Int32, Snap]
 }
@@ -40,7 +42,7 @@ pub fn Mapper::new(root_el : Element) -> Mapper {
   el_set_style_prop(frame, "flex-direction", "column")
   el_set_style_prop(frame, "min-height", "100vh")
   el_append(root_el, frame)
-  { frame_el: frame, els: Map([]), prev: Map([]) }
+  { frame_el: frame, sentinel: frame, els: Map([]), prev: Map([]), }
 }
 
 ///|
@@ -79,12 +81,16 @@ fn snap_of(w : @widget.Widget) -> Snap {
   for k in w.kids {
     kids.push(k.id)
   }
-  { text, css, cls, role: w.role, state, kids }
+  { text, css, cls, role: w.role, state, kids, }
 }
 
 ///|
 /// 递归建子树（挂载期全量；结构档的新建也走这里）。
-fn Mapper::build(self : Mapper, w : @widget.Widget, parent_el : Element) -> Element {
+fn Mapper::build(
+  self : Mapper,
+  w : @widget.Widget,
+  parent_el : Element,
+) -> Element {
   let el = el_create(dom_tag_of(w.kind))
   // id 与 kind 落属性：devtools 定位与 keyed 对号共用
   el_set_attr(el, "data-wid", w.id.to_string())
@@ -107,8 +113,13 @@ fn Mapper::build(self : Mapper, w : @widget.Widget, parent_el : Element) -> Elem
   if !w.enabled {
     el_set_attr(el, "aria-disabled", "true")
   }
-  if s.text.length() > 0 && w.role != "text" && w.kind != "ui-text" {
-    el_set_attr(el, "aria-label", s.text)
+  if s.text.length() > 0 {
+    if w.kind == "ui-text" || w.role == "text" {
+      // 文本件：正文进 textContent（可选中、可被读屏直读）
+      el_set_text(el, s.text)
+    } else {
+      el_set_attr(el, "aria-label", s.text)
+    }
   }
   let _ = self.els.set(w.id, el)
   let _ = self.prev.set(w.id, s)
@@ -174,7 +185,7 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   // walk：收集本帧全部快照（先 walk 后 apply——半帧抖动防线）
   let touched : Map[Int32, Snap] = Map([])
   let alive : Map[Int32, Bool] = Map([])
-  fn walk(w : @widget.Widget, depth : Int) -> Unit {
+  fn walk(w : @widget.Widget, depth : Int32) -> Unit {
     ignore(depth)
     let s = snap_of(w)
     let _ = touched.set(w.id, s)
@@ -290,27 +301,30 @@ fn Mapper::reconcile(
     None => ()
   }
   // 按新序重排（从后往前 insertBefore：anchor 链成目标序）
-  let mut anchor : Element? = None
+  // anchor 哨兵形态：has_anchor=false 时 js 侧按 append 处理
+  let mut anchor = self.sentinel
+  let mut has_anchor = false
   let mut i = target.length() - 1
   while i >= 0 {
     let kid_id = target[i]
     match self.els.get(kid_id) {
       Some(ke) => {
-        el_insert_before(parent_el, ke, anchor)
-        anchor = Some(ke)
+        el_insert_before2(parent_el, ke, has_anchor, anchor)
+        anchor = ke
+        has_anchor = true
       }
-      None => {
+      None =>
         // 新建：找 widget 子件递归 build（插到锚前）
         for k in w.kids {
           if k.id == kid_id {
             let ne = self.build(k, parent_el)
-            el_insert_before(parent_el, ne, anchor)
-            anchor = Some(ne)
+            el_insert_before2(parent_el, ne, has_anchor, anchor)
+            anchor = ne
+            has_anchor = true
             changes += 1
             break
           }
         }
-      }
     }
     i -= 1
   }
@@ -323,7 +337,11 @@ fn Mapper::reconcile(
 
 ///|
 /// 摘除子树的登记账（DOM 节点由父层 remove，登记表随账清）。
-fn Mapper::drop_subtree(self : Mapper, id : Int32, alive : Map[Int32, Bool]) -> Unit {
+fn Mapper::drop_subtree(
+  self : Mapper,
+  id : Int32,
+  alive : Map[Int32, Bool],
+) -> Unit {
   let _ = alive.set(id, false)
   let _ = self.els.remove(id)
   let _ = self.prev.remove(id)

@@ -210,9 +210,17 @@ fn a11y_walk(w : Widget, parent : Int32, out : Array[A11yNode]) -> Unit {
   out.push({
     id: w.id,
     parent,
-    role: if w.role == "" && w.comp != "" { "group" } else { w.role },
+    role: if w.role == "" && w.comp != "" {
+      "group"
+    } else {
+      w.role
+    },
     kind: w.kind,
-    name: if w.name == "" && w.comp != "" { w.comp } else { w.name },
+    name: if w.name == "" && w.comp != "" {
+      w.comp
+    } else {
+      w.name
+    },
     state,
     value,
     text: match w.a11y_text_now() {
@@ -393,13 +401,13 @@ pub fn a11y_action_dispatch(
         let cy = w.rect.y + w.rect.h / 2.0
         let down = route_pointer(
           root,
-          { kind: Down, x: cx, y: cy, button: 0, mods: 0 },
+          { kind: Down, x: cx, y: cy, button: 0, mods: 0, },
           hover,
           capture,
         )
         route_pointer(
           root,
-          { kind: Up, x: cx, y: cy, button: 0, mods: 0 },
+          { kind: Up, x: cx, y: cy, button: 0, mods: 0, },
           down.0,
           down.1,
         )

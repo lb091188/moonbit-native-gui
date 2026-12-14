@@ -1,0 +1,11 @@
+// web_probe/web_hello：批 1 端到端探针——hello 页面（.mng 生成码）经 gui/web
+// 跑进真浏览器。手工形态的 mng dev web 等价物：入口 main + 宿主 html + 本地
+// http 服务；跑法见 index.html 头注释。
+import {
+  "NoahLiu/native-gui/web/webshell" @webshell,
+  "NoahLiu/native-gui-examples-hello/pages" @pages,
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "js"

@@ -18,12 +18,10 @@ import {
 // web 交付端批 0：开 js 目标——extern "c" 声明抽到 ffi_native.mbt（仅 native 编译），
 // js 侧同名安全值降级在 ffi_js.mbt（js 下无 cairo / 平台图片解码，上层按空句柄
 // 与 ok 标志自然回落纯 MoonBit 光栅路径，不崩）。
+
 supported_targets = "+native+js"
 
 options(
   "native-stub": [ "stub.c", "d2d_render.cpp" ],
-  targets: {
-    "ffi_native.mbt": [ "native" ],
-    "ffi_js.mbt": [ "js" ],
-  },
+  targets: { "ffi_native.mbt": [ "native" ], "ffi_js.mbt": [ "js" ] },
 )

@@ -13,7 +13,10 @@ test "视图① aspect_ratio：定高 30 比率 2 挂载后量得宽 60" {
       let kid = @widget.Widget::new()
       kid.name = "ar"
       w.append_child(kid)
-      @style.apply(kid, @style.merge_all([@style.style(height=30.0, aspect_ratio=2.0)]))
+      @style.apply(
+        kid,
+        @style.merge_all([@style.style(height=30.0, aspect_ratio=2.0)]),
+      )
       w
     }),
     120.0,
@@ -202,13 +205,10 @@ test "视图⑤ 关键帧：起轴即画首帧近白" {
     None => abort("卡片没挂上")
   }
   assert_true(!@style.kf_running(card.id))
-  @style.animate(
-    card,
-    [
-      { at_ms: 0.0, style: @style.style(background_color="#ffffff") },
-      { at_ms: 500.0, style: @style.style(background_color="#000000") },
-    ],
-  )
+  @style.animate(card, [
+    { at_ms: 0.0, style: @style.style(background_color="#ffffff"), },
+    { at_ms: 500.0, style: @style.style(background_color="#000000"), },
+  ])
   assert_true(@style.kf_running(card.id))
   t.frame()
   // 首帧近白（真实时钟下起轴到出帧会走几毫秒）
@@ -245,7 +245,9 @@ test "视图⑥ 悬停动态：桶值进槽、溢出可见、移出回落" {
       w.append_child(card)
       @style.apply(
         card,
-        @style.merge_all([@style.style(transition_ms=0.0).hover(scale_x=1.2, translate_y=-4.0)]),
+        @style.merge_all([
+          @style.style(transition_ms=0.0).hover(scale_x=1.2, translate_y=-4.0),
+        ]),
       )
       card_ref.val = Some(card)
       w
@@ -302,13 +304,10 @@ test "视图⑦ 关键帧 rotate：轴上进槽、停轴回落" {
     None => abort("卡片没挂上")
   }
   // 帧序起轴即 90°（起轴时刻 e=0 取首帧，断言不与时钟抖动纠缠）
-  @style.animate(
-    card,
-    [
-      { at_ms: 0.0, style: @style.style(rotate=90.0) },
-      { at_ms: 100.0, style: @style.style(rotate=0.0) },
-    ],
-  )
+  @style.animate(card, [
+    { at_ms: 0.0, style: @style.style(rotate=90.0), },
+    { at_ms: 100.0, style: @style.style(rotate=0.0), },
+  ])
   t.frame()
   let _ = t.rect(t.by_name("kfr"))
   assert_true(card.tr_rot > 0.0 && card.tr_rot <= 90.0)
@@ -470,10 +469,7 @@ test "视图⑩ 毛玻璃增量重绘：帧间像素稳定" {
   p3.end()
   let c3 = bm3.pixel(17, 15)
   let q3 = (c3.r, c3.g, c3.b, c3.a)
-  assert_true(
-    (q2.0 - p1.0).abs() <= 2 &&
-    (q3.0 - p1.0).abs() <= 2,
-  )
+  assert_true((q2.0 - p1.0).abs() <= 2 && (q3.0 - p1.0).abs() <= 2)
   t.finish()
 }
 

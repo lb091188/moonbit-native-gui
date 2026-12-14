@@ -139,7 +139,10 @@ test "rich_text 多行全选：高亮的行盒覆盖与文字行对齐" {
     None => abort("选中态没装起来")
   }
   let boxes = at.line_boxes(ctl.rect.w, ctl.rect.h)
-  assert_true(boxes.length() >= 2, msg="窄盒没折出多行（行盒 \{boxes.length()} 行）")
+  assert_true(
+    boxes.length() >= 2,
+    msg="窄盒没折出多行（行盒 \{boxes.length()} 行）",
+  )
   state.ed.select_all()
   let bm = @render.Bitmap::new(180, 240)
   let p = @render.Painter::new(bm)
@@ -174,7 +177,9 @@ test "rich_text 多行全选：高亮的行盒覆盖与文字行对齐" {
     let px_end = (ctl.rect.x + x1 - 1.0).to_int()
     while px < px_end {
       let (r, g, b, a) = color_of(bm, px, py)
-      if a > 200 && (r - hl.r).abs() < 12 && (g - hl.g).abs() < 12 &&
+      if a > 200 &&
+        (r - hl.r).abs() < 12 &&
+        (g - hl.g).abs() < 12 &&
         (b - hl.b).abs() < 12 {
         hits = hits + 1
       }

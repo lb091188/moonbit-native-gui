@@ -343,8 +343,16 @@ pub fn input(
           @style.color_of(st.background_color, @theme.theme_bg_panel()),
         )
         if rad > 0.0 {
-          p.fill_round_rect4(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0, 0.0, rad, rad,
-            0.0)
+          p.fill_round_rect4(
+            cx - 3.0,
+            1.0,
+            cw + 5.0,
+            r.h - 2.0,
+            0.0,
+            rad,
+            rad,
+            0.0,
+          )
         } else {
           p.fill_rect(cx - 3.0, 1.0, cw + 5.0, r.h - 2.0)
         }

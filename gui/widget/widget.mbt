@@ -270,7 +270,7 @@ pub(all) struct Widget {
   /// 样式落过的变换槽位图（bit0 tx / bit1 ty / bit2 sx / bit3 sy / bit4 rot /
   /// bit5 blur）：绘制期槽刷新回落时只回这些位的恒等值——handle 直设槽的
   /// 惯例不受样式刷新影响。由 `@style` 写。
-  mut tr_style_mask : Int
+  mut tr_style_mask : Int32
   /// 背景模糊半径（样式 `backdrop_blur` 落点）：进本控件先把已画内容的自身
   /// 区域就地糊掉再画自己——毛玻璃。0 = 关。
   mut backdrop_blur_paint : Double
@@ -626,7 +626,11 @@ let g_vis_dirty : Ref[Bool] = Ref(false)
 /// `relayout` 落地——collect_abs 把偏移加进 rect；置脏由滚动链的
 /// `scroll_repaint` 负责。偏移不进 yoga，子树缓存全程有效，滚动帧不再为
 /// 位移付全树重排；collect_abs 当帧走一次全路径重落地。
-pub fn Widget::set_visual_offset(self : Widget, dx : Double, dy : Double) -> Unit {
+pub fn Widget::set_visual_offset(
+  self : Widget,
+  dx : Double,
+  dy : Double,
+) -> Unit {
   if dx != self.visual_off.0 || dy != self.visual_off.1 {
     self.visual_off = (dx, dy)
     g_vis_dirty.val = true
@@ -741,7 +745,11 @@ pub fn Widget::hit_test(self : Widget, px : Double, py : Double) -> Widget? {
 /// 页面控件，同时点击仍走 `hit_test` 照常收到「点外收起」的那一击。
 /// 两个入口分开的理由：同一份几何在「谁作为点击目标」与「谁作为悬停目标」
 /// 上语义不同，合成一个函数就只能二选一。
-pub fn Widget::hover_hit_test(self : Widget, px : Double, py : Double) -> Widget? {
+pub fn Widget::hover_hit_test(
+  self : Widget,
+  px : Double,
+  py : Double,
+) -> Widget? {
   if !self.visible || !self.rect.contains(px, py) {
     return None
   }
@@ -1437,15 +1445,30 @@ fn replay_lift_bands(p : @render.Painter) -> Unit {
     let (w, anc) = item
     let ext = w.transform_expanded_rect(w.rect)
     // 四条带（窗口坐标）：上、下、左、右；空带跳过
-    let band = fn(x : Double, y : Double, bw : Double, bh : Double) -> @base.Rect {
-      { x, y, w: bw, h: bh }
+    let band = fn(
+      x : Double,
+      y : Double,
+      bw : Double,
+      bh : Double,
+    ) -> @base.Rect {
+      { x, y, w: bw, h: bh, }
     }
 
     let bands = [
       band(ext.x, ext.y, ext.w, w.rect.y - ext.y),
-      band(ext.x, w.rect.y + w.rect.h, ext.w, ext.y + ext.h - (w.rect.y + w.rect.h)),
+      band(
+        ext.x,
+        w.rect.y + w.rect.h,
+        ext.w,
+        ext.y + ext.h - (w.rect.y + w.rect.h),
+      ),
       band(ext.x, w.rect.y, w.rect.x - ext.x, w.rect.h),
-      band(w.rect.x + w.rect.w, w.rect.y, ext.x + ext.w - (w.rect.x + w.rect.w), w.rect.h),
+      band(
+        w.rect.x + w.rect.w,
+        w.rect.y,
+        ext.x + ext.w - (w.rect.x + w.rect.w),
+        w.rect.h,
+      ),
     ]
     for b in bands {
       // 提升的只是**层序**，祖先显式 overflow:Hidden 的裁切照旧生效（web 同款：
@@ -1474,6 +1497,7 @@ fn replay_lift_bands(p : @render.Painter) -> Unit {
 /// （嵌套一层就偏一层，第二行的文字会掉到窗口外）。`clip` 是父链累乘的
 /// 有效裁剪（窗口坐标，None = 不裁）——CPU 档它住在 Painter 裁剪栈里，
 /// GPU 档要当数据随 draw 传（`RenderCtx::Gpu` 的 clip 位）。
+
 ///|
 /// 本控件挂了绘制期变换吗（任一 transform 字段离开恒等值）。
 pub fn Widget::has_transform(self : Widget) -> Bool {
@@ -1501,7 +1525,10 @@ pub fn set_paint_style_hook(f : (Widget) -> Unit) -> Unit {
 /// （与 paint_at 里 Painter 调用序同构）。脏区并入与视口剔除都用它——旋转/
 /// 缩放后的内容会越出布局矩形，按原矩形标脏会留残影、按原矩形剔除会整块丢画。
 /// 无变换原样返回。
-pub fn Widget::transform_expanded_rect(self : Widget, r : @base.Rect) -> @base.Rect {
+pub fn Widget::transform_expanded_rect(
+  self : Widget,
+  r : @base.Rect,
+) -> @base.Rect {
   if !self.has_transform() {
     return r
   }
@@ -1515,12 +1542,13 @@ pub fn Widget::transform_expanded_rect(self : Widget, r : @base.Rect) -> @base.R
   let mut x1 = 0.0
   let mut y1 = 0.0
   let mut first = true
-  for (dx, dy) in [
-    (-r.w / 2.0, -r.h / 2.0),
-    (r.w / 2.0, -r.h / 2.0),
-    (-r.w / 2.0, r.h / 2.0),
-    (r.w / 2.0, r.h / 2.0),
-  ] {
+  for
+    (dx, dy) in [
+      (-r.w / 2.0, -r.h / 2.0),
+      (r.w / 2.0, -r.h / 2.0),
+      (-r.w / 2.0, r.h / 2.0),
+      (r.w / 2.0, r.h / 2.0),
+    ] {
     // 先缩放后旋转（绕中心），再整体平移
     let rx = dx * self.tr_sx
     let ry = dy * self.tr_sy
@@ -1547,7 +1575,7 @@ pub fn Widget::transform_expanded_rect(self : Widget, r : @base.Rect) -> @base.R
       }
     }
   }
-  { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+  { x: x0, y: y0, w: x1 - x0, h: y1 - y0, }
 }
 
 ///|
@@ -1624,8 +1652,7 @@ pub fn Widget::paint_at(
   // 误摘）失去判据，Linux / mac / win 三个系统后端统一暴露。按自绘矩形与
   // painter 裁剪框判交；带绘制期变换的控件其变换不进 painter 状态账本，按
   // 画到记（保守）。
-  if
-    self.has_transform() ||
+  if self.has_transform() ||
     p.rect_in_clip(self.rect.x - ox, self.rect.y - oy, self.rect.w, self.rect.h) {
     self.paint_epoch = paint_epoch_ref.val
   }
@@ -1742,13 +1769,7 @@ pub fn Widget::paint_at(
 fn widget_paint_order(kids : Array[Widget]) -> Array[Widget] {
   // 层序键：z 升序；同 z 时带变换的视作略大（排后）。动态 transform（悬停
   // 放大/上浮）每帧重排自动生效，回落恒等即回普通层序。
-  let key_tf = fn(k : Widget) -> Int {
-    if k.has_transform() {
-      1
-    } else {
-      0
-    }
-  }
+  let key_tf = fn(k : Widget) -> Int32 { if k.has_transform() { 1 } else { 0 } }
   let key_gt = fn(a : Widget, b : Widget) -> Bool {
     a.z_index_paint > b.z_index_paint ||
     (a.z_index_paint == b.z_index_paint && key_tf(a) > key_tf(b))

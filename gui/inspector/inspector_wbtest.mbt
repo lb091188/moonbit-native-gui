@@ -7,7 +7,7 @@ fn nd(
   parent : Int32,
   role : String,
   name : String,
-  kind? : String = "",
+  kind~ : String = "",
 ) -> @widget.A11yNode {
   {
     id,

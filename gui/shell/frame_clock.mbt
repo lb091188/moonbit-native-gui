@@ -30,7 +30,11 @@ fn frame_period_us() -> Int64 {
   let hz = @win.display_hz()
   let h = if hz > 0 { hz.to_int64() } else { 60L }
   let p = 1000000L / h
-  if p < 1L { 1L } else { p }
+  if p < 1L {
+    1L
+  } else {
+    p
+  }
 }
 
 ///|

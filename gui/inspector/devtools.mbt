@@ -5,15 +5,15 @@
 
 ///|
 /// 轮询节拍（毫秒）：直调无网络等待，拍只做节流。
-const DEVTLS_TICK_MS : Int = 50
+const DEVTLS_TICK_MS : Int32 = 50
 
 ///|
 /// 树刷新周期（拍数）：50ms × 20 ≈ 1s。
-const DEVTLS_TREE_TICKS : Int = 20
+const DEVTLS_TREE_TICKS : Int32 = 20
 
 ///|
 /// 选中样式重读周期（拍数）：≈1s。
-const DEVTLS_STYLE_TICKS : Int = 20
+const DEVTLS_STYLE_TICKS : Int32 = 20
 
 ///|
 let g_devtls_host : Ref[@widget.WindowHost?] = Ref(None)
@@ -43,8 +43,8 @@ priv struct DevPage {
   mut cur_id : Int32
   mut want_select : Int32
   mut tree_full_sent : Bool
-  mut tick_tree : Int
-  mut tick_style : Int
+  mut tick_tree : Int32
+  mut tick_style : Int32
   mut want_write : String
   mut prefill : Array[String]
   mut expect_prefill : Bool
@@ -79,10 +79,7 @@ fn devtls_new_page() -> DevPage {
 
 ///|
 /// 按 id 找节点下标（树增删后选中按 id 保位）。
-fn devtls_find(
-  nodes : Array[@widget.A11yNode],
-  id : Int32,
-) -> Int32? {
+fn devtls_find(nodes : Array[@widget.A11yNode], id : Int32) -> Int32? {
   let mut i = 0
   while i < nodes.length() {
     if nodes[i].id == id {
@@ -124,16 +121,12 @@ fn devtls_row_label(n : @widget.A11yNode, depth : Int32) -> String {
 
 ///|
 /// 树表行（列：控件，行文本自带 #id）。
-fn devtls_table_rows(
-  nodes : Array[@widget.A11yNode],
-) -> Array[@ui.TableRow] {
+fn devtls_table_rows(nodes : Array[@widget.A11yNode]) -> Array[@ui.TableRow] {
   let depths = insp_depths(nodes)
   let out : Array[@ui.TableRow] = []
   let mut i = 0
   while i < nodes.length() {
-    out.push(
-      @ui.TableRow::make([devtls_row_label(nodes[i], depths[i])]),
-    )
+    out.push(@ui.TableRow::make([devtls_row_label(nodes[i], depths[i])]))
     i += 1
   }
   out
@@ -352,7 +345,9 @@ fn devtls_root(p : DevPage) -> @widget.Node {
   let detail_section = @ui.view(
     [
       @ui.text("详情", class=[@style.text_heading]),
-      @widget.bind_node(p.detail.signal(), fn(items : Array[(String, String)]) -> @widget.Node {
+      @widget.bind_node(p.detail.signal(), fn(
+        items : Array[(String, String)],
+      ) -> @widget.Node {
         if items.length() == 0 {
           return @ui.text("点左侧一行看读数", font_size=12.0, class=[
             @style.text_secondary,
@@ -365,7 +360,11 @@ fn devtls_root(p : DevPage) -> @widget.Node {
   )
   // 样式表单（编辑器五字段直改选中件）+ 全部已设字段只读读数
   let stores : Array[@base.Store[String]] = [
-    p.f_bg, p.f_color, p.f_bc, p.f_bw, p.f_br,
+    p.f_bg,
+    p.f_color,
+    p.f_bc,
+    p.f_bw,
+    p.f_br,
   ]
   let labels = ["背景", "文字", "边框色", "边框宽", "圆角"]
   let form_rows : Array[@widget.Node] = []
@@ -373,11 +372,12 @@ fn devtls_root(p : DevPage) -> @widget.Node {
     form_rows.push(
       @ui.row(
         [
-          @ui.text(labels[k], font_size=12.0, class=[@style.text_secondary],
-            handle=fn(w : @widget.Widget) -> Unit {
-              // label 列最小宽与详情描述一致，输入框起点对齐
-              w.node.set_min_width(@yoga.fixed(64.0))
-            }),
+          @ui.text(labels[k], font_size=12.0, class=[@style.text_secondary], handle=fn(
+            w : @widget.Widget,
+          ) -> Unit {
+            // label 列最小宽与详情描述一致，输入框起点对齐
+            w.node.set_min_width(@yoga.fixed(64.0))
+          }),
           @ui.input(stores[k], width=170.0),
         ],
         column_gap=8.0,
@@ -387,53 +387,47 @@ fn devtls_root(p : DevPage) -> @widget.Node {
   form_rows.push(
     @ui.row(
       [
-        @ui.button(
-          "应用",
-          variant=@ui.Solid,
-          on_click=fn() -> Unit {
-            if p.cur_id == 0 {
-              p.status.set("先在左侧选中一个控件")
-              return
+        @ui.button("应用", variant=@ui.Solid, on_click=fn() -> Unit {
+          if p.cur_id == 0 {
+            p.status.set("先在左侧选中一个控件")
+            return
+          }
+          if p.prefill.length() != 5 {
+            p.status.set("还没读到该控件的样式")
+            return
+          }
+          let pairs : Array[String] = []
+          for k = 0; k < 5; k = k + 1 {
+            let v = stores[k].get()
+            if v != p.prefill[k] {
+              pairs.push(devtls_form_fields[k] + "=" + v)
             }
-            if p.prefill.length() != 5 {
-              p.status.set("还没读到该控件的样式")
-              return
-            }
-            let pairs : Array[String] = []
-            for k = 0; k < 5; k = k + 1 {
-              let v = stores[k].get()
-              if v != p.prefill[k] {
-                pairs.push(devtls_form_fields[k] + "=" + v)
-              }
-            }
-            if pairs.length() == 0 {
-              p.status.set("样式没有改动")
-              return
-            }
-            let b = StringBuilder()
-            b.write_string("style set \{p.cur_id}")
-            for pr in pairs {
-              b.write_string(" \{pr}")
-            }
-            p.want_write = b.to_string()
-          },
-        ),
-        @ui.button(
-          "还原",
-          variant=@ui.Soft,
-          on_click=fn() -> Unit {
-            if p.cur_id == 0 {
-              p.status.set("先在左侧选中一个控件")
-              return
-            }
-            p.want_write = "style reset \{p.cur_id}"
-          },
-        ),
+          }
+          if pairs.length() == 0 {
+            p.status.set("样式没有改动")
+            return
+          }
+          let b = StringBuilder()
+          b.write_string("style set \{p.cur_id}")
+          for pr in pairs {
+            b.write_string(" \{pr}")
+          }
+          p.want_write = b.to_string()
+        }),
+        @ui.button("还原", variant=@ui.Soft, on_click=fn() -> Unit {
+          if p.cur_id == 0 {
+            p.status.set("先在左侧选中一个控件")
+            return
+          }
+          p.want_write = "style reset \{p.cur_id}"
+        }),
       ],
       column_gap=8.0,
     ),
   )
-  let readout = @widget.bind_node(p.styles.signal(), fn(s : String) -> @widget.Node {
+  let readout = @widget.bind_node(p.styles.signal(), fn(
+    s : String,
+  ) -> @widget.Node {
     let lines : Array[@widget.Node] = []
     for t in s.split("\n") {
       let l = t.trim().to_owned()
@@ -468,11 +462,7 @@ fn devtls_root(p : DevPage) -> @widget.Node {
   )
   let toolbar = @ui.row(
     [
-      @ui.switch(
-        p.full,
-        on_text="内部实现",
-        off_text="内部实现",
-      ),
+      @ui.switch(p.full, on_text="内部实现", off_text="内部实现"),
       @ui.bind_label(p.status, fn(s) { s }),
     ],
     column_gap=12.0,

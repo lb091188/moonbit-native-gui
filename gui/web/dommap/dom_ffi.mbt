@@ -25,9 +25,15 @@ pub extern "js" fn el_append(parent : Element, child : Element) -> Unit =
   #| (parent, child) => parent.appendChild(child)
 
 ///|
-/// 在 ref 节点前插入；ref 为 null 时行为同 append（js insertBefore 语义）。
-pub extern "js" fn el_insert_before(parent : Element, node : Element, anchor : Element?) -> Unit =
-  #| (parent, node, anchor) => parent.insertBefore(node, anchor)
+/// anchor 为 null 时用哨兵 + has_anchor=false（js insertBefore(null) = append 语义；
+/// Option 参数过界未在探针验证，改布尔 + 哨兵形态）。
+pub extern "js" fn el_insert_before2(
+  parent : Element,
+  node : Element,
+  has_anchor : Bool,
+  anchor : Element,
+) -> Unit =
+  #| (parent, node, has_anchor, anchor) => parent.insertBefore(node, has_anchor ? anchor : null)
 
 ///|
 pub extern "js" fn el_remove(parent : Element, child : Element) -> Unit =
@@ -36,7 +42,11 @@ pub extern "js" fn el_remove(parent : Element, child : Element) -> Unit =
 ///|
 /// 结构 patch 的对号查询：按属性名 + 值找首个子元素（keyed 对号用，id 走
 /// data-wid 属性）。找不到返回 None。
-pub extern "js" fn el_query_child(parent : Element, attr : String, value : String) -> Element? =
+pub extern "js" fn el_query_child(
+  parent : Element,
+  attr : String,
+  value : String,
+) -> Element? =
   #| (parent, attr, value) => {
   #|   const found = parent.querySelector(':scope > [' + CSS.escape(attr) + '="' + CSS.escape(value) + '"]');
   #|   return found;
@@ -45,8 +55,15 @@ pub extern "js" fn el_query_child(parent : Element, attr : String, value : Strin
 // ---- 挂载点 ----
 
 ///|
-pub extern "js" fn dom_query(selector : String) -> Element? =
-  #| (selector) => document.querySelector(selector)
+///|
+/// 挂载点存在性判定（Option 返回经探针验证不稳，改两步：先判存在再取元素）。
+pub extern "js" fn dom_query_exists(selector : String) -> Bool =
+  #| (selector) => !!document.querySelector(selector)
+
+///|
+/// 存在性判定通过后取元素（不存在时 js 侧兜底返回 body，MoonBit 侧不解引用）。
+pub extern "js" fn dom_query_el(selector : String) -> Element =
+  #| (selector) => document.querySelector(selector) || document.body
 
 ///|
 /// 清空挂载点子节点（挂载点生命周期：一次挂载前先清，防双实例叠加）。
@@ -78,7 +95,11 @@ pub extern "js" fn el_set_class(el : Element, cls : String) -> Unit =
   #| (el, cls) => { el.className = cls }
 
 ///|
-pub extern "js" fn el_set_style_prop(el : Element, k : String, v : String) -> Unit =
+pub extern "js" fn el_set_style_prop(
+  el : Element,
+  k : String,
+  v : String,
+) -> Unit =
   #| (el, k, v) => { el.style.setProperty(k, v) }
 
 ///|
@@ -105,7 +126,11 @@ pub extern "js" fn el_rect(el : Element) -> (Double, Double, Double, Double) =
 
 ///|
 /// 注册事件监听：MoonBit 闭包进 js 事件系统。返回是否成功（元素已脱离时不挂）。
-pub extern "js" fn el_on(el : Element, evtype : String, cb : (DomEvent) -> Unit) -> Unit =
+pub extern "js" fn el_on(
+  el : Element,
+  evtype : String,
+  cb : (DomEvent) -> Unit,
+) -> Unit =
   #| (el, evtype, cb) => { el.addEventListener(evtype, (ev) => cb(ev)); }
 
 ///|

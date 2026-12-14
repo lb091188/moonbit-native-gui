@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- 批 1 端到端探针宿主页（挂载点生命周期定案的规范形态）：
+     1. cd experiment/web_probe/web_hello && moon build --target js
+     2. python3 -m http.server 8123（_build 产物与 index.html 组装后起服务）
+     3. 浏览器开 http://127.0.0.1:8123/——显式 <body> + #natigui-root + <script defer>
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>你好，MoonBit（web）</title>
+  </head>
+  <body>
+    <div id="natigui-root"></div>
+    <script defer src="main.js"></script>
+  </body>
+</html>

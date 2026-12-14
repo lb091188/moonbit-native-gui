@@ -47,7 +47,7 @@ pub fn node_of_new(finish : (Widget) -> Widget) -> Node {
 /// 不建控件的节点：挂载时才跑 `f`，由 `f` 在 parent 里建树并返回挂上去的那个
 /// 控件。虚拟节点自身不占控件树一行、不带自己的布局样式，布局与生产形态一致。
 pub fn node_of_mount(f : (Widget) -> Widget) -> Node {
-  { mount: f }
+  { mount: f, }
 }
 
 ///|
@@ -110,7 +110,11 @@ pub fn set_scroll_hook(f : (Int32, Double, Double) -> Unit) -> Unit {
 
 ///|
 /// 滚动偏移变化后的重绘请求（由 `ScrollState::set_offset` 调用）。
-pub fn scroll_repaint(viewport_id : Int32, dy : Double, extent : Double) -> Unit {
+pub fn scroll_repaint(
+  viewport_id : Int32,
+  dy : Double,
+  extent : Double,
+) -> Unit {
   match scroll_hook.val {
     Some(f) => f(viewport_id, dy, extent)
     None => invalidate()

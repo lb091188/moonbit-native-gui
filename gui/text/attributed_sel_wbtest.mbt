@@ -9,7 +9,9 @@ fn rt_byte_len(s : String) -> Int32 {
 ///|
 test "AttributedText 选中几何：行盒连续覆盖、命中与游标往返" {
   if !wb_text_real() {
-    println("text: skip [需真后端]（回退估算档量不出逐字几何）")
+    println(
+      "text: skip [需真后端]（回退估算档量不出逐字几何）",
+    )
     return
   }
   let at = AttributedText::new(
