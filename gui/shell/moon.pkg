@@ -54,6 +54,7 @@ options(
     "tray.mbt": [ "not", "js" ],
     "tray_wbtest.mbt": [ "not", "js" ],
     "tray_locale.mbt": [ "not", "js" ],
+    "tray_locale_wbtest.mbt": [ "not", "js" ],
     "shell_js.mbt": [ "js" ],
   },
 )

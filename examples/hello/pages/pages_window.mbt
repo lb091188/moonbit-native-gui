@@ -130,7 +130,7 @@ fn open_transparent_demo(
 
 ///|
 /// 窗口功能三段。段内私有状态（回显/两个切换态）不进 main。
-fn window_sections(host : Ref[@widget.WindowHost?]) -> Array[@widget.Node] {
+pub fn window_sections(host : Ref[@widget.WindowHost?]) -> Array[@widget.Node] {
   let last_op : @base.Store[String] = @base.Store::new("还没操作")
   // 两个切换态由按钮自己翻（窗口层没有 is_fullscreen/is_borderless 之外的
   // 读回通道，态以按钮点击为准）

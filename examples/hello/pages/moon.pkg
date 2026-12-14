@@ -1,0 +1,15 @@
+// hello 的页面函数包（web 交付端批 0 的「页面包与原生壳分离」样本）：
+// .mng 生成码与窗口功能页全是 core 面（ui / style / base / widget / yoga / text / win），
+// js 目标可达；根包 main.mbt 是原生壳（托盘 / 单实例 / inspector / dbus），保持 native。
+// `mng dev` / `mng dev web` 扫模板递归到本包，生成码落这里。
+import {
+  "NoahLiu/yoga-mbt/src" @yoga,
+  "NoahLiu/native-gui/base",
+  "NoahLiu/native-gui/widget" @widget,
+  "NoahLiu/native-gui/win" @win,
+  "NoahLiu/native-gui/ui",
+  "NoahLiu/native-gui/style" @style,
+  "NoahLiu/native-gui/text",
+}
+
+supported_targets = "+native+js"

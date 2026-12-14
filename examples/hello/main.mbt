@@ -216,7 +216,7 @@ fn main {
       // 整页纵滚：mng 入门页 + 基本窗口示例 + 窗口功能八段（迁移自
       // components 窗口页），纵向一块块、无左右分栏
       @ui.scroll_view(
-        [hello(), playground] + window_sections(host_ref),
+        [@pages.hello(), playground] + @pages.window_sections(host_ref),
         @ui.ScrollState::new(),
         handle=fn(v) {
           v.node.set_width(@yoga.percent(100.0))
