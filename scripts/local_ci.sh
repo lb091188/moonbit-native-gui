@@ -25,7 +25,7 @@ WIN_HOST="${NATIGUI_WIN10:-win10-home}"
 CONTAINER="${NATIGUI_CONTAINER:-natigui-linux}"
 WOL_MAC="${NATIGUI_WOL_MAC:-d4:5d:64:e6:a2:1d}"
 
-GUI_TEST_PKGS="base shell widget ui render text theme icons sys input win dbus wayland chart mdview style router uitest mngdev inspector"
+GUI_TEST_PKGS="base shell widget ui render text theme icons sys input win dbus wayland chart mdview style router uitest inspector"
 WIN_TEST_PKGS="base shell widget ui render text theme icons input win chart mdview style router uitest mngdev"
 
 PASS=(); FAIL=()

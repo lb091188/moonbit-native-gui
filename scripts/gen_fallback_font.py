@@ -23,7 +23,7 @@ from fontTools import subset
 
 
 def charset() -> str:
-    """目标字符集：ASCII + GB2312 一级汉字 + 常用标点。"""
+    """目标字符集：ASCII + GB2312 一级汉字 + GB2312 符号区标点 + 全角形式。"""
     chars = [chr(c) for c in range(0x20, 0x7F)]  # ASCII 可见字符
     # GB2312 一级汉字：16-55 区（区位码 B0A1..D7F9），3755 个
     for hi in range(0xB0, 0xD8):
@@ -32,10 +32,22 @@ def charset() -> str:
                 chars.append(bytes([hi, lo]).decode("gb2312"))
             except UnicodeDecodeError:
                 pass
+    # GB2312 符号区（A1 区）：全角标点——，。：；？！「」『』（）《》〈〉【】
+    # 〔〕－～·—…＿与全角数字/拉丁字母。缺这区的话正文标点（：，）在无 CJK
+    # 环境全是豆腐，字与字之间全断（2026-12-14 linux 基线实测）
+    for lo in range(0xA1, 0xFF):
+        try:
+            chars.append(bytes([0xA1, lo]).decode("gb2312"))
+        except UnicodeDecodeError:
+            pass
     # CJK 标点（全角空格、顿号、书名号等）与通用标点（引号、破折、省略）
     chars += [chr(c) for c in range(0x3000, 0x3020)]
     for cp in (0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026):
         chars.append(chr(cp))
+    # 全角形式区：！＂＃ＡＢＣ 与 ，：；？！等 Unicode 兼容形式（正文标点
+    # 常走这一区而非 A1 区码位）
+    for c in range(0xFF01, 0xFF5F):
+        chars.append(chr(c))
     return "".join(chars)
 
 

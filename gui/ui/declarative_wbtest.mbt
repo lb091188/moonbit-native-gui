@@ -47,7 +47,17 @@ test "bind_label：Store 一改就就地换文本并重测宽（不重建子树�
   // 数字变多 → 宽度跟着变：relabel 改文本即重测，不会停在挂载时宽度
   assert_true(w.rect.w > w0)
   let (bm, _, _) = shot(w)
-  assert_true(color_of(bm, 2, 8) != (0, 0, 0, 0))
+  // 非空判定取区域内任一像素有墨：单点会踩进字面留白——子集真字形与缺字
+  // 豆腐的起笔位置不同，(2,8) 一点在字体度量间漂移（Linux 容器修复后红过）
+  let mut inked = false
+  for y in 0..<20 {
+    for x in 0..<40 {
+      if color_of(bm, x, y) != (0, 0, 0, 0) {
+        inked = true
+      }
+    }
+  }
+  assert_true(inked)
 }
 
 ///|
