@@ -29,16 +29,12 @@
 
 > 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
 
-- [ ] **批 1·mng dev web + 样式热更（webshell / cssmap / dommap 已落地并浏览器真机验证，2026-12-14）**：
-  - 已落地：webshell（挂载点生命周期 + rAF 帧驱动 + 事件桥 + timer 钩子 + prefers-color-scheme 主题）、cssmap（Theme→`:root` 变量、Style→CSS 单一序列化器、组件基础样式单）、dommap（容器 / 文本 / 按钮的 DOM 翻译 + 三档 patch）；`experiment/web_probe/web_hello` 浏览器出界面、按钮可点且原位 patch（data-probe 存活）、class 与 `:root` 变量 DevTools 可见
-    - rAF：requestAnimationFrame，浏览器每秒约 60 拍的绘制节拍回调，web 端的「帧」就蹭它。
-  1. `mng dev web` 子命令：web 入口包生成（web_hello 探针的生成形态）+ `moon build --target js` + 宿主 html 组装 + 内嵌 http 服务 + watch + 自动开浏览器（`--no-open` 关）
-     - http 服务：mng 内嵌起，零 Python / Node 外部依赖；工具侧进程原语与 socket 客户端已有，服务端新写
-  2. dev 调试 DX：编译错误浮层（source map 回映射，不白屏）、调试浮条（主题切换 / 视口预设 / 构建耗时）、图标 SVG 精灵导出——只进 dev 宿主页，不进库产物
+- [ ] **批 1·dev DX 收尾（mng dev web 与样式热更已落地并双通道验证，2026-12-14）**：
+  - 已落地：`mng dev web`（webgen 入口包生成 + `moon build --target js` + 宿主组装 + async 内嵌 http 服务 + watch + `--no-open` / `--port`）、样式热更双通道（纯 `<style>` 段 → mngkit 直拼 CSS → hot.json → style 覆盖层原位 patch，不刷页不丢输入；结构 / 源码变 → 重编 → build rev → 整页刷新）、页面 dev 钩子轮询（刷新后覆盖立即重建）
+  1. dev 调试 DX：编译错误浮层（source map 回映射，不白屏）、调试浮条（主题切换 / 视口预设 / 构建耗时）、图标 SVG 精灵导出——只进 dev 宿主页，不进库产物
      - SVG 精灵：一页一个 `<svg><symbol>` 块装全部图标，控件用 `<use>` 引用，构建期从 gui/icons 资产导出。
-  3. 纯 `<style>` 段免编译热更：CSS 增量推送原位替换，不刷页不丢输入；与正式构建共用同一 Style→CSS 序列化器
-  4. Widget 语义交互槽补全（激活回调、值写回、占位文本）——事件一条路回 Store，两端组件逻辑不写两套；stepper / input 等复合件的事件接线随批 2
-  - 判据：`mng dev web` 起 hello——改 `.mng` 自动刷新、只改样式不刷页不丢输入、全链耗时读数回写设计文档第六节
+  2. Widget 语义交互槽补全（激活回调、值写回、占位文本）——事件一条路回 Store，两端组件逻辑不写两套；stepper / input 等复合件的事件接线随批 2
+  - 判据：dev web 全链耗时读数已回写设计文档第六节（style 热替换秒级内、结构重编十秒级）；真机验收归用户
 - [ ] **批 2·表单批**：表单与输入全族 DOM 组件 + validate
   1. `input` / `textarea` / `checkbox` / `radio_group` / `switch` / `slider` / `stepper` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件
   2. 双向绑定接原生控件事件（`input` / `change` 事件 → Store 写回）
