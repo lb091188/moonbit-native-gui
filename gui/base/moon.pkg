@@ -4,4 +4,4 @@
 // `FocusStack` 是逻辑焦点栈，`keys` 是键码常量，`tick`/`prof`/`effect` 是帧末
 // 合并、账本与副作用通道。
 
-supported_targets = "native"
+supported_targets = "+native+js"

@@ -18,3 +18,15 @@ pub fn atspi_tick() -> Unit {
 pub fn quit_requested() -> Bool {
   false
 }
+
+///|
+/// js 下无单实例套接字通道，恒「未装备」——mount_window 不排唤起泵。
+pub fn instance_armed() -> Bool {
+  false
+}
+
+///|
+/// js 下无唤起队列可抽，恒返回「本拍无件」。
+pub fn dispatch_instance_wake() -> Bool {
+  false
+}

@@ -2,7 +2,8 @@
 //
 // 本包自成一层的理由是门禁口径：分包 `--deny-warn` 零警告只对干净的包成立，
 // 混进其它实现就无从谈起。
-supported_targets = "native"
+// web 交付端批 0：依赖闭包已全开 js。
+supported_targets = "+native+js"
 
 import {
   "NoahLiu/yoga-mbt/src" @yoga,

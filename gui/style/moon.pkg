@@ -3,7 +3,8 @@
 // 职责边界：theme 只管色板 token，ui 只管组件，本包只管「属性名 → 值」的
 // 规则块（`Style`）。属性名 = CSS 属性名（连字符写下划线），值 = 基元；
 // `Some`、单位、四边展开都关在本包内（§1.5）。
-supported_targets = "native"
+// web 交付端批 0：依赖 yoga/text/render/shell/widget/theme 已全开 js。
+supported_targets = "+native+js"
 
 import {
   "NoahLiu/yoga-mbt/src" @yoga,
