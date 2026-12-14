@@ -66,6 +66,9 @@
 # dev 会话产物（统一落项目根 .mng/：应用日志 / source map / IR 补丁）
 **/.mng/
 
+# mng dev web 的 js 入口包（dev 会话产物，不入库——生成码入口，正式构建同链生成）
+**/webgen/
+
 # 插件打包产物（按需本地生成）
 *.vsix
 

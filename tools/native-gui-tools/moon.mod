@@ -12,6 +12,7 @@ repository = "https://github.com/lb091188/moonbit-native-gui"
 
 import {
   "moonbitlang/x@0.5.5",
+  "moonbitlang/async@0.22.11",
   "NoahLiu/yoga-mbt@0.1.3",
   "NoahLiu/native-gui@0.4.0",
 }

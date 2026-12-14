@@ -163,6 +163,9 @@ fn usage() -> Unit {
     "  dev ...", "起应用并监控改动自动重启（无热更）；-h 看细目", "Launch the app and auto-restart on changes (no hot reload); -h for details",
   )
   usage_line(
+    "  dev web ...", "浏览器里看界面与调样式：<style> 段免编译热替换；-h 看细目", "Preview & tweak styles in the browser: <style>-only edits hot-swap; -h for details",
+  )
+  usage_line(
     "  package", "打包本平台应用产物（mac：.app+DMG+zip；win：setup+zip；linux：deb+AppImage）；-h 看细目",
     "Package platform-native app artifacts (mac: .app+DMG+zip; win: setup+zip; linux: deb+AppImage); -h for details",
   )
@@ -823,7 +826,7 @@ fn cwd_for_hop() -> String {
 }
 
 ///|
-fn main {
+async fn main {
   cli_lang_init()
   let raw = @env.args()
   if raw.length() > 0 {
@@ -905,7 +908,11 @@ fn main {
     } else if cmd == "mcp" {
       usage_mcp()
     } else if cmd == "dev" {
-      usage_dev()
+      if rest.length() > 0 && rest[0] == "web" {
+        usage_dev_web()
+      } else {
+        usage_dev()
+      }
     } else if cmd == "package" {
       help_package()
     } else if cmd == "publish" {
@@ -928,7 +935,11 @@ fn main {
   } else if cmd == "map-errors" {
     cmd_map_errors(rest)
   } else if cmd == "dev" {
-    cmd_dev(rest)
+    if rest.length() > 0 && rest[0] == "web" {
+      cmd_dev_web(rest[1:].to_owned())
+    } else {
+      cmd_dev(rest)
+    }
   } else if cmd == "package" {
     cmd_package(rest)
   } else if cmd == "publish" {

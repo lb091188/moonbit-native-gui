@@ -629,6 +629,149 @@ fn style_err(c : Cur, line0 : Int32, msg : String) -> String {
 
 ///|
 /// `<style>` 段原文 → 规则表。重复声明同类同名属性以最后一次为准（编译期摊平）。
+// ---- dev 热更出口（web 交付端批 1）----
+//
+// `mng dev web` 的纯 `<style>` 段热更走这里：解析 `.mng` 的 style 段为
+// 「类名 → 属性对（MoonBit 表达式文本）」列表，mng 侧直拼 CSS 推给页面。
+// expr 形态与生成码同源（mngkit 同一个解析器），直拼规则（数字 → px、
+// 令牌 → var(--…)、关键字与颜色原样）与生成码链的一致性由批 4 对拍钉住。
+
+///|
+/// 一条 style 规则的热更视图：类名 / 档（"" 基档 / dark / 状态桶）/ 属性对。
+pub(all) struct StyleRuleOut {
+  cls : String
+  state : String
+  props : Array[(String, String)]
+}
+
+///|
+/// 解析 `.mng` 全文的 `<style>` 段；模板没有 style 段或解析失败给空数组
+/// （热更是增强面，失败静默走重编通道，不挡 dev 主流程）。
+pub fn style_rules_of(src : String) -> Array[StyleRuleOut] {
+  let sfc = match parse_sfc(src) {
+    Ok(s) => s
+    Err(_) => return []
+  }
+  if sfc.style.length() == 0 {
+    return []
+  }
+  let rules = match parse_style(sfc.style, sfc.style_line0) {
+    Ok(r) => r
+    Err(_) => return []
+  }
+  let out : Array[StyleRuleOut] = []
+  for r in rules {
+    let props : Array[(String, String)] = []
+    for p in r.props {
+      props.push((p.name, p.expr))
+    }
+    out.push({ cls: r.class, state: r.state, props })
+  }
+  out
+}
+
+///|
+/// MoonBit 表达式文本 → CSS 值（直拼规则）：数字 → px（无单位属性名单除外）、
+/// scale 令牌 → `var(--<tok>)`、字符串字面量 → token 落 var(--…) / 颜色与关键字
+/// 原样。未知形态给空串（该属性跳过，不产坏 CSS）。
+pub fn style_expr_to_css(prop : String, expr : String) -> String {
+  let t = expr.trim().to_owned()
+  // 纯数字（含小数）→ px（无单位属性除外）
+  let mut is_num = t.length() > 0
+  for ch in t {
+    if !(ch == '.' || (ch >= '0' && ch <= '9')) {
+      is_num = false
+      break
+    }
+  }
+  if is_num {
+    let unitless = match prop {
+      "opacity" | "flex" | "flex_shrink" | "flex_grow" | "z_index" | "aspect_ratio" => true
+      _ => false
+    }
+    if unitless {
+      return t
+    }
+    // 48.0 → 48（CSS 习惯不带小数尾）
+    // expr 本就来自本解析器（数字字面量），手写小数换算不引依赖
+    let dot = match t.rev_find(".") {
+      Some(i) => i
+      None => return t + "px"
+    }
+    let whole = ascii_digits_int(t[:dot].to_owned())
+    let frac_text = t[dot + 1:].to_owned()
+    let frac = ascii_digits_int(frac_text)
+    let v = whole.to_double() + frac.to_double() / (10.0 * frac_text.length().to_double())
+    let r = v.round()
+    if v == r {
+      return r.to_int().to_string() + "px"
+    }
+    return t + "px"
+  }
+  // scale 令牌表达式 → CSS 变量
+  if t.has_prefix("@theme.") {
+    let name = t["@theme.".length():].to_owned()
+    let name = if name.has_suffix("()") {
+      name[:name.length() - 2].to_owned()
+    } else {
+      name
+    }
+    return "var(--" + name + ")"
+  }
+  // 字符串字面量：主题色 token → var(--…)；hex / 命名色 / 关键字原样
+  if t.length() >= 2 && t.has_prefix("\"") && t.has_suffix("\"") {
+    let v = t[1:t.length() - 1].to_owned()
+    if style_color_tokens().contains(v) {
+      return "var(--" + v + ")"
+    }
+    return v
+  }
+  // 枚举表达式取 :: 后段（@yoga.AlignItems::Center → Center），kebab-case 小写
+  if t.length() > 0 {
+    let mut seg = t
+    if seg.contains("::") {
+      // 取最后一个 :: 之后
+      let mut best = seg
+      for part in seg.split("::") {
+        best = part.to_owned()
+      }
+      seg = best
+    }
+    let out = StringBuilder()
+    for ch in seg {
+      if ch >= 'A' && ch <= 'Z' {
+        if out.to_string().length() > 0 {
+          out.write_char('-')
+        }
+        out.write_char((ch.to_int() + 32).unsafe_to_char())
+      } else {
+        out.write_char(ch)
+      }
+    }
+    let kw = out.to_string()
+    if kw == "none" || kw == "normal" {
+      return kw
+    }
+    return kw.to_lower()
+  }
+  ""
+}
+
+///|
+/// ASCII 数字串 → Int（热更直拼的小数换算用；非数字字符按遇到处截断）。
+fn ascii_digits_int(text : String) -> Int {
+  let mut v = 0
+  for ch in text {
+    if ch >= '0' && ch <= '9' {
+      v = v * 10 + (ch.to_int() - '0'.to_int())
+    } else {
+      break
+    }
+  }
+  v
+}
+
+///|
 fn parse_style(
   text : String,
   line0 : Int32,
