@@ -1497,6 +1497,10 @@ let strip_hits : Ref[Int32] = Ref(0)
 let frame_dump_seq : Ref[Int32] = Ref(0)
 
 ///|
+/// 整页取证已落盘标记：`NATIVEGUI_FULLPAGE_DUMP` 档每进程只落一次。
+let fullpage_dumped : Ref[Bool] = Ref(false)
+
+///|
 /// 画布重建次数（诊断）：位图按窗复用，尺寸不变不该重建——次数增长说明
 /// 逐帧在换缓冲，脏区外的上一帧内容会随之丢失（真机「悬停后内容逐步空白」
 /// 的头号嫌疑）。
@@ -1801,6 +1805,27 @@ pub fn WindowHost::paint_frame(self : WindowHost) -> Unit {
       }
     None => ()
   }
+  // 整页取证（诊断档）：NATIVEGUI_FULLPAGE_DUMP=<目录> 时把根下第一个滚动
+  // 容器的全内容高重画成长图落盘（滚动截图语义，与 uitest shot_full /
+  // inspector shot --full 同一条 paint_full_page 管线），每进程一次。首帧
+  // 即落：paint_frame 脏区驱动，静止页面只跑几帧，按帧计数等不到；首帧
+  // 滚动偏移为 0、动画在初始相位，基线形态反而确定。页内无滚动容器回退
+  // 写视口帧位图，保证每个示例都有产出；比对脚本优先取这张长图。
+  match @env.get_env_var("NATIVEGUI_FULLPAGE_DUMP") {
+    Some(dir) =>
+      if dir.length() > 0 && !fullpage_dumped.val {
+        fullpage_dumped.val = true
+        match paint_full_page(self.root) {
+          (Some(b), _) => {
+            let _ = @render.png_write_bitmap(b, dir + "/fullpage.png")
+          }
+          (None, _) => {
+            let _ = @render.png_write_bitmap(bm, dir + "/fullpage.png")
+          }
+        }
+      }
+    None => ()
+  }
   self.session.window.present(
     bm.data,
     bm.width,
@@ -1936,32 +1961,39 @@ pub fn last_frame_root() -> Widget? {
 const FULL_PAGE_CAP : Int32 = 20000
 
 ///|
-/// 深度优先找第一个 `ScrollView`（页面级滚动容器通常在浅层先命中）。
-fn find_first_scroll_view(w : Widget) -> Widget? {
-  if w.kind == "ui-scroll-view" {
-    return Some(w)
+/// 找**内容面积最大**的 `ScrollView`（页面级主滚动区；页面常有多个滚动
+/// 容器——system 左栏菜单与右栏正文各一——深度优先「取第一个」会命中
+/// 树序靠前的窄栏，出图只剩角落内容）。同面积取先序。
+fn find_largest_scroll_view(w : Widget) -> (Widget?, Double) {
+  let mut best : Widget? = None
+  let mut best_area = 0.0
+  if w.kind == "ui-scroll-view" && w.kids.length() > 0 {
+    let c = w.kids[0]
+    best = Some(w)
+    best_area = c.rect.w * c.rect.h
   }
   for k in w.kids {
-    match find_first_scroll_view(k) {
-      Some(x) => return Some(x)
-      None => ()
+    let (b, a) = find_largest_scroll_view(k)
+    if a > best_area {
+      best = b
+      best_area = a
     }
   }
-  None
+  (best, best_area)
 }
 
 ///|
-/// 整页内容重画：根下第一个 `ScrollView` 的内容子树按**全内容高**画到独立
-/// 位图（滚动截图语义），返回位图与「是否因尺寸上限截断」。页内没有滚动
-/// 容器时给 None（调用方回退视口帧或报错）。
+/// 整页内容重画：根下内容面积最大的 `ScrollView` 的内容子树按**全内容高**
+/// 画到独立位图（滚动截图语义），返回位图与「是否因尺寸上限截断」。页内
+/// 没有滚动容器时给 None（调用方回退视口帧或报错）。
 ///
 /// 边界：虚拟列表只有视口窗口内的行真实挂载，整页图不含未挂载行；
 /// GPU 档控件在独立绘制器上按 CPU 回退（`on_render` 的 Cpu 档），与主帧
 /// 混排路径同语义。绘制先铺主题页面底色，内容子树原点归零到大图左上。
 pub fn paint_full_page(w : Widget) -> (@render.Bitmap?, Bool) {
-  let sv = match find_first_scroll_view(w) {
-    Some(v) => v
-    None => return (None, false)
+  let sv = match find_largest_scroll_view(w) {
+    (Some(v), _) => v
+    (None, _) => return (None, false)
   }
   // scroll_view 的构造序恒定：首个子件是内容容器（自然高撑开、不裁切），
   // 第二个起是滚动条

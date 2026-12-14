@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# 视觉回归冒烟：跑示例 → 用库内 NATIVEGUI_FRAME_DUMP 逐帧落 PNG → 取最后一帧
-# 与基线比对。不依赖屏幕录制权限，也不需要桌面会话（帧是绘制结果，不是截屏），
-# 所以 mac / linux(xvfb) / win 三平台同一条脚本。
+# 视觉回归冒烟：跑示例 → 库内 NATIVEGUI_FULLPAGE_DUMP 把根滚动容器按全内容高
+# 重画成整页长图（无滚动容器回退视口帧；第 60 帧起落盘）→ 与基线比对。
+# 与只截视口一屏的旧口径不同，滚动区外的内容也进像素比对。不依赖屏幕录制
+# 权限，也不需要桌面会话（帧是绘制结果，不是截屏），所以 mac / linux(xvfb) /
+# win 三平台同一条脚本。
 #
 # 用法：
 #   bash scripts/visual_smoke.sh hello            # 比对
@@ -9,7 +11,7 @@
 #   bash scripts/visual_smoke.sh hello system     # 多个示例
 #   FRAMES=4 SECS=6 bash scripts/visual_smoke.sh hello   # 调帧数与时长
 #
-# 基线：测试文档/视觉基线/<平台>/<示例>.png
+# 基线：测试文档/视觉基线/<平台>/<示例>.png（整页长图口径，2026-12-14 起）
 # 判据：scripts/png_diff.py（差异像素比 <= MAX_RATIO，默认 0.2%）
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,17 +51,22 @@ for name in "${names[@]}"; do
     echo "  FAIL 找不到构建产物"; fail=1; continue
   fi
   dump=$(mktemp -d "/tmp/visual-$name.XXXXXX")
-  NATIVEGUI_FRAME_DUMP="$dump" "$bin" >"$dump/run.log" 2>&1 &
+  NATIVEGUI_FRAME_DUMP="$dump" NATIVEGUI_FULLPAGE_DUMP="$dump" "$bin" >"$dump/run.log" 2>&1 &
   pid=$!
-  # 等够帧数或超时；帧数到了再多等一拍让动画收敛
+  # 等 fullpage.png（整页长图，60 帧起落盘；VM 档 60 帧可到 ~3s）或超时
   for _ in $(seq 1 "$SECS"); do
     sleep 1
-    [ "$(ls "$dump"/*.png 2>/dev/null | wc -l | tr -d ' ')" -ge "$FRAMES" ] && break
+    [ -f "$dump/fullpage.png" ] && break
   done
   sleep 1
   kill "$pid" 2>/dev/null
   wait "$pid" 2>/dev/null
-  last=$(ls -t "$dump"/*.png 2>/dev/null | head -1)
+  # 整页长图优先；FULLPAGE 档没等到（示例起太快退出等）回退视口最后一帧
+  if [ -f "$dump/fullpage.png" ]; then
+    last="$dump/fullpage.png"
+  else
+    last=$(ls -t "$dump"/*.png 2>/dev/null | head -1)
+  fi
   if [ -z "$last" ]; then
     echo "  FAIL 没产出帧（启动即退？见 $dump/run.log）"; fail=1; continue
   fi
