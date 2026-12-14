@@ -15,6 +15,8 @@
 | `dommap` | 控件树 → DOM 树翻译、Style → CSS、帧尾语义 diff → patch | `gui/render`(职责对应,机制不同) |
 | `sysweb` | sys 接口的 web 形态:能力探测 → 提示 → 安全值 | `gui/sys/sys_stub.c` |
 
+子件落位补充(sysweb 实现形态,2026-12-14 定):sys 的 web 形态**不是独立重写一层接口**——能力降级由 `gui/sys` 自身的 js 目标降级 ffi 承担(不可用接口返回安全值),「页面内 toast 提示」经 webshell 安装的提示钩子出声(钩子槽定义在 sys 包内、web 侧安装,core 不反向依赖 web);`gui/web/sysweb` 只放 web 原生能力的接通面(`open_url` 走 `window.open`、系统深浅走 `prefers-color-scheme` 媒体查询)与能力登记表。dommap 内部按 dom-ffi(`extern "js"` 薄封装)/ css(Style→CSS 序列化)/ map(树翻译与 patch)三段组织文件。
+
 ### 五个关键定案
 
 1. **布局归属浏览器**。自绘端是 yoga-mbt 每帧算坐标写 `w.rect`、光栅按坐标画;web 端不跑 yoga、不算坐标,布局全部交给浏览器 CSS 排版。
@@ -28,9 +30,18 @@
 4. **动画走同一张表**。中央动画登记表(`gui/ui/anim_clock.mbt`)在 web 端蹭 `requestAnimationFrame` 帧,与自绘端蹭显示器刷新回调同位;表空即停的口径不变。gif / 轮播 / 图表涟漪迁入表的组件,web 端零改造复用。
 5. **窗口模型降级单根**。第一刀一个页面根容器对应一个 `WindowHost`;`mount_window` 多窗、`open_popup` 跨窗弹层在 web 端降级为同页浮层,不另开浏览器窗。多窗等价面(每窗独立路由 / 焦点栈)后续批按需补。
 
-### 目标面条件化(实施批第 0 刀的前置核实点)
+### 目标面条件化(第 0 刀机制核实——2026-12-14 已验,结果回写)
 
-`gui` 模块现值 `preferred_target = "native"`,`render` / `shell` / `win` / `text` 大量 `extern "c"`。web 对接件按 `moon.pkg` 的目标面机制拆包:`gui/web/*` 只开 `js` 目标,`win` / `shell` 的原生 FFI 面留在 native 目标包。实施第 0 刀先验证:`base` / `widget`(除绘制段)/ `ui` / `style` / `theme` / `yoga` 这些纯 MoonBit 包在 `--target js` 下的编译通过面,以及 MoonBit 对同包不同目标文件组的机制形态——机制核实结果回写本文,再动第 1 刀。
+**机制核实**(本机 moon 0.1.20261207 探针实测,非纸面推断):
+
+1. `extern "c"` 在 `--target js` 下是**硬错误**(E4156 `extern "C" is unsupported in js backend`)——js 目标下每一处 FFI 声明都必须有 MoonBit 替代实现。
+2. 依赖 `supported_targets = "native"` 的包时,js 目标构建计划直接失败(`Selected backend 'js' is incompatible with the dependency graph`)——core 依赖闭包里的每个包都要开放 js。
+3. **同包文件级目标分流成立**:`options(targets: { "a_native.mbt": ["native"], "a_js.mbt": ["js"] })` 把 `extern "c"` 声明挪进 `_native.mbt`,`_js.mbt` 写同名同签名的 MoonBit 降级函数,双目标各自编译通过、运行读数各归各(探针 native 42 / js 1)。这是本设计唯一的 FFI 处理机制,不改包结构、不建平行走廊。
+4. `native-stub` 的 C 桩在 js 目标下**被忽略不编**——包内带 C 桩不妨碍开放 js。
+5. js 产物是**自包含单文件**(默认 esm 格式 `main.js` + sourcemap,一行 `<script>` 引入即用;格式可配 iife / cjs)。
+6. `--moonbit-unstable-prebuild` 在 js 目标下**照常运行**——gui 的 prebuild 会去 cc 编 C 桩,js 下必须按目标短路(判据取 `MOON_BUILD_DIR` 路径里的 target 段),否则「没有原生环境时的交付面」变成依赖 C 工具链,定位名存实亡。
+
+**事实修正(对本节原稿的关键纠偏)**:`base` / `widget` / `ui` / `style` / `theme` 并非零 FFI 的纯 MoonBit 包——`widget` 依赖 `shell` / `win` / `render` / `text` / `sys`(`WindowHost` 持 `@shell.Session`、`Widget` 持 `@render.Painter` 闭包签名与 `@render.Bitmap` 槽、`@yoga.Node`),`style` 依赖 `yoga` / `text`(`FontWeight`)/ `render`(`BlendMode`)/ `shell` / `theme`,`theme` 依赖 `render` / `sys` / `text`。逐文件实测的真实分布:**core 语义包(`base` / `i18n` / `input` / `icons` / `theme` / `style` / `widget` / `ui` / `router`)自身零 `extern "c"`**,全部 FFI 集中在 `win`(149) / `sys`(69) / `render`(53) / `text`(26) / `shell`(6) 及 `dbus` / `inspector` / `wayland`;`yoga-mbt` 是纯 MoonBit Flexbox 实现(零 FFI)。所以「core 不变」成立——core 语义包源码不动,只需开放 `+native+js`;工作面集中在五个底层包的 FFI 声明按目标分流 + js 降级实现,与「win / shell 的原生 FFI 面留在 native 目标包」合并成一句:**FFI 声明文件 `targets: ["not", "js"]` 排除出 js 编译,js 侧同名降级文件补位**。`native-env`(gui 的 moon.mod 依赖)与 `moonsqlitefile` / `mdparse` / `moonbitlang/x` 的 js 支持面随第 0 刀逐个核实(`mdparse` 已声明 `js+wasm+wasm-gc+native`,`moonsqlitefile` 纯 MoonBit)。
 
 ## 二、patch 协议
 
@@ -132,16 +143,20 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
    - `open_url`:浏览器环境原生可用(`window.open`),是 A 组唯一反例,直接接通。
 4. **实现形态**:js 目标下 sys 的 `extern "c"` 面换成 MoonBit 降级实现(能力登记 + 安全值 + 提示钩子),与 `sys_stub.c` 平行,不改 native 面。
 
-## 六、mng dev web 形态
+## 六、mng dev web 形态(2026-12-14 定型)
 
-目标体验:`mng dev <应用> --web` 一条命令开浏览器看界面。
+目标体验:`mng dev web` 一条命令在浏览器里看界面、调样式;`mng build web` 出可部署静态产物——dev 与交付共用「web 入口包生成 + `moon build --target js` + 宿主 html 组装」一条构建链。
 
-1. **编译链复用**:模板解析 → 生成码复用模板编译器（`mng gen` 同链）,只换构建目标 `--target js`。
-2. **产物组装**:js 构建产物 + 宿主 html(显式挂载点,见第七节)+ 映射器 runtime 同目录,临时目录起本地 http 服务(端口自动挑,复用 dev 服务基建)。
-3. **开浏览器**:系统默认浏览器开页面;`--no-open` 关自动开。
-4. **默认形态**:`mng dev` 不带 `--web` 维持原生窗口现状——web 形态是显式开关,不偷换既有习惯。
-5. **热更位**:web 端天然承载热更(浏览器刷新即整页热重启;模板级局部热更接模板编译链,后续批),桌面 mngdev 热更代码已于 2026-12-13 移除。
-6. **耗时读数**:dev 全链(改模板 → 浏览器看到)耗时随实施批 1 实测,读数回写本节。
+1. **命令形态**:子命令 `mng dev web [<路径过滤>] [--port <端口>] [--no-open] [--poll-ms <ms>]`,同时兼容 `mng dev <...> --web` 开关写法;静态导出 `mng build web`。web 形态是显式入口,裸 `mng dev` 维持原生窗口现状,不偷换既有习惯。
+2. **编译链复用**:模板解析 → 生成码复用模板编译器(`mng gen` 同链),只换构建目标 `--target js`;文件监听复用 dev 的 watch 面(`.mng` / `.mbt` / `moon.pkg` / `moon.mod`)。
+3. **产物组装**:js 构建产物 + 宿主 html(显式挂载点,见第七节)+ 组件基础样式单落 `<项目根>/.mng/web/`(不进源码树);mng 内嵌轻量 http 服务(零 Python / Node 外部依赖,端口自动挑),系统默认浏览器开页面,`--no-open` 关自动开。
+4. **web 入口包**:dev 与交付均由 mng 生成临时入口包(挂指定页面或全页面清单,零侵入应用工程);页面函数所在包须在 js 目标可达——「页面包与原生壳分离」进 `mng new` 脚手架约定,存量示例随批 0 改造。
+5. **热更位(批 1 就带,2026-12-14 用户拍板)**:模板结构改动走「重编 js → 浏览器整页刷新」;**纯 `<style>` 段改动免编译**——dev 侧直出增量 CSS 推给页面原位替换 `<style>` 标签,不重编不刷页、输入框内容与滚动位不丢。红线约束:热更推送的 CSS 与正式构建产出必须出自**同一个 Style→CSS 序列化器**,只换投递通道,dev / release 不漂移。
+6. **dev 调试 DX(仅 dev 宿主页注入,不进库产物——「发布产物不带 dev 依赖」红线)**:
+   - 节点带 `data-kind`(`ui-button` 这类组件类型)/ `data-comp`(模板原标签)/ `data-widget-id`,`define_class` 的 class 规则与 `:root` CSS 变量直出 `<style>`——浏览器 DevTools 里看到的类、变量、盒模型与 `.mng` 一一对应,调完值直接抄回源码。
+   - 编译错误不白屏:经 source map 回映射(`mng map-errors` 同源逻辑)在页面浮层报「文件:行:列 + 信息」,修好保存自动恢复。
+   - 可折叠调试浮条:浅 / 深主题一键切(验 `var(--*)` 令牌)、桌面视口预设(800×600 / 1280×720 模拟桌面窗口)、最近构建耗时读数。
+7. **耗时读数**:dev 全链(改模板 → 浏览器看到)耗时随实施批 1 实测,读数回写本节。
 
 ## 七、挂载点生命周期
 
@@ -152,16 +167,16 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
 3. **多实例**:第一刀单实例单根;同页多实例留挂载点约定(按 id 后缀)不实现。
 4. **卸载**:页面关闭即销毁,无持久面;`beforeunload` 不做保存提示(应用自己的持久化走其逻辑)。
 
-## 八、实施批切法与判据
+## 八、实施批切法与判据(2026-12-14 按机制核实结果修订,批 0～5 全批已进 TODO.md)
 
 | 批 | 内容 | 判据 |
 | --- | --- | --- |
-| 0 目标面条件化 | 纯 MoonBit 包 js 目标编译通过面核实;FFI 包目标拆分机制核实;结果回写第一节 | `moon check` / `moon build --target js` 通过面清单落本文 |
-| 1 最小闭环 | webshell(事件桥 + rAF 帧)+ dommap(容器 / 文本 / 按钮 / 图标族)+ sysweb 通道 + `mng dev --web` | `mng dev examples/hello --web` 浏览器出界面、按钮可点、sys 提示不崩 |
-| 2 表单批 | 第一刀面 + 表单与输入全族 + validate | components 表单页对拍通过(八列零差异) |
-| 3 导航浮层批 | 导航 + 浮层 + 表格 + 虚拟化读数 | components 全页(除降级面)对拍通过 |
-| 4 对拍工具批 | 对拍器落 uitest 族 + 门禁接入 CI 形态 | 双端 TSV 八列对拍进测试命令,差异行可读 |
-| 5 降级面批 | mdview 纯文本版 / chart SVG / 终端接 xterm 形态,各自独立小批 | 各自单独判据,不阻塞主线 |
+| 0 双目标打通 | prebuild 按 js 目标短路;`native-env` 等依赖闭包 js 支持面核实;五底层包(win / sys / render / text / shell)FFI 按文件分流 + js 降级;core 语义包与 yoga 开 `+native+js`;`gui/web` 三子件建包 + widget / ui 的 js 驱动接线;hello 页面包与原生壳分离 | native 全门禁零回归;`moon check --target js` core 全包零错误零警告,通过面清单落本文 |
+| 1 最小闭环 + mng dev web | webshell(挂载点 + rAF 帧 + 事件桥 + 能力降级提示)+ cssmap(Theme→CSS 变量 / Style→CSS / 组件基础样式单 / SVG 精灵)+ dommap(容器 / 文本 / 按钮 / 图标 / 分隔线 / 滚动 / 分栏,三档 patch)+ Widget 语义交互槽 + `mng dev web` 全量(HTTP 服务 + 报错浮层 + 调试浮条)+ **纯 `<style>` 段免编译热更** | `mng dev web` 起 hello:浏览器出界面、F12 可见 class 与 `:root` 变量、按钮可点且增量更新、托盘等原生面 toast 降级不崩、改 `.mng` 自动刷新、只改样式不刷页不丢输入;全链耗时读数回写第六节 |
+| 2 表单批 | 表单与输入全族 + validate(双向绑定接原生控件事件) | components 表单页对拍通过(八列零差异) |
+| 3 导航浮层表格批 | 导航 + 浮层 + 表格 + 虚拟化读数 + 降级面占位(chart / terminal / code_view / GPU 画布 / mdview 纯文本);`mng build web` 静态产物 | components 全页(除降级面)对拍通过;静态目录可独立部署 |
+| 4 对拍工具批 | 对拍器落 uitest 族 + 门禁接入 CI 形态 + `mng_scenario.sh` dev web 场景 + 文档中英同步 | 双端 TSV 八列对拍进测试命令,差异行可读 |
+| 5 增强批 | mdview HTML 化 / chart SVG 化 / 终端接 xterm 形态 / 异步剪贴板接通,各自独立小批 | 各自单独判据,不阻塞主线 |
 
 每批一次提交推送;真机视觉与交互验收归用户,机器面判据(构建 / 对拍)归助手——分工与既有规则一致。
 
@@ -173,3 +188,5 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
 - 「发布产物不带 dev 依赖」→ 映射器是交付件不是 dev 件,进库不进 dev 模块。
 - 热更只在 web 端 → 第六节第 5 条。
 - `gui-webview` 定位不变 → 本设计与 WebView 模块无交集。
+- 「core 不变」→ 第一节目标面条件化的事实修正:core 语义包源码不动,web 是 core 之下的对接环境,组件逻辑不写两套(事件经语义槽同路回 Store)。
+- dev 调试 DX 只进 dev 宿主页 → 与「发布产物不带 dev 依赖」同源。

@@ -25,6 +25,49 @@
   - S2：Windows 11 上系统 backdrop 与无边框、分层窗、纯 CPU 光栅窗是否兼容。
   - 门槛：S1 与 S2 过了才立项；S3 Windows 10 与 S4 KDE 是加分项，S5 Wayland 只记录。
 
+## web 交付端实施批·设计文档第八节全批在册
+
+> 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
+
+- [ ] **批 0·双目标打通**：core 在 js 目标下编译通过，`gui/web` 对接件建包
+  1. `gui/scripts/prebuild.mbtx` 按 js 目标短路——js 构建不碰 cc，无 C 工具链的机器也能出 web 产物
+  2. `native-env` / `moonsqlitefile` / `moonbitlang/x` 的 js 支持面逐个核实（`mdparse` 已声明支持 js）
+  3. 五底层包 FFI 按文件分流：`win`(149) / `sys`(69) / `render`(53) / `text`(26) / `shell`(6) 的 `extern "c"` 声明挪 `_native.mbt`，`_js.mbt` 写同名降级（能力安全值），core 引用面收敛
+  4. core 语义包与 yoga 开 `+native+js`：`base` / `i18n` / `input` / `icons` / `theme` / `style` / `widget` / `ui` / `router` / `yoga-mbt`
+  5. `gui/web` 三子件建包（webshell / dommap / sysweb，仅 js 目标）+ widget / ui 的 js 驱动接线（`mount_window` js 下走 WebHost）
+  6. hello 页面包与原生壳分离——页面函数所在包 js 可达，`mng new` 脚手架同口径
+  - 判据：native 全门禁零回归；`moon check --target js` core 全包零错误零警告，通过面清单落设计文档
+  - 支线机制：目标条件编译——moon.pkg 的 `targets` 字段按目标决定哪些文件参与编译（本批 FFI 分流的唯一机制，已探针实测）；native-stub 的 C 桩 js 下忽略不编
+- [ ] **批 1·最小闭环 + mng dev web**：浏览器出界面、可点、可调样式
+  1. webshell：挂载点生命周期、rAF 帧驱动、事件桥（DOM 事件翻译成控件回调）、timer、动画表接 rAF、`prefers-color-scheme` 主题跟随、`open_url` 接通、能力降级 toast
+     - rAF：requestAnimationFrame，浏览器每秒约 60 拍的绘制节拍回调，web 端的「帧」就蹭它。
+  2. cssmap：Theme → `:root` CSS 变量（深浅两套）、Style + yoga 属性 → CSS（状态桶 → `:hover` / `:active` / `:focus-visible`、`transition_ms` → `transition`）、组件基础样式单、图标 SVG 精灵
+     - SVG 精灵：一页一个 `<svg><symbol>` 块装全部图标，控件用 `<use>` 引用，构建期从 gui/icons 资产导出。
+  3. dommap：容器 / 文本 / 按钮 / 图标 / 分隔线 / 滚动 / 分栏的 DOM 翻译 + 三档 patch（文本 / 属性 / 结构，keyed 对号、when 显隐、单帧合批）
+  4. Widget 语义交互槽（激活回调、值写回、占位文本等）+ ui 批 1 控件接线——事件一条路回 Store，两端组件逻辑不写两套
+  5. `mng dev web` 子命令：web 入口包生成 + `moon build --target js` + 宿主 html 组装 + 内嵌 http 服务 + watch + 自动开浏览器（`--no-open` 关）
+     - http 服务：mng 内嵌起，零 Python / Node 外部依赖；工具侧进程原语与 socket 客户端已有，服务端新写
+  6. dev 调试 DX：`data-kind` / `data-comp` / `data-widget-id` 属性、class 规则与 `:root` 变量直出 `<style>`、编译错误浮层（source map 回映射，不白屏）、调试浮条（主题切换 / 视口预设 / 构建耗时）——只进 dev 宿主页，不进库产物
+  7. 纯 `<style>` 段免编译热更：CSS 增量推送原位替换，不刷页不丢输入；与正式构建共用同一 Style→CSS 序列化器
+  - 判据：`mng dev web` 起 hello——浏览器出界面、F12 可见 class 与变量、按钮可点且增量更新、托盘等原生面 toast 降级不崩、改 `.mng` 自动刷新、只改样式不刷页不丢输入；全链耗时读数回写设计文档第六节
+- [ ] **批 2·表单批**：表单与输入全族 DOM 组件 + validate
+  1. `input` / `textarea` / `checkbox` / `radio_group` / `switch` / `slider` / `stepper` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件
+  2. 双向绑定接原生控件事件（`input` / `change` 事件 → Store 写回）
+  - 判据：components 表单页对拍通过（八列零差异）
+- [ ] **批 3·导航浮层表格批**：导航 + 浮层 + 表格 + 降级面占位
+  1. 导航与浮层：`tabs` / `segmented` / `steps` / `breadcrumb` / `pagination` / `menu` / `tree` / `popover` / `dropdown` / `tooltip` / `dialog` / `message_box` / `toast_layer`
+  2. 展示与表格：`alert` / `tag` / `badge` / `avatar` / `statistic` / `timeline` / `carousel` / `descriptions` / `collapse` / `transfer` / `table` / `virt_list`（首版不做行虚拟化，读数后定）
+  3. 降级面占位：chart 19 种 / `terminal` / `code_view` / GPU 画布 / `mdview` 纯文本段——占位框 + 提示条，不崩
+  4. `mng build web`：静态产物构建（`index.html` + `app.js` + 样式单 + SVG 精灵，可独立部署）
+  - 判据：components 全页（除降级面）对拍通过；静态目录可独立部署
+- [ ] **批 4·对拍工具批**：双端语义快照对拍门禁
+  1. dommap 帧尾导出 8 列 TSV（挂 `window.__natigui_a11y_tsv`）
+     - TSV：制表符分隔的表格文本；8 列 = id / parent / enabled / role / name / state / value / text，与 native 端 `a11y_last_frame()` 同格式
+  2. 对拍器落 uitest 族（native vs web，八列零容差，换行归一）+ 门禁接入
+  3. `mng_scenario.sh` 加 dev web 场景；`docs/guide/mng-dev.md` 中英同步
+  - 判据：双端 TSV 八列对拍进测试命令，差异行可读
+- [ ] **批 5·增强批（不阻塞主线）**：`mdview` HTML 化 / chart SVG 化 / 终端接 xterm 形态 / 异步剪贴板接通——各自独立小批，各自单独判据
+
 ## 空闲动画与内存治理·真机复验·用户执行
 
 - [ ] **native-env 是否发 mooncakes**：已在发版链里定案——gui 的 `moon.mod` 已声明 `NoahLiu/native-env@0.1.0` 依赖，native-gui 发布前必须先发 native-env
