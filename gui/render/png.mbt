@@ -4,15 +4,6 @@
 // 与本栈内部的预乘 ARGB32 布局不同。
 
 ///|
-#borrow(path, data)
-extern "c" fn fsw_write_file(
-  path : Bytes,
-  plen : Int32,
-  data : Bytes,
-  dlen : Int32,
-) -> Int32 = "fsw_write_file"
-
-///|
 /// 位图落盘为 PNG 文件（当前唯一支持的格式）；编码或写失败返回 false。
 pub fn png_write_bitmap(bm : Bitmap, path : String) -> Bool {
   match png_encode_rgba(bm.to_rgba_bytes(), bm.width, bm.height) {

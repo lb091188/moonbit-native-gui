@@ -11,178 +11,66 @@
 // cairo_rectangle + stroke。
 
 ///|
-#borrow(data)
-extern "c" fn cr_begin(
-  data : FixedArray[Byte],
-  width : Int32,
-  height : Int32,
-) -> Int64 = "cr_begin"
 
 ///|
-extern "c" fn cr_end(id : Int64) -> Unit = "cr_end"
 
 ///|
-extern "c" fn cr_begin_path(id : Int64) -> Unit = "cr_begin_path"
 
 ///|
-extern "c" fn cr_close_path(id : Int64) -> Unit = "cr_close_path"
 
 ///|
-extern "c" fn cr_move_to(id : Int64, x : Double, y : Double) -> Unit = "cr_move_to"
 
 ///|
-extern "c" fn cr_line_to(id : Int64, x : Double, y : Double) -> Unit = "cr_line_to"
 
 ///|
-extern "c" fn cr_bezier_to(
-  id : Int64,
-  x1 : Double,
-  y1 : Double,
-  x2 : Double,
-  y2 : Double,
-  x3 : Double,
-  y3 : Double,
-) -> Unit = "cr_bezier_to"
 
 ///|
-extern "c" fn cr_arc(
-  id : Int64,
-  cx : Double,
-  cy : Double,
-  r : Double,
-  a0 : Double,
-  a1 : Double,
-) -> Unit = "cr_arc"
 
 ///|
-extern "c" fn cr_fill(id : Int64) -> Unit = "cr_fill"
 
 ///|
-extern "c" fn cr_stroke(id : Int64) -> Unit = "cr_stroke"
 
 ///|
-extern "c" fn cr_fill_rect(
-  id : Int64,
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> Unit = "cr_fill_rect"
 
 ///|
-extern "c" fn cr_stroke_rect(
-  id : Int64,
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> Unit = "cr_stroke_rect"
 
 ///|
-extern "c" fn cr_set_fill_rgba(
-  id : Int64,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-) -> Unit = "cr_set_fill_rgba"
 
 ///|
-extern "c" fn cr_set_line_width(id : Int64, w : Double) -> Unit = "cr_set_line_width"
 
 ///|
-extern "c" fn cr_set_line_cap(id : Int64, cap : Int32) -> Unit = "cr_set_line_cap"
 
 ///|
-extern "c" fn cr_set_line_join(id : Int64, join : Int32) -> Unit = "cr_set_line_join"
 
 ///|
-extern "c" fn cr_dash_begin(id : Int64) -> Unit = "cr_dash_begin"
 
 ///|
-extern "c" fn cr_dash_add(id : Int64, v : Double) -> Unit = "cr_dash_add"
 
 ///|
-extern "c" fn cr_dash_end(id : Int64, offset : Double) -> Unit = "cr_dash_end"
 
 ///|
-extern "c" fn cr_save(id : Int64) -> Unit = "cr_save"
 
 ///|
-extern "c" fn cr_restore(id : Int64) -> Unit = "cr_restore"
 
 ///|
-extern "c" fn cr_translate(id : Int64, dx : Double, dy : Double) -> Unit = "cr_translate"
 
 ///|
-extern "c" fn cr_scale(id : Int64, sx : Double, sy : Double) -> Unit = "cr_scale"
 
 ///|
-extern "c" fn cr_rotate(id : Int64, rad : Double) -> Unit = "cr_rotate"
 
 ///|
-extern "c" fn cr_clip_rect(
-  id : Int64,
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> Unit = "cr_clip_rect"
 
 ///|
-extern "c" fn cr_flush(id : Int64) -> Unit = "cr_flush"
 
 ///|
-extern "c" fn cr_reseed(id : Int64) -> Unit = "cr_reseed"
 
 ///|
-#borrow(src)
-extern "c" fn cr_blit(
-  dst : Int64,
-  src : FixedArray[Byte],
-  sw : Int32,
-  sh : Int32,
-  sx : Double,
-  sy : Double,
-  ssw : Double,
-  ssh : Double,
-  dx : Double,
-  dy : Double,
-  dw : Double,
-  dh : Double,
-) -> Unit = "cr_blit"
 
 ///|
-extern "c" fn cr_set_operator(id : Int64, mode : Int32) -> Unit = "cr_set_operator"
 
 ///|
-extern "c" fn cr_grad_linear(
-  x0 : Double,
-  y0 : Double,
-  x1 : Double,
-  y1 : Double,
-) -> Int64 = "cr_grad_linear"
 
 ///|
-extern "c" fn cr_grad_radial(
-  cx : Double,
-  cy : Double,
-  r0 : Double,
-  r1 : Double,
-) -> Int64 = "cr_grad_radial"
-
-///|
-extern "c" fn cr_grad_stop(
-  pid : Int64,
-  offset : Double,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-) -> Unit = "cr_grad_stop"
-
-///|
-extern "c" fn cr_grad_apply(id : Int64, pid : Int64) -> Unit = "cr_grad_apply"
 
 ///|
 /// 渲染后端探测：系统 C 光栅（cairo / CoreGraphics）= true，纯 MoonBit 光栅
@@ -193,7 +81,6 @@ pub fn backend_is_system_raster() -> Bool {
 }
 
 ///|
-extern "c" fn cr_available() -> Int32 = "cr_available"
 
 ///|
 /// 后端细档：0=纯 MoonBit 光栅 1=cairo 2=CoreGraphics 3=Direct2D。
@@ -203,7 +90,6 @@ pub fn backend_kind() -> Int32 {
 }
 
 ///|
-extern "c" fn cr_backend_kind() -> Int32 = "cr_backend_kind"
 
 ///|
 /// 系统库后端的视口剔除判交：本地矩形（当前变换空间）与设备裁剪框是否相交。
@@ -223,13 +109,6 @@ pub fn Painter::backend_rect_visible(
 }
 
 ///|
-extern "c" fn cr_rect_visible(
-  id : Int64,
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> Int32 = "cr_rect_visible"
 
 ///|
 /// Cairo 绘制会话：目标位图由调用方持有，会话只借它的内存。
@@ -378,7 +257,6 @@ pub fn Cairo::clip_path(self : Cairo) -> Unit {
 }
 
 ///|
-extern "c" fn cr_clip(id : Int64) -> Unit = "cr_clip"
 
 ///|
 /// 设置填充色（hex 口径同 Painter：非法输入保持原色；Cairo 无独立描边色，

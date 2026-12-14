@@ -7,54 +7,24 @@
 // 动图（GIF）另走 `Animation`（本文件末尾）：静态解码仍只取首帧。
 
 ///|
-#borrow(data)
-extern "c" fn img_decode_bytes(data : Bytes, len : Int32) -> Int64 = "img_decode_bytes"
 
 ///|
-#borrow(path)
-extern "c" fn img_decode_file(path : Bytes, len : Int32) -> Int64 = "img_decode_file"
 
 ///|
-extern "c" fn img_w(h : Int64) -> Int32 = "img_w"
 
 ///|
-extern "c" fn img_h(h : Int64) -> Int32 = "img_h"
 
 ///|
-#borrow(out)
-extern "c" fn img_copy(h : Int64, out : FixedArray[Byte]) -> Int32 = "img_copy"
 
 ///|
-extern "c" fn img_free(h : Int64) -> Unit = "img_free"
 
 ///|
-#borrow(path)
-extern "c" fn img_anim_decode_file(path : Bytes, len : Int32) -> Int64 = "img_anim_decode_file"
 
 ///|
-extern "c" fn img_anim_is_static(h : Int64) -> Int32 = "img_anim_is_static"
 
 ///|
-extern "c" fn img_anim_w(h : Int64) -> Int32 = "img_anim_w"
 
 ///|
-extern "c" fn img_anim_h(h : Int64) -> Int32 = "img_anim_h"
-
-///|
-extern "c" fn img_anim_delay_ms(h : Int64) -> Int32 = "img_anim_delay_ms"
-
-///|
-extern "c" fn img_anim_frame(h : Int64) -> Int32 = "img_anim_frame"
-
-///|
-extern "c" fn img_anim_advance(h : Int64) -> Int32 = "img_anim_advance"
-
-///|
-#borrow(out)
-extern "c" fn img_anim_copy(h : Int64, out : FixedArray[Byte]) -> Int32 = "img_anim_copy"
-
-///|
-extern "c" fn img_anim_free(h : Int64) -> Unit = "img_anim_free"
 
 ///|
 pub(all) struct Image {
