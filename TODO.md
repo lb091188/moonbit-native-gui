@@ -29,15 +29,6 @@
 
 > 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
 
-- [ ] **批 0·双目标打通**：core 在 js 目标下编译通过，`gui/web` 对接件建包
-  1. prebuild 核实结论：js 目标构建不执行 prebuild（冷缓存对照实测，2026-12-14）——无 C 工具链的机器可直接出 web 产物，prebuild 零改动
-  2. 依赖闭包核实结论：gui 内无包 import `native-env`（js 闭包不含它）；`moonsqlitefile` / `mdparse` / `moonbitlang/x` 纯 MoonBit 或已声明支持 js——依赖闭包不挡路，直接开包
-  3. 五底层包 FFI 按文件分流：`win`(149) / `sys`(69) / `render`(53) / `text`(26) / `shell`(6) 的 `extern "c"` 声明挪 `_native.mbt`，`_js.mbt` 写同名降级（能力安全值），core 引用面收敛
-  4. core 语义包与 yoga 开 `+native+js`：`base` / `i18n` / `input` / `icons` / `theme` / `style` / `widget` / `ui` / `router` / `yoga-mbt`
-  5. `gui/web` 三子件建包（webshell / dommap / sysweb，仅 js 目标）+ widget / ui 的 js 驱动接线（`mount_window` js 下走 WebHost）
-  6. hello 页面包与原生壳分离——页面函数所在包 js 可达，`mng new` 脚手架同口径
-  - 判据：native 全门禁零回归；`moon check --target js` core 全包零错误零警告，通过面清单落设计文档
-  - 支线机制：目标条件编译——moon.pkg 的 `targets` 字段按目标决定哪些文件参与编译（本批 FFI 分流的唯一机制，已探针实测）；native-stub 的 C 桩 js 下忽略不编
 - [ ] **批 1·最小闭环 + mng dev web**：浏览器出界面、可点、可调样式
   1. webshell：挂载点生命周期、rAF 帧驱动、事件桥（DOM 事件翻译成控件回调）、timer、动画表接 rAF、`prefers-color-scheme` 主题跟随、`open_url` 接通、能力降级 toast
      - rAF：requestAnimationFrame，浏览器每秒约 60 拍的绘制节拍回调，web 端的「帧」就蹭它。

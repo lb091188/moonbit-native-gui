@@ -178,6 +178,14 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
 | 4 对拍工具批 | 对拍器落 uitest 族 + 门禁接入 CI 形态 + `mng_scenario.sh` dev web 场景 + 文档中英同步 | 双端 TSV 八列对拍进测试命令,差异行可读 |
 | 5 增强批 | mdview HTML 化 / chart SVG 化 / 终端接 xterm 形态 / 异步剪贴板接通,各自独立小批 | 各自单独判据,不阻塞主线 |
 
+**批 0 通过面清单（2026-12-14 落地,判据回写）**:
+
+- js 目标编译通过面(`--deny-warn` 零错误零警告):`base` / `i18n` / `input` / `icons` / `theme` / `render` / `text` / `shell` / `sys` / `win` / `widget` / `style` / `ui` 13 包 + `yoga-mbt`;native 全包 check 与 **1514 测试**零回归。
+- FFI 分流统计:`render` 53 / `text` 26 / `sys` 69 / `win` 148,共 **296 处** `extern "c"` 声明(连 `#borrow` 属性)挪 `ffi_native.mbt`,同名安全值降级 `ffi_js.mbt`;`native-stub` 在 js 下被忽略,零改动。
+- shell:dbus 族 19 文件(托盘 / 通知 / 全局热键 / 监视 / AT-SPI / 单实例 / 夜光 / 揭示)`["not","js"]` 排除,`shell_js.mbt` 补 5 个降级函数(`remove_all_trays` / `atspi_tick` / `quit_requested` / `instance_armed` / `dispatch_instance_wake`);`utf8` / `env` / `theme` / `i18n` 按 `#cfg(target = "native")` 条件导入。
+- hello:「页面包与原生壳分离」样本落地——`pages/` 子包(生成码 + 窗口功能页,js 可达)+ 根包原生壳(托盘 / 单实例 / inspector,保持 native);`mng new` 脚手架同口径随批 1 落。
+- 调整:`gui/web` 三子件建包挪至批 1 开工(空占位包无意义,随首个对接件落地)。
+
 每批一次提交推送;真机视觉与交互验收归用户,机器面判据(构建 / 对拍)归助手——分工与既有规则一致。
 
 ## 附:与既有定案的对齐核对
