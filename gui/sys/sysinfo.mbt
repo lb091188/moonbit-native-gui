@@ -490,33 +490,18 @@ fn si_read_first_file(paths : Array[String]) -> String? {
 
 ///|
 /// Windows 直调：读 HKLM 注册表 REG_SZ 值（UTF-8）。
-#borrow(subkey, value, ok)
-extern "c" fn ffi_reg_sz(
-  subkey : Bytes,
-  value : Bytes,
-  ok : Ref[Int32],
-) -> Bytes = "sys_reg_sz"
 
 ///|
 /// Windows 直调：机器 DMI 的 WMI 兜底（一行三列 `厂商\t型号\t序列号`，缺失给
 /// 空串）。注册表那张 BIOS 镜像在虚拟机里整个是空的（固件不把 SMBIOS 表交给
 /// 用户态，连 GetSystemFirmwareTable 都不认这张表），只能退到 WMI。非 Windows
 /// 平台恒给 ok=0。
-#borrow(ok)
-extern "c" fn ffi_wmi_machine(ok : Ref[Int32]) -> Bytes = "sys_wmi_machine"
 
 ///|
 /// Windows 直调：物理内存快照（KB）。
-#borrow(total_kb, avail_kb, ok)
-extern "c" fn ffi_memory_kb(
-  total_kb : Ref[Int64],
-  avail_kb : Ref[Int64],
-  ok : Ref[Int32],
-) -> Int32 = "sys_memory_kb"
 
 ///|
 /// Windows 直调：开机秒数。
-extern "c" fn ffi_uptime_seconds() -> Double = "sys_uptime_seconds"
 
 ///|
 fn si_win_reg(subkey : String, value : String) -> String? {

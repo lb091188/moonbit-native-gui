@@ -31,23 +31,6 @@ pub extend FsError with Show::{to_string, output}
 // FFI（桩：sys_stub.c）
 // ---------------------------------------------------------------------------
 
-///|
-#borrow(path, ok)
-extern "c" fn ffi_sys_list_dir(path : Bytes, ok : Ref[Int32]) -> Bytes = "sys_list_dir"
-
-///|
-#borrow(name, value, ok)
-extern "c" fn ffi_sys_set_env(
-  name : Bytes,
-  value : Bytes,
-  overwrite : Int32,
-  ok : Ref[Int32],
-) -> Int32 = "sys_setenv"
-
-///|
-#borrow(name, ok)
-extern "c" fn ffi_sys_unset_env(name : Bytes, ok : Ref[Int32]) -> Int32 = "sys_unsetenv"
-
 // ---------------------------------------------------------------------------
 // 纯逻辑层：扁平文本解码（白盒测试覆盖）
 // ---------------------------------------------------------------------------
@@ -137,19 +120,6 @@ pub fn fsx_unset_env(name : String) -> Result[Unit, FsError] {
 // ---------------------------------------------------------------------------
 
 ///|
-#borrow(path, ok)
-extern "c" fn ffi_sys_read_text_file(path : Bytes, ok : Ref[Int32]) -> Bytes = "sys_read_text_file"
-
-///|
-#borrow(path, ok)
-extern "c" fn ffi_sys_remove_file(path : Bytes, ok : Ref[Int32]) -> Int32 = "sys_remove_file"
-
-///|
-#borrow(path)
-extern "c" fn ffi_sys_make_dirs(path : Bytes) -> Int32 = "sys_make_dirs"
-
-///|
-extern "c" fn ffi_sys_platform() -> Int32 = "sys_platform"
 
 ///|
 /// 平台标识（桩编译期判定）："linux" / "windows" / "macos"。
@@ -208,8 +178,6 @@ pub fn sys_remove_file(path : String) -> Bool {
 
 ///|
 /// 路径存在判据（文件与目录都算）。
-#borrow(path)
-extern "c" fn ffi_sys_path_exists(path : Bytes) -> Int32 = "sys_path_exists"
 
 ///|
 /// 路径是否存在（文件或目录都算，空串恒 false）。「交给系统打开/定位」这类
@@ -226,8 +194,6 @@ pub fn sys_path_exists(path : String) -> Bool {
 /// C 层 getenv（进程实时环境——标准库 core/env 的表在部分实现里是启动快照，
 /// setenv 后读不到；此入口反映进程内写删的最新状态，测试与需要
 /// 「写后立即可见」语义的调用方用）。
-#borrow(name, ok)
-extern "c" fn ffi_sys_getenv(name : Bytes, ok : Ref[Int32]) -> Bytes = "sys_getenv"
 
 ///|
 /// 读环境变量原文（进程实时环境）；不存在为 None。
@@ -243,14 +209,6 @@ pub fn sys_getenv(name : String) -> String? {
     None
   }
 }
-
-///|
-#borrow(path, data, ok)
-extern "c" fn ffi_sys_write_text_file(
-  path : Bytes,
-  data : Bytes,
-  ok : Ref[Int32],
-) -> Int32 = "sys_write_text_file"
 
 ///|
 /// 写文本文件全文（存在覆盖，不存在新建；父目录须已存在）。

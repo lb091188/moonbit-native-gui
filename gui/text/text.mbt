@@ -6,105 +6,12 @@
 // 同一定义，接线时不需要换算。
 
 ///|
-#borrow(text, family, out_w, out_h, out_baseline)
-extern "c" fn pt_measure(
-  text : Bytes,
-  len : Int32,
-  size : Double,
-  family : Bytes,
-  spacing : Double,
-  max_width : Int32,
-  ellipsize : Int32,
-  wrap : Int32,
-  out_w : Ref[Double],
-  out_h : Ref[Int32],
-  out_baseline : Ref[Int32],
-) -> Int32 = "pt_measure"
-
-///|
-#borrow(family, out_h, out_ascent)
-extern "c" fn pt_font_line_height(
-  size : Double,
-  family : Bytes,
-  weight : Int32,
-  italic : Int32,
-  out_h : Ref[Int32],
-  out_ascent : Ref[Int32],
-) -> Int32 = "pt_font_line_height"
-
-///|
-#borrow(data, text, family)
-extern "c" fn pt_draw(
-  data : FixedArray[Byte],
-  buf_w : Int32,
-  buf_h : Int32,
-  x : Double,
-  y : Double,
-  text : Bytes,
-  len : Int32,
-  size : Double,
-  family : Bytes,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-  spacing : Double,
-  max_width : Int32,
-  ellipsize : Int32,
-  wrap : Int32,
-) -> Int32 = "pt_draw"
-
-///|
-#borrow(text, family, out_w, out_h, out_baseline)
-extern "c" fn pt_measure_font(
-  text : Bytes,
-  len : Int32,
-  size : Double,
-  family : Bytes,
-  weight : Int32,
-  italic : Int32,
-  spacing : Double,
-  max_width : Int32,
-  ellipsize : Int32,
-  wrap : Int32,
-  out_w : Ref[Double],
-  out_h : Ref[Int32],
-  out_baseline : Ref[Int32],
-) -> Int32 = "pt_measure_font"
-
-///|
 /// FFI 参数顺序三端必须逐位一致：Windows x64 的参数按「位置」分配寄存器与
 /// 栈槽，整数与浮点共用位置（SysV 是整数/浮点各自成序列）——spacing 放错
 /// 位置在 mac/Linux 上碰巧无害，在 Windows 上会把 r/g/b/a 整体错一位
 /// （颜色变成 RGB(0,R,G)、alpha=B，实测整窗文字发灰发青）。
-#borrow(data, text, family)
-extern "c" fn pt_draw_box(
-  data : FixedArray[Byte],
-  buf_w : Int32,
-  buf_h : Int32,
-  x : Double,
-  y : Double,
-  box_w : Double,
-  box_h : Double,
-  text : Bytes,
-  len : Int32,
-  size : Double,
-  family : Bytes,
-  weight : Int32,
-  italic : Int32,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-  align : Int32,
-  valign : Int32,
-  ellipsize : Int32,
-  wrap : Int32,
-  spacing : Double,
-) -> Int32 = "pt_draw_box"
 
 ///|
-extern "c" fn pt_set_base_dir(rtl : Int32) -> Unit = "pt_set_base_dir"
 
 ///|
 /// 文本 run 基方向。`Rtl` 让段落内文字按右起排版(阿语/希伯来语、混排括号镜像)。
@@ -873,31 +780,6 @@ pub fn draw_in_box(
 }
 
 ///|
-#borrow(text, family)
-extern "c" fn pt_draw_box_cr(
-  cr_id : Int64,
-  x : Double,
-  y : Double,
-  box_w : Double,
-  box_h : Double,
-  text : Bytes,
-  len : Int32,
-  size : Double,
-  family : Bytes,
-  weight : Int32,
-  italic : Int32,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-  align : Int32,
-  valign : Int32,
-  ellipsize : Int32,
-  wrap : Int32,
-  spacing : Double,
-) -> Int32 = "pt_draw_box_cr"
-
-///|
 /// 把文本画在**调用方 Painter 的 Cairo 会话**上：控件原点（宿主的 translate）
 /// 与裁剪都生效，所以组件里的文字落在自己盒内、也不会画到邻居身上。
 /// 语义与 `draw_in_box` 一致（(x,y) 相对当前坐标系，盒内对齐）。
@@ -1050,15 +932,6 @@ pub fn render_stats() -> (Int64, Int64, Int64, Int64) {
 }
 
 ///|
-#borrow(calls, prep_us, d2d_us, read_us)
-extern "c" fn pt_render_stats(
-  calls : Ref[Int64],
-  prep_us : Ref[Int64],
-  d2d_us : Ref[Int64],
-  read_us : Ref[Int64],
-) -> Int32 = "pt_render_stats"
-
-///|
 /// 文本帧级批开关（生产路径由宿主打开；测试/探针默认关，走逐段即绘即混
 /// 的旧路径，像素行为逐位不变）。打开后 pt_draw/pt_draw_box 只入队，冲刷
 /// 时机：目标位图/尺寸变化、批满、pt_flush（帧尾）/ pt_flush_if_overlap
@@ -1089,15 +962,7 @@ pub fn flush_before_raster(
 }
 
 ///|
-extern "c" fn pt_set_batching(on : Int32) -> Unit = "pt_set_batching"
 
 ///|
-extern "c" fn pt_flush() -> Int32 = "pt_flush"
 
 ///|
-extern "c" fn pt_flush_if_overlap(
-  x0 : Int32,
-  y0 : Int32,
-  x1 : Int32,
-  y1 : Int32,
-) -> Int32 = "pt_flush_if_overlap"

@@ -20,40 +20,16 @@ pub(all) struct FileDialog {
 }
 
 ///|
-extern "c" fn ffi_file_open_dialog_new() -> Int64 = "wm_file_open_dialog_new"
 
 ///|
-extern "c" fn ffi_file_save_dialog_new() -> Int64 = "wm_file_save_dialog_new"
 
 ///|
-extern "c" fn ffi_file_dialog_set_options(id : Int64, options : Int32) -> Unit = "wm_file_dialog_set_options"
 
 ///|
-#borrow(filters)
-extern "c" fn ffi_file_dialog_set_filters(id : Int64, filters : Bytes) -> Unit = "wm_file_dialog_set_filters"
 
 ///|
-#borrow(folder)
-extern "c" fn ffi_file_dialog_set_folder(id : Int64, folder : Bytes) -> Unit = "wm_file_dialog_set_folder"
 
 ///|
-#borrow(filename)
-extern "c" fn ffi_file_dialog_set_filename(
-  id : Int64,
-  filename : Bytes,
-) -> Unit = "wm_file_dialog_set_filename"
-
-///|
-extern "c" fn ffi_file_dialog_run_for_window(
-  id : Int64,
-  parent : Int64,
-) -> Int32 = "wm_file_dialog_run_for_window"
-
-///|
-extern "c" fn ffi_file_dialog_get_result(id : Int64) -> Bytes = "wm_file_dialog_get_result"
-
-///|
-extern "c" fn ffi_file_dialog_destroy(id : Int64) -> Unit = "wm_file_dialog_destroy"
 
 ///|
 /// 创建打开对话框（选文件；PICK_FOLDERS 选项改选文件夹）。

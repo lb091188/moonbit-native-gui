@@ -33,11 +33,8 @@ pub extend InjectError with Show::{to_string, output}
 
 ///|
 /// units 是 UTF-16LE 字节串，len 是 UTF-16 单元数（不是字节数）。
-#borrow(units)
-extern "c" fn ffi_inject_text(units : Bytes, len : Int32) -> Int32 = "sys_inject_text"
 
 ///|
-extern "c" fn ffi_inject_available() -> Int32 = "sys_inject_available"
 
 ///|
 /// 可模拟的按键。键名与序号的对应表在 sys_stub.c 的 sys_inject_key
@@ -145,14 +142,6 @@ fn key_mods(k : Key, ctrl : Bool, alt : Bool, shift : Bool, meta : Bool) -> Int3
   }
   m
 }
-
-///|
-#borrow(key)
-extern "c" fn ffi_inject_key(
-  key : Int32,
-  mods : Int32,
-  cp : Int32,
-) -> Int32 = "sys_inject_key"
 
 ///|
 /// 模拟一次按键按下并抬起（可挂修饰键）——文本之外的键盘动作统一入口：

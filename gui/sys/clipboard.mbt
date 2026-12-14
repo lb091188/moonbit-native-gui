@@ -12,26 +12,9 @@
 // 的形态：文本走 argv 而不是拼进脚本体——引号、换行、中文都不需要转义。
 
 ///|
-#borrow(ok)
-extern "c" fn ffi_clipboard_get_text(ok : Ref[Int32]) -> Bytes = "sys_clipboard_get_text"
-
-///|
-#borrow(text)
-extern "c" fn ffi_clipboard_set_text(text : Bytes) -> Int32 = "sys_clipboard_set_text"
-
-///|
 /// Linux/macOS 原生落点（sys_stub.c 转发层 → win 桩的 GTK 分支或 mac 臂
 /// NSPasteboard）。Linux 侧 `available` 在没有显示服务或本进程没跑过
 /// gtk_init 时给 0——那是无头消费者的正常形态；mac 侧恒 1。
-extern "c" fn ffi_clipboard_gtk_available() -> Int32 = "sys_clipboard_gtk_available"
-
-///|
-#borrow(ok)
-extern "c" fn ffi_clipboard_gtk_get_text(ok : Ref[Int32]) -> Bytes = "sys_clipboard_gtk_get_text"
-
-///|
-#borrow(text)
-extern "c" fn ffi_clipboard_gtk_set_text(text : Bytes) -> Int32 = "sys_clipboard_gtk_set_text"
 
 ///|
 /// Linux 这一趟走不走 GtkClipboard（每次真判，与下面的探测同口径）。

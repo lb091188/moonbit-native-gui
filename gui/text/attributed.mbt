@@ -9,79 +9,10 @@
 // 也就不存在「对象被 GC 而 C 侧还握着指针」这类问题。
 
 ///|
-#borrow(text, family)
-extern "c" fn rt_new(
-  text : Bytes,
-  tlen : Int32,
-  size : Double,
-  family : Bytes,
-  flen : Int32,
-  weight : Int32,
-  italic : Int32,
-) -> Int64 = "rt_new"
 
 ///|
-extern "c" fn rt_free(h : Int64) -> Unit = "rt_free"
 
 ///|
-extern "c" fn rt_set_format(
-  h : Int64,
-  align : Int32,
-  valign : Int32,
-  wrap : Int32,
-  ellipsize : Int32,
-) -> Unit = "rt_set_format"
-
-///|
-extern "c" fn rt_add_color(
-  h : Int64,
-  start : Int32,
-  end : Int32,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-) -> Unit = "rt_add_color"
-
-///|
-#borrow(family)
-extern "c" fn rt_add_font(
-  h : Int64,
-  start : Int32,
-  end : Int32,
-  family : Bytes,
-  flen : Int32,
-  size : Double,
-  weight : Int32,
-  italic : Int32,
-) -> Unit = "rt_add_font"
-
-///|
-#borrow(out_w, out_h, out_baseline)
-extern "c" fn rt_measure(
-  h : Int64,
-  box_w : Double,
-  out_w : Ref[Double],
-  out_h : Ref[Int32],
-  out_baseline : Ref[Int32],
-) -> Int32 = "rt_measure"
-
-///|
-#borrow(data)
-extern "c" fn rt_draw(
-  h : Int64,
-  data : FixedArray[Byte],
-  buf_w : Int32,
-  buf_h : Int32,
-  x : Double,
-  y : Double,
-  box_w : Double,
-  box_h : Double,
-  r : Int32,
-  g : Int32,
-  b : Int32,
-  a : Int32,
-) -> Int32 = "rt_draw"
 
 ///|
 
@@ -428,18 +359,6 @@ pub fn AttributedText::draw(
 }
 
 ///|
-extern "c" fn rt_draw_cr(
-  cr_id : Int64,
-  h : Int64,
-  x : Double,
-  y : Double,
-  box_w : Double,
-  box_h : Double,
-  r0 : Int32,
-  g0 : Int32,
-  b0 : Int32,
-  a0 : Int32,
-) -> Int32 = "rt_draw_cr"
 
 ///|
 /// 画在**调用方 Painter 的 Cairo 会话**上：控件原点与裁剪都生效。
@@ -590,43 +509,6 @@ pub(all) struct RTLineBox {
 }
 
 ///|
-extern "c" fn rt_line_count(h : Int64, box_w : Double, box_h : Double) -> Int32 = "rt_line_count"
-
-///|
-#borrow(out_b0, out_b1, out_x, out_y, out_h, out_w)
-extern "c" fn rt_line_box(
-  h : Int64,
-  line : Int32,
-  box_w : Double,
-  box_h : Double,
-  out_b0 : Ref[Int32],
-  out_b1 : Ref[Int32],
-  out_x : Ref[Double],
-  out_y : Ref[Double],
-  out_h : Ref[Double],
-  out_w : Ref[Double],
-) -> Int32 = "rt_line_box"
-
-///|
-#borrow(out_byte)
-extern "c" fn rt_hit(
-  h : Int64,
-  x : Double,
-  y : Double,
-  box_w : Double,
-  box_h : Double,
-  out_byte : Ref[Int32],
-) -> Int32 = "rt_hit"
-
-///|
-#borrow(out_x)
-extern "c" fn rt_caret_x(
-  h : Int64,
-  byte : Int32,
-  box_w : Double,
-  box_h : Double,
-  out_x : Ref[Double],
-) -> Int32 = "rt_caret_x"
 
 ///|
 /// 逐行几何：选中高亮按它铺矩形（行内 [max(a,b0), min(b,b1)) 的字前缘差）。

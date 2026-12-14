@@ -3,10 +3,6 @@
 // 198.18.x 假地址，枚举 + RFC1918 过滤不受路由影响。
 
 ///|
-#borrow(ok)
-extern "c" fn ffi_netif_list(ok : Ref[Int32]) -> Bytes = "sys_netif_list"
-
-///|
 /// 全部 IPv4 网卡地址：(接口名, 地址)，getifaddrs 顺序。回环接口的
 /// 127.x 也如实给出（消费方按需过滤）；枚举失败给空表。
 pub fn netif_ipv4_addresses() -> Array[(String, String)] {

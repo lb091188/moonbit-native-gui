@@ -144,14 +144,10 @@ pub extend MonitorError with Show::{to_string, output}
 /// 格式见 gui/sys/sys_stub.c 的 monitor 段）。非 macOS 平台这个符号恒给
 /// ok=0（桩体在那边是哑的），于是 mon_list 退 Unsupported——运行时探测，
 /// 不用编译指令，与另两平台同口径。
-#borrow(ok)
-extern "c" fn ffi_mon_mac(ok : Ref[Int32]) -> Bytes = "sys_mon_mac"
 
 ///|
 /// Windows 直调：GDI 的显示设备清单，行式格式与 macOS 臂完全一致（同一份
 /// 解析函数吃），非 Windows 平台恒给 ok=0。
-#borrow(ok)
-extern "c" fn ffi_mon_win(ok : Ref[Int32]) -> Bytes = "sys_mon_win"
 
 ///|
 /// 字符是否空白（空格 / 制表）。

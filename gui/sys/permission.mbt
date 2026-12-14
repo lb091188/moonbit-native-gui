@@ -136,8 +136,3 @@ pub fn permission_ensure(kind : PermissionKind) -> Bool {
 }
 
 ///|
-#borrow(ok)
-extern "c" fn ffi_permission_probe(kind : Int32, ok : Ref[Int32]) -> Int32 = "wm_permission_probe"
-
-///|
-extern "c" fn ffi_permission_request(kind : Int32) -> Unit = "wm_permission_request"

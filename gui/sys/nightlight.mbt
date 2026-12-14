@@ -138,14 +138,6 @@ fn nl_ramp_identity_word(i : Int32) -> Int32 {
   i * 257
 }
 
-///|
-#borrow(ramp, ok)
-extern "c" fn ffi_nl_set_ramp(ramp : Bytes, ok : Ref[Int32]) -> Unit = "sys_nl_set_ramp"
-
-///|
-#borrow(ok)
-extern "c" fn ffi_screen_tint_apply(percent : Int32, ok : Ref[Int32]) -> Unit = "wm_screen_tint_apply"
-
 // ---------------------------------------------------------------------------
 // 后端探测（redshift 优先；可用性判定均为只读调用）
 // ---------------------------------------------------------------------------
