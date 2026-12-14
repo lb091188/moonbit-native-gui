@@ -42,13 +42,41 @@ static int g_pt_rtl = 0;
 static PangoContext *g_pt_ctx = NULL;
 
 /* 内嵌回退字体：无字体环境（最小安装/容器）里 Pango 匹配不到任何族，量出
- * 宽 0、画豆腐块。系统有字体时绝不干预；探到零族才把随包发布的子集 ttf
- * （ASCII + GB2312 一级常用汉字，scripts/gen_fallback_font.py 生成）注册进
- * fontconfig 的应用字体表。路径由 prebuild 编译期注入（-DNGUI_FALLBACK_
- * FONT_PATH），随构建环境走——发布场景使用侧重跑 prebuild 重新解析。
- * 注册只做一次（成败都 memoize）：失败即放弃，后续靠零宽探针走回退。 */
+ * 宽 0、画豆腐块。触发口径是「画不了中文」而不是「零字体」：探到零族直接
+ * 注册；有族但 fontconfig 匹配不到覆盖中文的字体——最小容器常见形态，只有
+ * DejaVu 一类纯 Latin 字体，拉丁正常、中文满屏豆腐——同样注册。子集只进
+ * 缺字回退链，拉丁文本的像素口径不变。子集 ttf（ASCII + GB2312 一级常用
+ * 汉字，scripts/gen_fallback_font.py 生成）随包发布，路径由 prebuild 编译期
+ * 注入（-DNGUI_FALLBACK_FONT_PATH），随构建环境走——发布场景使用侧重跑
+ * prebuild 重新解析。注册只做一次（成败都 memoize）：失败即放弃，后续靠
+ * 零宽探针走回退。 */
 #if defined(NGUI_FALLBACK_FONT_PATH)
 #include <fontconfig/fontconfig.h>
+
+/* fontconfig 能否匹配到覆盖中文的字体：FC_LANG=zh 取最优匹配，再看其
+ * charset 是否真含 CJK 码点。匹配失败判无覆盖；匹配到但不报 charset 的
+ * 字体保守判有覆盖，维持不干预。 */
+static int pt_has_zh_coverage(FcConfig *cfg) {
+  FcPattern *pat = FcPatternCreate();
+  if (pat == NULL) {
+    return 1;
+  }
+  FcPatternAddString(pat, FC_LANG, (const FcChar8 *)"zh");
+  FcResult res = FcResultNoMatch;
+  FcPattern *hit = FcFontMatch(cfg, pat, &res);
+  FcPatternDestroy(pat);
+  if (hit == NULL || res != FcResultMatch) {
+    return 0;
+  }
+  FcCharSet *cs = NULL;
+  int has_charset =
+      FcPatternGetCharSet(hit, FC_CHARSET, 0, &cs) == FcResultMatch && cs != NULL;
+  FcPatternDestroy(hit);
+  if (!has_charset) {
+    return 1;
+  }
+  return FcCharSetHasChar(cs, 0x4E2D); /* 中 */
+}
 
 static void pt_ensure_fallback_font(void) {
   static int tried = 0;
@@ -66,12 +94,12 @@ static void pt_ensure_fallback_font(void) {
   if (fams != NULL) {
     g_free(fams);
   }
-  if (n > 0) {
-    return; // 系统有字体，绝不干预
-  }
   FcConfig *cfg = FcConfigGetCurrent();
   if (cfg == NULL) {
     return;
+  }
+  if (n > 0 && pt_has_zh_coverage(cfg)) {
+    return; /* 系统有字体且画得了中文，绝不干预 */
   }
   if (!FcConfigAppFontAddFile(cfg, (const FcChar8 *)NGUI_FALLBACK_FONT_PATH)) {
     return;
