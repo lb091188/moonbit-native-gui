@@ -310,9 +310,9 @@ do_win() {
 case "${1:-all}" in
   sync)  do_sync ;;
   mac)   do_mac ;;
-  linux) do_linux ;;
-  bare)  do_bare ;;
-  win)   do_win ;;
+  linux) ensure_ci_host_up "$LINUX_HOST" && do_linux ;;
+  bare)  ensure_ci_host_up "$LINUX_HOST" && do_bare ;;
+  win)   ensure_ci_host_up "win10-home" && do_win ;;
   release)      bash scripts/release_check.sh ;;
   release-fast) bash scripts/release_check.sh --no-package ;;
   all)   ensure_ci_host_up "$LINUX_HOST"; do_sync; do_mac; do_linux; do_bare; do_win ;;
