@@ -65,6 +65,15 @@ fn snap_of(w : @widget.Widget) -> Snap {
     None => w.label
   }
   let mut css = style_to_css(@style.style_for(w))
+  // dev 热更覆盖层：来源类名的覆盖串按序叠加（mng dev web 推送，页面侧登记）
+  if w.class_names.length() > 0 {
+    for name in w.class_names.split(" ") {
+      match @style.class_style_override(name.to_owned()) {
+        Some(extra) => css = css + extra
+        None => ()
+      }
+    }
+  }
   if !w.visible {
     css = css + "display:none;"
   }
