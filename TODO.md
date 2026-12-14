@@ -74,7 +74,7 @@
 
 ## 空闲动画与内存治理·真机复验·用户执行
 
-- [ ] **中央动画登记表**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / SC-0.5 / GPU 画布直验页），剩 win 同口径复验
+- [ ] **中央动画登记表**：代码已合入——mac 腿已验 2026-12-08（SC-0.4 / GPU 画布直验页），剩 win 同口径复验
   - 根因：eff_chart_t 构造期起 50ms 自续涟漪链且不看可见性，离树控件的 invalidate_id 回退整窗，演示板空闲即 21fps 全窗重绘
   - 改动：gui/ui 新增中央动画登记表，表空即停、离屏停表、on_draw 喂表复活；eff_chart_t / gif / carousel 三组件迁入；gui-gpu canvas.c 的 cv_pass、draw_texture、finish 三条命令 encoder 与 render pass 补 Release——2026-11-29 读码补齐，见 experience/adaptation/common.md
   - mac 本机读数：空闲 CPU 21–28% 降到约 0.1%，原生泄露 40 秒 2356 个对象归零，100 秒 RSS 仅 +48KB 走平
@@ -88,11 +88,11 @@
 
 > 自动化分层（2026-12-09）：进程级链路已进 `local_ci.sh` mac 腿门禁，跑门禁即验，不再占真机清单——
 > - `scripts/mng_scenario.sh`：mng new 脚手架 / mng dev 起应用与改动自动重启 / mng build 生产形态——以代码改后实际为准
-> - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行）、HL-5.2（style 五字段 / shot PNG）、HL-5.3～5.4（mcp stdio 三行全链）、HL-5.8（tree --full 对照）
+> - `scripts/inspect_scenario.sh`：HL-5.1（tree 列头与组件视图 ui- 行、style 五字段 / shot PNG、mcp stdio 三行全链、tree --full 对照——原 HL-5.2～5.4 / HL-5.8 已并入 HL-5.1 一条）
 > - 编辑器逻辑面在 CI 三腿：类型门禁、TextMate 离线分词、真 mng lsp 协议会话、linux 腿真 VS Code
 > 下表条目只写真机残余。
 
-- [ ] **模板页复验·真机残余**：剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行——起应用走 `mng dev`——执行者：用户执行（HL-1.5、HL-5.9）
+- [ ] **模板页复验·真机残余**：剩 F12 / ⌘⌥I 附窗开关、组件树里 `ui-scroll-content` 下直接是模板根无 `mng-page` 行——起应用走 `mng dev`——执行者：用户执行（HL-5.6，原 HL-1.5 / HL-5.9 已并入）
 
 - [ ] **mngui 向导壳**：`moon install ./tools/native-gui-tools/mng && moon install ./tools/native-gui-tools/mngui` 后裸 `mng`：
   - mng：本仓的开发者工具命令行，管新建工程、dev 起应用与自动重启、体检与打包发布。
@@ -134,10 +134,10 @@
   - 前置已修：build 派生弃 shell 改 spawn_wait 原生重定向（Windows 实测 cmd 单参引号会吃参数）——`mng run` 在 Windows `run` 留空也应直起，不再报「sh 起不来」。
   - 状态：已合入待真机。
 - [ ] **样式优先级折层·真机残余**：components「事件与布局」页给 `hover_group` 挂 `class=[style(padding=14.0)]` 条目，内缩应按 class 走——优先级散参数 < class——执行者：用户执行
-- [ ] **检查器真机清单·真机残余**：HL-5.1～5.4 与 HL-5.8 已进 inspect_scenario 门禁（不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
+- [ ] **检查器真机清单·真机残余**：HL-5.1 已进 inspect_scenario 门禁（原 HL-5.2～5.4 / HL-5.8 并入；不经 `mng dev` 起的应用 inspect 连不上——未注入零监听，也已由脚本负向覆盖），HL-5.5 已撤销；剩图形检查器与读屏——执行者：用户执行
   - 检查器：开发期看界面控件树、读数与样式的工具；独立窗口连应用内的检查服务。
-  1. HL-5.6～5.7：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
-  2. HL-5.9：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效
+  1. HL-5.6：`mng inspect --gui` 图形检查器——左树约 1 秒自动刷新、选中在 hello 上出高亮框并跟随、样式五字段表单直改、拖动与点击不卡
+  2. HL-5.6 附窗：应用窗按 ⌘⌥I 或 F12 开关附窗，树里是应用窗自己的控件；叉掉再按能重开；样式表单「应用」「还原」生效
   3. A11Y-9：读屏听 hello 模板页，组件根朗读为组节点、名字报模板标签——三平台读屏器各跑一遍
   - 附：Windows 管道臂由 CI Windows 腿回证。
 
@@ -165,7 +165,7 @@
 - [ ] **hello 开关窗**：同一档按钮「打开 → 关闭」单例；子窗标题栏关闭后 ≤200ms 按钮回「打开」；提示语为单页组件与开发工具说明
   - 判据：重复点不叠加。
   - 已验 2026-12-12：Windows 腿通过；mac 腿待验。
-- [ ] **sysmonitor 改版**：按 `测试文档/测试用例.md` 第 9 节 SM-1.1～1.7、SM-2.1～2.6、SM-3.1～3.7 走
+- [ ] **sysmonitor 改版**：按 `测试文档/测试用例.md` 第 9 节 SM-1.1 / SM-2.1 / SM-3.1 走
   - 左栏六项菜单：处理器 / 内存 / 网络 / 磁盘 / 显卡 / 进程；右栏窄于 400 时横向滚动；CPU 各核小图换行。
   - 左栏精简：CPU 与显卡型号移到右栏详情页；内存只留利用率 / 物理内存 / SWAP；磁盘只留「读」「写」两行速率，不再逐行列挂载点。
   - 右栏：网络只列实体网卡；磁盘无 loop / 光驱 / 网络盘；显卡页无温度段。
@@ -177,7 +177,7 @@
   - 透明度段无「背景穿透」按钮，主窗不提供。
   - 透出判据：mac 透明档已拦 GPU 档。
   - 侧栏变化：少一项、其余页照常。
-- [ ] **模板 v-for·真机残余**：SC-4.11 数据面已进 `examples/components/vfor_wbtest.mbt` 无头回归（加三条按序 / 删首前移 / 清空归零续号）；剩拖动滚动无残影观感——执行者：用户执行
+- [ ] **模板 v-for·真机残余**：SC-4.11 已移出真机清单（附录 G 对账单）——数据面在 `examples/components/vfor_wbtest.mbt` 无头回归（加三条按序 / 删首前移 / 清空归零续号），拖动滚动无残影观感随 SC-0.6——执行者：用户执行
 - [ ] **hello mng 冒烟**：`moon run examples/hello` 起窗，按 HL-1.x 输入名字 / 步进计数 / 重置——执行者：用户执行
 - [ ] **编辑器真机复验**：`cd tools/vscode-mng && npx @vscode/vsce package` 打 0.2.15 vsix 安装 → Reload Window，按 `tools/vscode-mng/README.md` 清单走——语义着色、TextMate 着色、snippets、补全、Problems 诊断、hover、跳转、命令面板「MNG: 新建页面」
   - vsix：VS Code 插件安装包格式。
@@ -192,7 +192,7 @@
   3. `mix_blend_mode` 混排——改档看有没有漏到同帧兄弟
   4. 删除线与上划线——折行段落落在最后一行
   5. 令牌间距——整板留白与改前一致
-- [ ] **主题批次观感**：`examples/theme-playground` 按 TP-1.1..5.1 走完——深色系统起窗即深色；主题 JSON 落盘改色；深浅变体看 tooltip 反色与滚动条 / 分隔线深档提亮；code_view 在浅色 / 深色主题下底色跟 `theme_current()`，显式 `code_theme` 钉死
+- [ ] **主题批次观感**：`examples/theme-playground` 按 TP-2.1 / TP-4.1 走完——深色系统起窗即深色；主题 JSON 落盘改色；深浅变体看 tooltip 反色与滚动条 / 分隔线深档提亮；code_view 在浅色 / 深色主题下底色跟 `theme_current()`，显式 `code_theme` 钉死
   - 深色生效方式：默认一次性探测生效。
 - [ ] **窗口族探测口径**：无合成器的 Linux 会话上 `shell_caps()` 的 `opacity` / `transparent_bg` 位应为 false，`set_transparent_bg` 应回 `Unsupported` 而非静默无效；`native_handle()` 三平台返回值非 0 且能喂平台 API
   - 合成器：Linux 图形会话里把各窗口画面合成上屏的系统服务。
@@ -276,7 +276,7 @@
   - size-gate 注意：系统原生后端（CG / D2D）会抬高 mac / win 体积，若超 max(5%, 128KB) 需同批更新基线
   - 主分支验收口径：master 上 CI 与 size-gate 最新运行均 success
 
-- [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.7
+- [ ] **环境判定库 native-env 真机矩阵**：执行者：用户执行——`cd examples/envprobe && moon run main` 按平台各一遍，逐条对 `测试文档/测试用例.md` 的 EP-1.1～1.6（EP-1.7 已归附录 D 库级测试）
   - 已验 2026-11-21 第一轮：mac 本机 EP-1.1（裸机 / Metal Hardware）；company Linux 容器 EP-1.4（docker 命中、宿主裸机、无渲染节点 Software）——本条真机抓出容器信号漏进 VM 判定一 bug 已修
   - 已验 2026-11-21 第二轮：company win10 KVM EP-1.3——品牌从 enlightenments 漂移的 hyperv 修正为 bochs，`bios_vendor` 信号补进；库测 27/27；EP-1.6 两遍输出一致 PASS；company 宿主 EP-1.5 半边（裸机 / nvidia Hardware / TTY / 修复后零信号，与 systemd-detect-virt 双 none 一致）；home 宿主 EP-1.5 半边（裸机 / i915 Hardware / 零信号）；home ubuntu-24.04、ubuntu-26.04、kubuntu-24.04 三台 KVM VM（qemu 双硬信号 + mac_oui，GPU Software）——第二轮真机抓出 pidns 常量抄成 IPC inode 与 virbr0 qemu OUI 混信号两 bug 已修，Windows SMBIOS 四通路全断加 HardwareConfig 兜底一缺陷已补
   - 待验：deepin 25.2 一台 KVM VM——没装 openssh，须登录后在桌面终端跑 envprobe；Ubuntu 24.04 编译产物在 20.9 的老 glibc 上起不来，需就地构建

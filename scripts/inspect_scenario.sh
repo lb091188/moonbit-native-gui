@@ -3,7 +3,7 @@
 # tree / style / shot 取数对账 → mcp stdio initialize / tools/list / tools/call
 # 三行全链。断言的是「真应用起着」的检查通道——单测（insp / mngui / mcp）
 # 覆盖协议拼装，覆盖不到 socket 全链、服务端 TSV 列序与注入开关。
-# 对应用例：HL-5.1～5.4、HL-5.8。
+# 对应用例：HL-5.1（原 HL-5.2～5.4 / HL-5.8 已并入该条，见测试用例.md 附录 G）。
 # 不在 CI、只本地（同 mng_scenario.sh 口径，local_ci.sh mac 腿承载）。
 #
 # 需要：moon 在 PATH；有显示服务（mac 直接跑，Linux 用 xvfb-run 包一层）。
