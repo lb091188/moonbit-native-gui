@@ -2,4 +2,5 @@ import {
   "NoahLiu/native-gui/render",
 }
 
-supported_targets = "native"
+// web 交付端批 0：依赖 render（已开 js），直开。
+supported_targets = "+native+js"

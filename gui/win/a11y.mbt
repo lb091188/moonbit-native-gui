@@ -12,17 +12,11 @@
 // Win/GTK 无对位物只记计数）。
 
 ///|
-#borrow(blob)
-extern "c" fn wm_a11y_publish(blob : Bytes, len : Int32, count : Int32) -> Unit = "wm_a11y_publish"
-
-///|
-extern "c" fn wm_a11y_count() -> Int32 = "wm_a11y_count"
 
 ///|
 /// 抽一个读屏动作（Windows UIA 的 Invoke/Toggle/Expand 等压进的动作队列）：
 /// 编码 `(widget_id << 3) | action`，0 = 无待办。非 Windows 后端没有
 /// provider，恒 0（队列符号在 stub.c 的实现 TU 段，全平台都要能链）。
-extern "c" fn wm_uia_action_poll() -> Int64 = "wm_uia_action_poll"
 
 ///|
 /// 读屏动作码：在控件中心合成一次点击（Down+Up 走与真实点击同一条
@@ -43,28 +37,20 @@ pub fn a11y_published_count() -> Int32 {
 
 ///|
 /// 快照行数（平台臂与纯 MoonBit 桥的读出面）。
-extern "c" fn wm_a11y_row_count() -> Int32 = "wm_a11y_count"
 
 ///|
 /// 把快照行 `i` 摊成发布时同一格式的 TSV（字段序见文件头）；行不存在给
 /// None。AT-SPI 桥（住 shell 层，不依赖 widget 包）与诊断共用这一读出口。
 
 ///|
-#borrow(out)
-extern "c" fn wm_a11y_row_tsv(i : Int32, out : Bytes, cap : Int32) -> Int32 = "wm_a11y_row_tsv"
-
-///|
 /// 窗口客户区原点（物理像素）：MoonBit 每帧报，AT-SPI 的 Component 屏幕
 /// 坐标 = 原点 + 快照矩形（窗口坐标）。
-extern "c" fn wm_a11y_set_window_origin(x : Double, y : Double) -> Unit = "wm_a11y_set_window_origin"
 
 ///|
 /// 平台侧记录的窗口原点 x（诊断观察面）。
-extern "c" fn wm_a11y_window_origin_x() -> Double = "wm_a11y_window_origin_x"
 
 ///|
 /// 平台侧记录的窗口原点 y（诊断观察面）。
-extern "c" fn wm_a11y_window_origin_y() -> Double = "wm_a11y_window_origin_y"
 
 ///|
 /// 快照行数。
@@ -103,7 +89,6 @@ pub fn a11y_window_origin() -> (Double, Double) {
 ///|
 /// 压一个读屏动作进跨平台队列（MoonBit 侧入口：AT-SPI 的 DoAction 等；
 /// Windows UIA 与 macOS AX 的动作由各自 C 侧压同一份队列）。
-extern "c" fn wm_a11y_action_push(id : Int32, act : Int32) -> Unit = "wm_a11y_action_push"
 
 ///|
 /// MoonBit 侧压「点一下这个控件」进读屏动作队列（宿主每帧抽走派发）。
@@ -124,28 +109,22 @@ pub fn a11y_action_poll() -> (Int32, Int32)? {
 
 ///|
 /// 报当前焦点控件 id（0 = 无焦点）：平台臂据此答「焦点元素是谁」。
-extern "c" fn wm_a11y_set_focus(id : Int32) -> Unit = "wm_a11y_set_focus"
 
 ///|
 /// 读平台侧记录的焦点 id（诊断与用例观察面）。
-extern "c" fn wm_a11y_focus() -> Int32 = "wm_a11y_focus"
 
 ///|
 /// 通知读屏「快照内容变了，该重新读」（mac 发 AX LayoutChanged；Win/GTK 无
 /// 对位物，只把计数记下来供用例观察链路真的走过）。
-extern "c" fn wm_a11y_notify_layout_changed() -> Unit = "wm_a11y_notify_layout_changed"
 
 ///|
 /// 通知读屏「焦点换了」（mac 发 AX FocusedUIElementChanged）。
-extern "c" fn wm_a11y_notify_focus_changed() -> Unit = "wm_a11y_notify_focus_changed"
 
 ///|
 /// 累计 layout 通知次数（纯读；通知本身不返回读数）。
-extern "c" fn wm_a11y_layout_notify_count() -> Int32 = "wm_a11y_layout_notify_count"
 
 ///|
 /// 累计 focus 通知次数（纯读）。
-extern "c" fn wm_a11y_focus_notify_count() -> Int32 = "wm_a11y_focus_notify_count"
 
 ///|
 /// 报焦点控件 id（宿主每帧调；0 = 无焦点）。

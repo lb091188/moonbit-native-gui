@@ -2,7 +2,9 @@
 // 原生档）、原生弹层窗、应用内拖放与输入映射。只依赖 base（响应式/几何）与
 // shell（壳层窗/泵/事件词汇）——不认识注册表之外的 widget 任何东西。
 
-supported_targets = "native"
+// web 交付端批 0：开 js 目标——依赖闭包（base/shell/yoga/render/theme/win/text/i18n/sys）
+// 已全部开放 js；@win / @shell 的窗口与平台面在 js 下走各自的 ffi_js 安全值降级。
+supported_targets = "+native+js"
 
 import {
   "NoahLiu/native-gui/base",

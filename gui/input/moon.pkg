@@ -1,4 +1,5 @@
-supported_targets = "native"
+// web 交付端批 0：纯 MoonBit，直开 js。
+supported_targets = "+native+js"
 
 import {
   "moonbitlang/core/encoding/utf8",
