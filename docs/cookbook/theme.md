@@ -32,6 +32,24 @@ import 清单见[场景总览](index.md#公共前提)。
 
 注意：写死的十六进制色不随主题；优先语义档（`SemanticType`、`text_secondary` 等预设），确需固定色再写死。
 
+## 主题包：从 JSON 加载整套主题
+
+仓库根 `themes/` 目录放成品主题包（节日配色等），每包一个 JSON：`name` 是显示名——元数据，`from_json` 忽略它；其余字段是配色 schema——颜色键、`chart_palette` 数组与四套 scale，缺省字段回落基准。
+
+```moonbit
+let src = match @sys.sys_read_text_file(path) {
+  Some(s) => s
+  None => return
+}
+match @theme.from_json(src) {
+  Ok(t) => @theme.theme_apply(t)
+  Err(e) => println("主题加载失败：" + e)
+}
+```
+
+- 新增主题只放文件：`@sys.fsx_list_dir` 枚举目录 + 逐包 `from_json`，应用侧零改动——theme-playground 的「主题集」卡就是这个形态。
+- schema 外字段报错，防拼错键名静默失效；`name` 例外放行。
+
 ## 给控件交互样式
 
 `class` 通道叠 `@style.style(...)`；`hover` / `active` / `focus` 三个槽各收一个嵌套 `Style`，状态进入时合并生效；`transition_ms` 过渡颜色、边框宽、圆角、字号、行高。

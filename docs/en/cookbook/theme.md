@@ -32,6 +32,24 @@ Controls read theme tokens, so a theme change takes effect immediately. Set an a
 
 Note: hard-coded hex colors do not track the theme; prefer the semantic routes (`SemanticType`, class presets like `text_secondary`) and hard-code only truly fixed colors.
 
+## Theme packs: loading a full theme from JSON
+
+The repo-root `themes/` directory holds ready-made theme packs (festive palettes and so on), one JSON per pack: `name` is the display name — metadata that `from_json` ignores; the remaining fields form the palette schema — color keys, the `chart_palette` array, and the four scales, with missing fields falling back to the base theme.
+
+```moonbit
+let src = match @sys.sys_read_text_file(path) {
+  Some(s) => s
+  None => return
+}
+match @theme.from_json(src) {
+  Ok(t) => @theme.theme_apply(t)
+  Err(e) => println("theme load failed: " + e)
+}
+```
+
+- Adding a theme is file-drop only: enumerate the directory with `@sys.fsx_list_dir` and feed each pack to `from_json` — no app-side change; the theme-pack card of theme-playground works exactly this way.
+- Fields outside the schema are rejected, so a mistyped key cannot fail silently; `name` is the one exception, passed through.
+
 ## Giving widgets interactive styles
 
 Add a `@style.style(...)` block through the `class` channel; the `hover` / `active` / `focus` slots each take a nested `Style` that merges in while the state is active; `transition_ms` smooths colors, border width, radius, font size, and line height.

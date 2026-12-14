@@ -267,6 +267,22 @@ test "from_json：未知字段报错且带字段名" {
 }
 
 ///|
+test "from_json：name 元数据放行忽略" {
+  // themes/ 目录的主题包带 name 显示名，from_json 只管配色——放行忽略、
+  // 配色照常加载；name 非字符串仍如实报错
+  let j = "{\"name\": \"春节 · 朱红迎新\", \"primary\": \"#C8102E\"}"
+  let t = match from_json(j) {
+    Ok(t) => t
+    Err(e) => abort(e)
+  }
+  assert_eq(t.primary, "#C8102E")
+  match from_json("{\"name\": 3}") {
+    Ok(_) => abort("name 非字符串应报错")
+    Err(e) => assert_true(contains_str_m(e, "name"))
+  }
+}
+
+///|
 test "from_json：类型不符与非法颜色值报错" {
   match from_json("{\"primary\": 3}") {
     Ok(_) => abort("非字符串应报错")

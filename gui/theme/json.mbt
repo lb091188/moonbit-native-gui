@@ -102,6 +102,14 @@ pub fn from_json(
       }
       continue
     }
+    // 主题包元数据：themes/ 目录的主题定义带 `name` 显示名，from_json 只管
+    // 配色——name 在此放行忽略，示例层自己解析展示；类型不对仍如实报错
+    if k == "name" {
+      match v {
+        @sys.VscJStr(_) => continue
+        _ => return Err("name: 必须是字符串")
+      }
+    }
     let mut known = false
     for key in theme_color_keys {
       if key == k {

@@ -314,6 +314,8 @@ export default defineConfig({
     /experience\//,
     /测试文档/,
     /%E6%B5%8B%E8%AF%95%E6%96%87%E6%A1%A3/,
+    /TODO\.md/,
+    /\/TODO$/,
   ],
   lastUpdated: true,
   head: [
