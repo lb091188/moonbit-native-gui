@@ -190,7 +190,7 @@
   3. `mix_blend_mode` 混排——改档看有没有漏到同帧兄弟
   4. 删除线与上划线——折行段落落在最后一行
   5. 令牌间距——整板留白与改前一致
-- [ ] **主题批次观感**：`examples/theme-playground` 按 TP-2.1 / TP-4.1 走完——深色系统起窗即深色；主题 JSON 落盘改色；深浅变体看 tooltip 反色与滚动条 / 分隔线深档提亮；code_view 在浅色 / 深色主题下底色跟 `theme_current()`，显式 `code_theme` 钉死
+- [ ] **主题批次观感**：TP 用例已撤出记录台（测试用例.md 附录 G）——残余真机面直接走，不进记录台：深色系统起窗即深色；主题 JSON 落盘改色；深浅变体看 tooltip 反色与滚动条 / 分隔线深档提亮；code_view 深浅底色跟 `theme_current()`，显式 `code_theme` 钉死；系统深浅切换的跟随行为随 components SC-0.2
   - 深色生效方式：默认一次性探测生效。
 - [ ] **窗口族探测口径**：无合成器的 Linux 会话上 `shell_caps()` 的 `opacity` / `transparent_bg` 位应为 false，`set_transparent_bg` 应回 `Unsupported` 而非静默无效；`native_handle()` 三平台返回值非 0 且能喂平台 API
   - 合成器：Linux 图形会话里把各窗口画面合成上屏的系统服务。
