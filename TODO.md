@@ -30,8 +30,8 @@
 > 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
 
 - [ ] **批 0·双目标打通**：core 在 js 目标下编译通过，`gui/web` 对接件建包
-  1. `gui/scripts/prebuild.mbtx` 按 js 目标短路——js 构建不碰 cc，无 C 工具链的机器也能出 web 产物
-  2. `native-env` / `moonsqlitefile` / `moonbitlang/x` 的 js 支持面逐个核实（`mdparse` 已声明支持 js）
+  1. prebuild 核实结论：js 目标构建不执行 prebuild（冷缓存对照实测，2026-12-14）——无 C 工具链的机器可直接出 web 产物，prebuild 零改动
+  2. 依赖闭包核实结论：gui 内无包 import `native-env`（js 闭包不含它）；`moonsqlitefile` / `mdparse` / `moonbitlang/x` 纯 MoonBit 或已声明支持 js——依赖闭包不挡路，直接开包
   3. 五底层包 FFI 按文件分流：`win`(149) / `sys`(69) / `render`(53) / `text`(26) / `shell`(6) 的 `extern "c"` 声明挪 `_native.mbt`，`_js.mbt` 写同名降级（能力安全值），core 引用面收敛
   4. core 语义包与 yoga 开 `+native+js`：`base` / `i18n` / `input` / `icons` / `theme` / `style` / `widget` / `ui` / `router` / `yoga-mbt`
   5. `gui/web` 三子件建包（webshell / dommap / sysweb，仅 js 目标）+ widget / ui 的 js 驱动接线（`mount_window` js 下走 WebHost）

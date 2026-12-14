@@ -802,7 +802,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - 一致性档位：网页级一致性——刚性布局结构与控件行为设门禁（语义快照对拍，两端各出 `a11y_last_frame()` 树读数），弹性绘制细节允许「浏览器形」。
   - 系统接口：能力探测 → 页面内提示「当前环境不支持」→ 不崩（2026-12-09 用户拍板）；文件、剪贴板、托盘等原生面在 web 端统一走此通道。
   - 开发体验：`mng dev web` 子命令在浏览器里看界面与调样式，`mng build web` 出静态产物（2026-12-14 定型，兼容 `--web` 开关写法）；热更只在 web 端承载，纯 `<style>` 段改动免编译热替换进批 1；桌面 mngdev 热更代码已于 2026-12-13 移除。
-  - 进度：尽调全绿（探针 `experiment/web_probe/`）；设计批已定稿（2026-12-09）——patch 协议、控件 DOM 组件清单、语义快照对拍通道、系统接口 stub 策略、mng dev web 形态、挂载点生命周期六件，落 [proposals/web交付端DOM映射器设计.md](../../proposals/web交付端DOM映射器设计.md)；第 0 刀机制核实全绿（2026-12-14）——`extern "c"` 在 js 下硬错误、同包文件级目标分流成立、native-stub 在 js 下忽略、js 产物自包含单文件、prebuild 在 js 下仍运行须短路；core 语义包（base / i18n / input / icons / theme / style / widget / ui / router）零 FFI，全部 FFI 集中在 win / sys / render / text / shell，分布清单与「core 不变」的落实口径回写设计文档第一节；实施批 0～4 与增强批全批拆进 [TODO.md](../../TODO.md)，按批开工。
+  - 进度：尽调全绿（探针 `experiment/web_probe/`）；设计批已定稿（2026-12-09）——patch 协议、控件 DOM 组件清单、语义快照对拍通道、系统接口 stub 策略、mng dev web 形态、挂载点生命周期六件，落 [proposals/web交付端DOM映射器设计.md](../../proposals/web交付端DOM映射器设计.md)；第 0 刀机制核实全绿（2026-12-14）——`extern "c"` 在 js 下硬错误、同包文件级目标分流成立、native-stub 在 js 下忽略、js 产物自包含单文件、prebuild 在 js 下不执行（无需改动）；core 语义包（base / i18n / input / icons / theme / style / widget / ui / router）零 FFI，全部 FFI 集中在 win / sys / render / text / shell，分布清单与「core 不变」的落实口径回写设计文档第一节；实施批 0～4 与增强批全批拆进 [TODO.md](../../TODO.md)，按批开工。
   - 方案与尽调读数：[proposals/脚本执行层与web前端换轨.md](../../proposals/脚本执行层与web前端换轨.md)。
 
 ### 示例与文档
