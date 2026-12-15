@@ -36,7 +36,6 @@ pub struct Mapper {
 pub fn Mapper::new(root_el : Element) -> Mapper {
   // 挂载点清空防双实例叠加（挂载点生命周期定案）
   el_clear_children(root_el)
-  inject_icon_sprite(root_el)
   let frame = el_create("div")
   el_set_attr(frame, "id", "natigui-frame")
   el_set_style_prop(frame, "display", "flex")
@@ -112,10 +111,17 @@ fn Mapper::build(
     }
     let s = snap_of(w)
     el_set_style_text(el, s.css)
-    el_set_attr(el, "viewBox", "-1000 -1000 2000 2000")
+    // viewBox 折算 0.88 光学边距：native 的 fill_icon_path 是 数字×s×0.88/1000
+    // （内容占盒 88%），SVG 侧同观感 → viewBox 半宽 = 1000/0.88 ≈ 1136.36
+    el_set_attr(el, "viewBox", "-1136.36 -1136.36 2272.73 2272.73")
     el_set_attr(el, "width", icon_size_px(w))
     el_set_attr(el, "height", icon_size_px(w))
-    el_set_inner_html(el, "<use href=\"#ng-i-\{w.icon_kind}\"></use>")
+    // d 串直接内联（<use> 引 symbol 的两级 viewBox 尺寸语义跨浏览器不稳，实测踩档；
+    // 同图标多实例的体积优化留待实测读数再回精灵）
+    el_set_inner_html(
+      el,
+      "<path fill=\"currentColor\" d=\"" + @icons.icon_d_at(w.icon_kind) + "\"/>",
+    )
     let _ = self.els.set(w.id, el)
     let _ = self.prev.set(w.id, s)
     self.wire_events(w, el)
@@ -145,8 +151,11 @@ fn Mapper::build(
     el_set_attr(el, "aria-disabled", "true")
   }
   if s.text.length() > 0 {
-    if w.kind == "ui-text" || w.role == "text" {
-      // 文本件：正文进 textContent（可选中、可被读屏直读）
+    // 可见文本面：有原生可见文字的控件（文本件 / 按钮）进 textContent，
+    // 其余（容器 / 输入件 / 图标）走 aria-label——native 端按钮文字是自绘的，
+    // DOM 端 button 的可见文字就是 textContent（两端观感对齐的落点）
+    let visible_text = w.kind == "ui-text" || w.role == "text" || w.kind == "ui-button"
+    if visible_text {
       el_set_text(el, s.text)
     } else {
       el_set_attr(el, "aria-label", s.text)
@@ -375,32 +384,6 @@ fn icon_size_px(w : @widget.Widget) -> String {
     return r.to_int().to_string()
   }
   size.to_string()
-}
-
-///|
-/// SVG 精灵注入：gui/icons 的定点路径 d 串原样进 `<symbol>`（千分坐标系，
-/// viewBox ±1000 中心原点），icon 控件经 `<use>` 引用——同图标多实例只存
-/// 一份路径。填充走 `currentColor`（随控件文字色，与 native 落色同机制）。
-/// 设计文档原定「构建期导出」；实际改为运行时注入——icons 数据本就在页面
-/// 运行时（MoonBit），注入一次 innerHTML 成本可忽略，省一条构建链。
-fn inject_icon_sprite(root_el : Element) -> Unit {
-  let out = StringBuilder()
-  out.write_string("<svg style=\"display:none\" aria-hidden=\"true\">")
-  let n = @icons.icon_count()
-  for i in 0..<n {
-    let d = @icons.icon_d_at(i)
-    if d != "" {
-      out.write_string("<symbol id=\"ng-i-\{i}\" viewBox=\"-1000 -1000 2000 2000\"><path fill=\"currentColor\" d=\"")
-      out.write_string(d)
-      out.write_string("\"/></symbol>")
-    }
-  }
-  out.write_string("</svg>")
-  let holder = el_create("div")
-  el_set_inner_html(holder, out.to_string())
-  // innerHTML 解析出的 svg 子节点搬到挂载点（display:none 不占布局）；
-  // Option 返回过界不稳（dom_query 同款教训），取 firstElementChild
-  el_append(root_el, el_first_child(holder))
 }
 
 ///|

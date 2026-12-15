@@ -1,0 +1,13 @@
+// hello 页面的无头渲染探针：与 web 端（webgen 入口）同源挂载面——
+// pages 包的 hello() + icon_probe_page()，产 native 帧供双端样式对比。
+// 跑法：VISUAL_OUT=<目录> moon run experiment/hello_visual
+import {
+  "moonbitlang/core/env",
+  "NoahLiu/native-gui/uitest",
+  "NoahLiu/native-gui/ui",
+  "NoahLiu/native-gui-examples-hello/pages" @pages,
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

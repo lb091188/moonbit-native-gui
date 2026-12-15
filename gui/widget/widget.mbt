@@ -334,6 +334,7 @@ pub fn Widget::new() -> Widget {
     hovered: false,
     pressed: false,
     focused: false,
+    focus_visible: false,
     on_hover_change: None,
     on_focus_change: None,
     on_commit: None,
@@ -1032,7 +1033,8 @@ pub fn Widget::request_host_focus(self : Widget) -> Bool {
 ///|
 /// 按**焦点栈 id** 重排 `focused` 标志（一次遍历，宿主每帧画之前同步一次）。
 /// 焦点栈只记 id，控件绘制要的是「我是不是那个被聚焦的」，这层换算归宿主。
-/// 标志真正翻转时按控件触发 `on_focus_change`。
+/// 标志真正翻转时按控件触发 `on_focus_change`。`focus_visible` 随最近输入
+/// 模态同步——键盘模态才可见，鼠标点击选中不画焦点环。
 pub fn Widget::set_focused_by_focus(self : Widget, focus_id : Int32) -> Unit {
   let on = focus_id > 0 && self.focus_id == focus_id
   if self.focused != on {
@@ -1041,6 +1043,10 @@ pub fn Widget::set_focused_by_focus(self : Widget, focus_id : Int32) -> Unit {
       Some(f) => f(self, on)
       None => ()
     }
+  }
+  let visible = on && g_keyboard_modality.val
+  if self.focus_visible != visible {
+    self.focus_visible = visible
   }
   for k in self.kids {
     k.set_focused_by_focus(focus_id)
