@@ -8,6 +8,7 @@ supported_targets = "+native+js"
 import {
   "NoahLiu/yoga-mbt/src" @yoga,
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
   "moonbitlang/core/math",
   "NoahLiu/native-gui/base",
   "NoahLiu/native-gui/shell",

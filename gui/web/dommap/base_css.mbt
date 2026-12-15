@@ -46,6 +46,29 @@ pub fn base_component_css() -> String {
   out.write_string("input.ui-input:focus{border-color:var(--primary);}")
   out.write_string("input.ui-input::placeholder{color:var(--text_secondary);}")
   out.write_string("input.ui-input[readonly]{background:var(--fill_zebra);}")
+  // —— 多行文本：原生 textarea（padding/描边/占位/聚焦与单行同一口径）
+  out.write_string("textarea.ui-textarea{padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius-2);background:var(--bg_panel);color:var(--text_primary);outline:none;font:inherit;resize:none;line-height:1.4;}")
+  out.write_string("textarea.ui-textarea:focus{border-color:var(--primary);}")
+  out.write_string("textarea.ui-textarea::placeholder{color:var(--text_secondary);}")
+  out.write_string("textarea.ui-textarea[readonly]{background:var(--fill_zebra);}")
+  // —— 复选框 / 开关：原生 checkbox（accent-color 跟主题主色），label 包装
+  // 承担行内对齐与可点文案
+  out.write_string("label.ui-checkbox{display:inline-flex;align-items:center;gap:6px;cursor:pointer;}")
+  out.write_string("label.ui-checkbox > input[type=checkbox]{width:14px;height:14px;margin:0;accent-color:var(--primary);}")
+  out.write_string("label.ui-checkbox > input[type=checkbox]:disabled{cursor:not-allowed;}")
+  // 开关：checkbox 重画成 40×20 胶囊轨道 + 16 圆滑珠（与 native 直绘同尺寸）
+  out.write_string("label.ui-switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer;}")
+  out.write_string("label.ui-switch > input[type=checkbox]{appearance:none;-webkit-appearance:none;width:40px;height:20px;margin:0;border-radius:10px;background:var(--border);position:relative;cursor:pointer;transition:background 0.15s;flex-shrink:0;}")
+  out.write_string("label.ui-switch > input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#ffffff;transition:transform 0.15s;}")
+  out.write_string("label.ui-switch > input[type=checkbox]:checked{background:var(--primary);}")
+  out.write_string("label.ui-switch > input[type=checkbox]:checked::after{transform:translateX(20px);}")
+  out.write_string("label.ui-switch > input[type=checkbox]:disabled{opacity:0.5;cursor:not-allowed;}")
+  // —— 滑块：原生 input[type=range]（accent-color 跟主色，宽度由内联样式给）
+  out.write_string("input.ui-slider[type=range]{height:var(--control_height);margin:0;accent-color:var(--primary);cursor:pointer;}")
+  out.write_string("input.ui-slider[type=range]:disabled{opacity:0.5;cursor:not-allowed;}")
+  // —— 步进器：原生 input[type=number]（浏览器自带步进钮，形制同输入件）
+  out.write_string("input.ui-stepper{height:var(--control_height);padding:0 6px;border:1px solid var(--border);border-radius:var(--radius-2);background:var(--bg_panel);color:var(--text_primary);outline:none;font:inherit;}")
+  out.write_string("input.ui-stepper:focus{border-color:var(--primary);}")
   out.write_string(".ui-scroll{overflow:auto;}")
   out.write_string(".ui-split{overflow:hidden;}")
   out.to_string()

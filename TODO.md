@@ -29,11 +29,13 @@
 
 > 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
 
-- 批 1（最小闭环 + mng dev web + 样式热更 + dev DX）已全部落地并浏览器真机验证（2026-12-15），流转记录见 roadmap；语义交互槽的 stepper / input 复合件事件接线随批 2 表单批
+- 批 1（最小闭环 + mng dev web + 样式热更 + dev DX）已全部落地并浏览器真机验证（2026-12-15），流转记录见 roadmap
 
 - [ ] **批 2·表单批**：表单与输入全族 DOM 组件 + validate
   1. `input` / `textarea` / `checkbox` / `radio_group` / `switch` / `slider` / `stepper` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件
   2. 双向绑定接原生控件事件（`input` / `change` 事件 → Store 写回）
+  - 已落地（2026-12-15）：`input` / `textarea` / `checkbox` / `switch` / `slider` / `stepper` 六件原生化——`FormSpec` 表单槽（值读写面 + 原生形态 + min/max/step + 盒尺寸，native 不消费），DOM 侧直产原生控件（`input` / `textarea` / `input[type=checkbox|range|number]`，checkbox / switch 以 `label` 包装承担可点文案），`input` / `change` 事件回写 Store + 帧尾受控同步（外部写 Store 落控件，键入路径不回写防光标跳），基础样式单补六件观感（checkbox 用 `accent-color`，switch 原生 checkbox 重画 40×20 轨道）；浏览器端到端验证键入回显、重置清空、勾选 / 开关 / 滑杆 / 多行文本 / 步进器联动与尺寸对齐
+  - 剩余：`radio_group` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件 + components 表单页对拍
   - 判据：components 表单页对拍通过（八列零差异）
 - [ ] **批 3·导航浮层表格批**：导航 + 浮层 + 表格 + 降级面占位
   1. 导航与浮层：`tabs` / `segmented` / `steps` / `breadcrumb` / `pagination` / `menu` / `tree` / `popover` / `dropdown` / `tooltip` / `dialog` / `message_box` / `toast_layer`

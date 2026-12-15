@@ -65,6 +65,15 @@ fn snap_of(w : @widget.Widget) -> Snap {
     None => w.label
   }
   let mut css = style_to_css(@style.style_for(w))
+  // 表单件尺寸口径：native 走 yoga 固定宽高，web 原生控件从 FormSpec 折进 CSS
+  if w.form is Some(spec) {
+    if spec.width.length() > 0 {
+      css = css + "width:" + spec.width + ";"
+    }
+    if spec.height.length() > 0 {
+      css = css + "height:" + spec.height + ";"
+    }
+  }
   // dev 热更覆盖层：来源类名的覆盖串按序叠加（mng dev web 推送，页面侧登记）
   if w.class_names.length() > 0 {
     for name in w.class_names.split(" ") {
@@ -87,8 +96,11 @@ fn snap_of(w : @widget.Widget) -> Snap {
     None => ""
   }
   let kids : Array[Int32] = []
-  for k in w.kids {
-    kids.push(k.id)
+  // 表单件在 DOM 侧是单个原生控件（叶节点），子件不参与 DOM 树
+  if w.form is None {
+    for k in w.kids {
+      kids.push(k.id)
+    }
   }
   { text, css, cls, role: w.role, state, kids, }
 }
@@ -103,38 +115,72 @@ fn Mapper::build(
   // 表单件：原生控件直用（input 的键盘 / IME / 自动填充白给），值读写走
   // FormSpec 语义槽（用户输入经同一条 Store 通道回写——两端组件逻辑一套）
   if w.form is Some(spec) {
-    let el = el_create("input")
+    let is_checked = spec.kind == "checkbox"
+    let tag = if spec.kind == "textarea" { "textarea" } else { "input" }
+    let s = snap_of(w)
+    // checkbox / switch：原生 input 外裹一层 label 承担可点文案（原生控件
+    // 自身只是框/轨道，标签文字和点击区由 label 提供）
+    let el = if is_checked { el_create("label") } else { el_create(tag) }
     el_set_attr(el, "data-wid", w.id.to_string())
     el_set_attr(el, "data-kind", w.kind)
     if w.comp.length() > 0 {
       el_set_attr(el, "data-comp", w.comp)
     }
-    let s = snap_of(w)
     if s.cls.length() > 0 {
       el_set_class(el, s.cls)
     }
-    el_set_attr(el, "type", spec.kind)
-    if spec.placeholder.length() > 0 {
-      el_set_attr(el, "placeholder", spec.placeholder)
+    if is_checked {
+      let inp = el_create("input")
+      el_set_attr(inp, "type", "checkbox")
+      el_set_checked(inp, (spec.value_get)() == "true")
+      // 勾选走 change（用户点击/空格都会触发）；写回后由 Store 驱动重绘
+      el_on(inp, "change", fn(_ev : DomEvent) -> Unit {
+        (spec.value_set)(if el_get_checked(inp) { "true" } else { "false" })
+      })
+      if !w.enabled {
+        el_set_attr(inp, "disabled", "")
+      }
+      el_append(el, inp)
+      if s.text.length() > 0 {
+        let lab = el_create("span")
+        el_set_text(lab, s.text)
+        el_append(el, lab)
+      }
+    } else {
+      if tag == "input" {
+        el_set_attr(el, "type", spec.kind)
+      }
+      if spec.placeholder.length() > 0 {
+        el_set_attr(el, "placeholder", spec.placeholder)
+      }
+      if spec.read_only {
+        el_set_attr(el, "readonly", "")
+      }
+      if spec.min.length() > 0 {
+        el_set_attr(el, "min", spec.min)
+      }
+      if spec.max.length() > 0 {
+        el_set_attr(el, "max", spec.max)
+      }
+      if spec.step.length() > 0 {
+        el_set_attr(el, "step", spec.step)
+      }
+      el_set_value(el, (spec.value_get)())
+      if !w.enabled {
+        el_set_attr(el, "disabled", "")
+      }
+      // 用户输入 → FormSpec 写回（Store 单源）→ invalidate → 帧内受控同步
+      el_on(el, "input", fn(_ev : DomEvent) -> Unit {
+        (spec.value_set)(el_get_value(el))
+      })
     }
-    if spec.read_only {
-      el_set_attr(el, "readonly", "")
-    }
-    el_set_value(el, (spec.value_get)())
     el_set_style_text(el, s.css)
     if s.role.length() > 0 {
       el_set_attr(el, "role", s.role)
     }
-    if !w.enabled {
-      el_set_attr(el, "aria-disabled", "true")
-    }
     if s.state.length() > 0 {
       el_set_attr(el, "aria-checked", s.state)
     }
-    // 用户输入 → FormSpec 写回（Store 单源）→ invalidate → 帧内受控同步
-    el_on(el, "input", fn(_ev : DomEvent) -> Unit {
-      (spec.value_set)(el_get_value(el))
-    })
     let _ = self.els.set(w.id, el)
     let _ = self.prev.set(w.id, s)
     el_append(parent_el, el)
@@ -266,6 +312,7 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   let touched : Map[Int32, Snap] = Map([])
   let alive : Map[Int32, Bool] = Map([])
   let form_widgets : Array[@widget.Widget] = []
+  let form_ids : Map[Int32, Bool] = Map([])
   fn walk(w : @widget.Widget, depth : Int32) -> Unit {
     ignore(depth)
     let s = snap_of(w)
@@ -274,6 +321,9 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
     // 表单件收集：受控同步在 diff 后统一做（外部 Store 变化 → DOM value）
     if w.form is Some(_) {
       form_widgets.push(w)
+      let _ = form_ids.set(w.id, true)
+      // 表单件是叶节点：子件不进 DOM 遍历
+      return
     }
     for k in w.kids {
       walk(k, 0)
@@ -287,7 +337,7 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   for id, s in touched {
     match self.prev.get(id) {
       Some(old) => {
-        if old.text != s.text {
+        if old.text != s.text && !form_ids.contains(id) {
           match self.els.get(id) {
             Some(el) => el_set_text(el, s.text)
             None => ()
@@ -348,11 +398,20 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   for w in form_widgets {
     match (self.els.get(w.id), w.form) {
       (Some(el), Some(spec)) => {
-        let dom_v = el_get_value(el)
         let want = (spec.value_get)()
-        if dom_v != want {
-          el_set_value(el, want)
-          changes += 1
+        if spec.kind == "checkbox" {
+          let inp = el_query_child(el, "input")
+          let want_on = want == "true"
+          if el_get_checked(inp) != want_on {
+            el_set_checked(inp, want_on)
+            changes += 1
+          }
+        } else {
+          let dom_v = el_get_value(el)
+          if dom_v != want {
+            el_set_value(el, want)
+            changes += 1
+          }
         }
       }
       _ => ()
@@ -380,6 +439,10 @@ fn Mapper::reconcile(
       let _ = self.build(w, parent_el)
       return changes
     }
+  }
+  // 表单件叶节点：不再下探子件
+  if w.form is Some(_) {
+    return changes
   }
   // 子序对号：目标序 = w.kids 的 id 序
   let target = touched.get_or_default(w.id, snap_of(w)).kids

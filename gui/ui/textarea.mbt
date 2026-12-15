@@ -164,6 +164,23 @@ pub fn textarea(
       store.set(t)
       change_cb(t)
     }
+    // 表单槽（web 端）：多行文本走原生 textarea，值读写走 Editor（与
+    // native 键入同一条通道）
+    w.form = Some({
+      kind: "textarea",
+      placeholder: ph,
+      read_only: ro,
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: box_h.to_int().to_string() + "px",
+      value_get: fn() -> String { ed.get_text() },
+      value_set: fn(v : String) -> Unit {
+        ed.set_text(v)
+        push()
+      },
+    })
 
     w.on_draw = Some(fn(
       self : @widget.Widget,

@@ -50,6 +50,12 @@ pub extern "js" fn el_remove(parent : Element, child : Element) -> Unit =
 pub extern "js" fn el_first_child(el : Element) -> Element =
   #| (el) => el.firstElementChild || el
 
+///|
+/// 在元素内按选择器取第一个子孙（无匹配时返回自身——表单包装 label 里取
+/// 原生控件用）。
+pub extern "js" fn el_query_child(el : Element, sel : String) -> Element =
+  #| (el, sel) => el.querySelector(sel) || el
+
 // ---- 挂载点 ----
 
 ///|
@@ -109,6 +115,15 @@ pub extern "js" fn el_get_value(el : Element) -> String =
 ///|
 pub extern "js" fn el_set_value(el : Element, v : String) -> Unit =
   #| (el, v) => { el.value = v }
+
+///|
+/// 勾选态读写（checkbox / switch 的受控同步口）。
+pub extern "js" fn el_get_checked(el : Element) -> Bool =
+  #| (el) => !!el.checked
+
+///|
+pub extern "js" fn el_set_checked(el : Element, v : Bool) -> Unit =
+  #| (el, v) => { el.checked = v }
 
 ///|
 /// 内联 style 整串写（`el.style.cssText`，属性档样式变更一次写齐）。

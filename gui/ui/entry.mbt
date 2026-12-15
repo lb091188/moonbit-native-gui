@@ -213,6 +213,11 @@ pub fn input(
       kind: if mask { "password" } else { "text" },
       placeholder: ph,
       read_only: ro,
+      min: "",
+      max: "",
+      step: "",
+      width: if width > 0.0 { width.to_int().to_string() + "px" } else { "" },
+      height: "",
       value_get: fn() -> String { ed.get_text() },
       value_set: fn(v : String) -> Unit {
         ed.set_text(v)

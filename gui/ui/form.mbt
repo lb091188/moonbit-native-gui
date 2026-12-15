@@ -70,6 +70,26 @@ pub fn checkbox(
   @widget.node_of_new(fn(row : @widget.Widget) -> @widget.Widget {
     follow_store_at(row, state)
     let off = enabled_cell(enabled, disabled)
+    // 表单槽（web 端）：勾选态走原生 checkbox，checked 语义经 FormSpec
+    // 读写（"true"/"false" 串），change 事件回 Store——与 native 的
+    // attach_toggle 同一条 Store 通道
+    row.form = Some({
+      kind: "checkbox",
+      placeholder: "",
+      read_only: off.off,
+      min: "",
+      max: "",
+      step: "",
+      width: "",
+      height: "",
+      value_get: fn() -> String { if state.get() { "true" } else { "false" } },
+      value_set: fn(v : String) -> Unit {
+        let on = v == "true"
+        if state.get() != on && !off.off {
+          state.set(on)
+        }
+      },
+    })
     row.focus_id = auto_focus_id(focus_id)
     row.kind = "ui-checkbox"
     // 语义面：读屏要的是「角色 + 勾选态 + 这段文字」，状态回调现读 Store
@@ -332,6 +352,25 @@ pub fn switch(
       state.set(v)
       on_change(v)
     }
+    // 表单槽（web 端）：开关走 checkbox 语义（checked 读写 + change 事件），
+    // 形态由 .ui-switch 基础样式单承担（开关轨道）
+    row.form = Some({
+      kind: "checkbox",
+      placeholder: "",
+      read_only: off.off,
+      min: "",
+      max: "",
+      step: "",
+      width: "",
+      height: "",
+      value_get: fn() -> String { if state.get() { "true" } else { "false" } },
+      value_set: fn(v : String) -> Unit {
+        let on = v == "true"
+        if state.get() != on && !off.off {
+          toggle()
+        }
+      },
+    })
     row.focus_id = auto_focus_id(focus_id)
     let pill = @widget.Widget::new()
     pill.node.set_width(@yoga.fixed(40.0))
@@ -456,6 +495,23 @@ pub fn slider(
     let dragging = Ref(false)
     w.focus_id = auto_focus_id(focus_id)
     w.kind = "ui-slider"
+    // 表单槽（web 端）：滑块走原生 input[type=range]，值读写走 Store；
+    // min/max/step 属性串原样落（step 0 表示不设刻度）
+    w.form = Some({
+      kind: "range",
+      placeholder: "",
+      read_only: false,
+      min: lo.to_string(),
+      max: hi.to_string(),
+      step: if st > 0.0 { st.to_string() } else { "" },
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String { state.get().to_string() },
+      value_set: fn(v : String) -> Unit {
+        let d = @string.parse_double(v) catch { _ => state.get() }
+        state.set(d.clamp(min=lo, max=hi))
+      },
+    })
     w.node.set_width(@yoga.fixed(width))
     w.node.set_height(@yoga.fixed(@theme.control_height))
     w.cursor_fn = Some(enabled_cursor(off, @widget.CURSOR_HAND))
@@ -973,6 +1029,28 @@ pub fn stepper(
       ] +
       class,
     handle=fn(w : @widget.Widget) -> Unit {
+      // 表单槽（web 端）：步进器在 web 端落原生 input[type=number]（浏览器
+      // 自带步进钮），值读写走 state Store + 夹取契约，与 native 同源
+      w.form = Some({
+        kind: "number",
+        placeholder: "",
+        read_only: false,
+        min: lo.to_string(),
+        max: hi.to_string(),
+        step: inc.to_string(),
+        width: "108px",
+        height: @theme.control_height.to_int().to_string() + "px",
+        value_get: fn() -> String { state.get().to_string() },
+        value_set: fn(v : String) -> Unit {
+          match int_of_digits(v) {
+            Some(n) => {
+              state.set(n.clamp(min=lo, max=hi))
+              sync()
+            }
+            None => ()
+          }
+        },
+      })
       // 外框底/描边是 view 的内置绘制：包一层，聚焦时末尾补一圈主题色。
       // 描边走 `round_rect_path` + `stroke`（居中描边，压在盒子最外一圈像素上）：
       // 三格的悬停底内缩 1px，环内缩就会啃进环里（子件在父件之后画）。

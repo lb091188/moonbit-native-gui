@@ -20,6 +20,16 @@ pub(all) struct FormSpec {
   placeholder : String
   /// 原生控件是否只读（readonly 属性；可选中不可改）。
   read_only : Bool
+  /// 数值属性（range / number 形态的下限 / 上限 / 步长，属性串原样落；
+  /// 空串 = 不设该属性）。
+  min : String
+  max : String
+  step : String
+  /// 盒尺寸（CSS 长度串，如 "240px"；空串 = 由样式单/浏览器定）。组件
+  /// 构造时由 width/height 参数折算——native 走 yoga，web 端原生控件需要
+  /// 同等的外部尺寸口径。
+  width : String
+  height : String
   /// 读当前值（受控同步的「想要值」）。
   value_get : () -> String
   /// 写值回组件（用户输入经它落 Store——与 native 键入同一通道）。
