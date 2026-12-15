@@ -108,6 +108,17 @@ fn nav_item(
           p.fill_rect(0.0, 0.0, r.w, r.h)
         }
       }
+      // 按下反馈：底色之上叠主题色浅底（primary_light）——比悬停更接近主题色；
+      // 菜单/分段/面包屑这类底色由「选中 × 悬停」数据态决定，统一叠主题色浅底
+      // 即「按下往主题色靠」，与按钮族 pressed 档同一语义
+      if self.pressed {
+        p.set_fill_color(@theme.theme_primary_light())
+        if rad > 0.0 {
+          p.fill_round_rect(0.0, 0.0, r.w, r.h, rad)
+        } else {
+          p.fill_rect(0.0, 0.0, r.w, r.h)
+        }
+      }
       let _ = @text.draw_box_at(
         p,
         0.0,
@@ -717,12 +728,13 @@ fn menu_item(
         }
       })
     }
-    // 常态文字色与悬停底走样式（选中态是数据态：底色/文字/强调条留内置配色）
+    // 常态文字色与悬停底走样式（选中态是数据态：底色/文字/强调条留内置配色）；
+    // 按下叠主题色浅底（active 桶，与按钮族 pressed 档同一语义）
     @style.apply(
       w,
-      @style.style(color="text_primary", border_radius=@theme.radius_ctrl()).hover(
-        background_color="fill_hover",
-      ),
+      @style.style(color="text_primary", border_radius=@theme.radius_ctrl())
+        .hover(background_color="fill_hover")
+        .active(background_color="primary_light"),
     )
     @style.apply(w, skin)
     w.on_draw = Some(fn(
@@ -746,6 +758,17 @@ fn menu_item(
         fill_round_rect(p, 0.0, 0.0, r.w, r.h, rad)
       } else if bg.length() > 0 {
         p.set_fill_color(bg)
+        fill_round_rect(p, 0.0, 0.0, r.w, r.h, rad)
+      }
+      // 按下反馈：叠主题色浅底；选中项本就是浅底，按下加深一档（primary_hover）
+      if self.pressed {
+        p.set_fill_color(
+          if act {
+            @theme.theme_primary_hover()
+          } else {
+            @theme.theme_primary_light()
+          },
+        )
         fill_round_rect(p, 0.0, 0.0, r.w, r.h, rad)
       }
       if act {
@@ -1196,6 +1219,11 @@ pub fn tabs(
           @theme.theme_primary()
         } else {
           @style.color_of(st.color, @theme.theme_text_secondary())
+        }
+        // 按下反馈：tab 常态无底色，按下叠主题色浅底
+        if self.pressed {
+          p.set_fill_color(@theme.theme_primary_light())
+          p.fill_rect(0.0, 0.0, r.w, r.h)
         }
         let _ = @text.draw_box_at(
           p,
