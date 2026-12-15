@@ -11,12 +11,13 @@
 //                 DOM 映射把覆盖串叠加进内联样式原位 patch。
 
 ///|
-/// 启动 dev 热更轮询（每 400ms 拍一次）。重复调用幂等。
+/// 启动 dev 热更轮询（每 400ms 拍一次）+ 调试浮条。重复调用幂等。
 pub fn dev_hot_watch() -> Unit {
   if g_hot_watch_armed.val {
     return
   }
   g_hot_watch_armed.val = true
+  build_dev_toolbar()
   js_set_interval(fn() -> Unit { hot_poll() }, 400)
 }
 
@@ -53,6 +54,7 @@ fn hot_poll() -> Unit {
           show_error_overlay(body)
         })
       }
+      update_rev_label()
       return
     }
     if b != g_seen_build.val && b != "" {
@@ -76,6 +78,7 @@ fn hot_poll() -> Unit {
         show_error_overlay(body)
       })
     }
+    update_rev_label()
   })
 }
 
