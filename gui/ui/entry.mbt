@@ -213,6 +213,7 @@ pub fn input(
       kind: if mask { "password" } else { "text" },
       placeholder: ph,
       read_only: ro,
+      options: [],
       min: "",
       max: "",
       step: "",

@@ -106,6 +106,15 @@ fn snap_of(w : @widget.Widget) -> Snap {
 }
 
 ///|
+/// "a|b" 拆两段（区间日期串收发用；无分隔符时第二段为空）。
+fn split_pipe(s : String) -> (String, String) {
+  match s.find("|") {
+    Some(i) => (s[0:i].to_owned(), s[i + 1:].to_owned())
+    None => (s, "")
+  }
+}
+
+///|
 /// 递归建子树（挂载期全量；结构档的新建也走这里）。
 fn Mapper::build(
   self : Mapper,
@@ -115,11 +124,55 @@ fn Mapper::build(
   // 表单件：原生控件直用（input 的键盘 / IME / 自动填充白给），值读写走
   // FormSpec 语义槽（用户输入经同一条 Store 通道回写——两端组件逻辑一套）
   if w.form is Some(spec) {
-    let is_checked = spec.kind == "checkbox"
-    let tag = if spec.kind == "textarea" { "textarea" } else { "input" }
     let s = snap_of(w)
-    // checkbox / switch：原生 input 外裹一层 label 承担可点文案（原生控件
-    // 自身只是框/轨道，标签文字和点击区由 label 提供）
+    // 区间日期：一个语义控件对应两个原生 date 输入（"start|end" 串收发）
+    if spec.kind == "date-range" {
+      let wrap = el_create("span")
+      el_set_attr(wrap, "data-wid", w.id.to_string())
+      el_set_attr(wrap, "data-kind", w.kind)
+      if w.comp.length() > 0 {
+        el_set_attr(wrap, "data-comp", w.comp)
+      }
+      if s.cls.length() > 0 {
+        el_set_class(wrap, s.cls)
+      }
+      let want = (spec.value_get)()
+      let (wa, wb) = split_pipe(want)
+      let i0 = el_create("input")
+      let i1 = el_create("input")
+      el_set_attr(i0, "type", "date")
+      el_set_attr(i1, "type", "date")
+      el_set_attr(i0, "data-idx", "0")
+      el_set_attr(i1, "data-idx", "1")
+      el_set_value(i0, wa)
+      el_set_value(i1, wb)
+      let on_range = fn(_ev : DomEvent) -> Unit {
+        (spec.value_set)(el_get_value(i0) + "|" + el_get_value(i1))
+      }
+      el_on(i0, "change", on_range)
+      el_on(i1, "change", on_range)
+      if !w.enabled {
+        el_set_attr(i0, "disabled", "")
+        el_set_attr(i1, "disabled", "")
+      }
+      el_append(wrap, i0)
+      el_append(wrap, i1)
+      el_set_style_text(wrap, s.css)
+      let _ = self.els.set(w.id, wrap)
+      let _ = self.prev.set(w.id, s)
+      el_append(parent_el, wrap)
+      return wrap
+    }
+    let is_checked = spec.kind == "checkbox" || spec.kind == "radio"
+    let tag = if spec.kind == "textarea" {
+      "textarea"
+    } else if spec.kind == "select" {
+      "select"
+    } else {
+      "input"
+    }
+    // checkbox / switch / radio：原生 input 外裹一层 label 承担可点文案（原生
+    // 控件自身只是框/轨道，标签文字和点击区由 label 提供）
     let el = if is_checked { el_create("label") } else { el_create(tag) }
     el_set_attr(el, "data-wid", w.id.to_string())
     el_set_attr(el, "data-kind", w.kind)
@@ -131,9 +184,9 @@ fn Mapper::build(
     }
     if is_checked {
       let inp = el_create("input")
-      el_set_attr(inp, "type", "checkbox")
+      el_set_attr(inp, "type", spec.kind)
       el_set_checked(inp, (spec.value_get)() == "true")
-      // 勾选走 change（用户点击/空格都会触发）；写回后由 Store 驱动重绘
+      // 勾选/单选走 change（用户点击/空格都会触发）；写回后由 Store 驱动重绘
       el_on(inp, "change", fn(_ev : DomEvent) -> Unit {
         (spec.value_set)(if el_get_checked(inp) { "true" } else { "false" })
       })
@@ -147,32 +200,63 @@ fn Mapper::build(
         el_append(el, lab)
       }
     } else {
-      if tag == "input" {
-        el_set_attr(el, "type", spec.kind)
+      if spec.kind == "select" {
+        // 原生 select：候选项按 options 落 <option>（value 与按钮文案同串）；
+        // placeholder 非空时首项给空值占位（与 native 未选态同口径）
+        if spec.placeholder.length() > 0 {
+          let opt = el_create("option")
+          el_set_attr(opt, "value", "")
+          el_set_text(opt, spec.placeholder)
+          el_append(el, opt)
+        }
+        for o in spec.options {
+          let opt = el_create("option")
+          el_set_attr(opt, "value", o)
+          el_set_text(opt, o)
+          el_append(el, opt)
+        }
+        el_set_value(el, (spec.value_get)())
+        if !w.enabled {
+          el_set_attr(el, "disabled", "")
+        }
+        // select 用 change 事件（选择即改值）
+        el_on(el, "change", fn(_ev : DomEvent) -> Unit {
+          (spec.value_set)(el_get_value(el))
+        })
+      } else {
+        if tag == "input" {
+          el_set_attr(el, "type", spec.kind)
+        }
+        if spec.placeholder.length() > 0 {
+          el_set_attr(el, "placeholder", spec.placeholder)
+        }
+        if spec.read_only {
+          el_set_attr(el, "readonly", "")
+        }
+        if spec.min.length() > 0 {
+          el_set_attr(el, "min", spec.min)
+        }
+        if spec.max.length() > 0 {
+          el_set_attr(el, "max", spec.max)
+        }
+        if spec.step.length() > 0 {
+          el_set_attr(el, "step", spec.step)
+        }
+        if spec.kind == "color" {
+          // 浏览器 color 控件不接受空串（落 #000000），与 Store 空值口径对齐
+          let v = (spec.value_get)()
+          el_set_value(el, if v.length() == 0 { "#000000" } else { v })
+        } else {
+          el_set_value(el, (spec.value_get)())
+        }
+        if !w.enabled {
+          el_set_attr(el, "disabled", "")
+        }
+        // 用户输入 → FormSpec 写回（Store 单源）→ invalidate → 帧内受控同步
+        el_on(el, "input", fn(_ev : DomEvent) -> Unit {
+          (spec.value_set)(el_get_value(el))
+        })
       }
-      if spec.placeholder.length() > 0 {
-        el_set_attr(el, "placeholder", spec.placeholder)
-      }
-      if spec.read_only {
-        el_set_attr(el, "readonly", "")
-      }
-      if spec.min.length() > 0 {
-        el_set_attr(el, "min", spec.min)
-      }
-      if spec.max.length() > 0 {
-        el_set_attr(el, "max", spec.max)
-      }
-      if spec.step.length() > 0 {
-        el_set_attr(el, "step", spec.step)
-      }
-      el_set_value(el, (spec.value_get)())
-      if !w.enabled {
-        el_set_attr(el, "disabled", "")
-      }
-      // 用户输入 → FormSpec 写回（Store 单源）→ invalidate → 帧内受控同步
-      el_on(el, "input", fn(_ev : DomEvent) -> Unit {
-        (spec.value_set)(el_get_value(el))
-      })
     }
     el_set_style_text(el, s.css)
     if s.role.length() > 0 {
@@ -399,11 +483,33 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
     match (self.els.get(w.id), w.form) {
       (Some(el), Some(spec)) => {
         let want = (spec.value_get)()
-        if spec.kind == "checkbox" {
+        if spec.kind == "checkbox" || spec.kind == "radio" {
           let inp = el_query_child(el, "input")
           let want_on = want == "true"
           if el_get_checked(inp) != want_on {
             el_set_checked(inp, want_on)
+            changes += 1
+          }
+        } else if spec.kind == "date-range" {
+          let i0 = el_query_child(el, "input[data-idx=\"0\"]")
+          let i1 = el_query_child(el, "input[data-idx=\"1\"]")
+          let dom_v = el_get_value(i0) + "|" + el_get_value(i1)
+          if dom_v != want {
+            let (wa, wb) = split_pipe(want)
+            el_set_value(i0, wa)
+            el_set_value(i1, wb)
+            changes += 1
+          }
+        } else if spec.kind == "color" {
+          // color 控件值小写归一 + 空值映射 #000000（见 build 分支）
+          let dom_v = el_get_value(el).to_lower()
+          let want_dom = if want.length() == 0 {
+            "#000000"
+          } else {
+            want.to_lower()
+          }
+          if dom_v != want_dom {
+            el_set_value(el, want_dom)
             changes += 1
           }
         } else {

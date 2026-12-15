@@ -505,6 +505,44 @@ fn time_popup(
 }
 
 ///|
+/// 原生时间串（HH:MM 或 HH:MM:SS）→ TimeHMS；格式不对或越界给 None。
+fn time_of_iso(s : String) -> TimeHMS? {
+  let n = s.length()
+  if (n != 5 && n != 8) || s.unsafe_get(2).to_int() != 58 {
+    return None
+  }
+  let h = @string.parse_int(s[0:2]) catch { _ => -1 }
+  let m = @string.parse_int(s[3:5]) catch { _ => -1 }
+  let sec = if n == 8 {
+    if s.unsafe_get(5).to_int() != 58 {
+      return None
+    }
+    @string.parse_int(s[6:8]) catch { _ => -1 }
+  } else {
+    0
+  }
+  if h < 0 || h > 23 || m < 0 || m > 59 || sec < 0 || sec > 59 {
+    return None
+  }
+  Some({ h, m, s: sec })
+}
+
+///|
+/// 原生日期串（YYYY-MM-DD）→ DateYMD；格式不对或月/日越界给 None。
+fn date_of_iso(s : String) -> DateYMD? {
+  if s.length() != 10 || s.unsafe_get(4).to_int() != 45 || s.unsafe_get(7).to_int() != 45 {
+    return None
+  }
+  let y = @string.parse_int(s[0:4]) catch { _ => -1 }
+  let m = @string.parse_int(s[5:7]) catch { _ => -1 }
+  let d = @string.parse_int(s[8:10]) catch { _ => -1 }
+  if y < 1 || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+    return None
+  }
+  Some({ y, m, d })
+}
+
+///|
 /// 日期选择器（EP DatePicker）：字段 + 日历弹层，点选回填并收起；`clearable`
 /// 时字段悬停且有值显示 ✕，点它清空（清空不触发 `on_change`）。
 /// 键盘口径：空格/回车/↓ 开层、回车/Esc 收层（见 `attach_field_toggle_key`）；
@@ -524,6 +562,38 @@ pub fn date_picker(
   @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     follow_store_at(w, value)
     w.kind = "ui-date-picker"
+    // 表单槽（web 端）：日期选择落原生 input[type=date]，值读写走
+    // DateYMD? Store（YYYY-MM-DD 串与 DateYMD 互转，选值同样回调 on_change）
+    w.form = Some({
+      kind: "date",
+      placeholder: "",
+      read_only: false,
+      options: [],
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String {
+        match value.get() {
+          Some(d) => d.format()
+          None => ""
+        }
+      },
+      value_set: fn(v : String) -> Unit {
+        if v.length() == 0 {
+          value.set(None)
+        } else {
+          match date_of_iso(v) {
+            Some(d) => {
+              value.set(Some(d))
+              on_change(d)
+            }
+            None => ()
+          }
+        }
+      },
+    })
     let open_id : Ref[Int32] = Ref(0)
     w.focus_id = auto_focus_id(focus_id)
     let close_pop = fn() -> Unit {
@@ -611,6 +681,46 @@ pub fn date_range_picker(
   @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     follow_store_at(w, value)
     w.kind = "ui-date-range-picker"
+    // 表单槽（web 端）：区间落两个原生 input[type=date]（DOM 按 "|" 拼接
+    // 串收发；值读写走 DateRange Store + on_change 回调）
+    w.form = Some({
+      kind: "date-range",
+      placeholder: placeholder,
+      read_only: false,
+      options: [],
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String {
+        let r = value.get()
+        let a = match r.start {
+          Some(d) => d.format()
+          None => ""
+        }
+        let b = match r.end {
+          Some(d) => d.format()
+          None => ""
+        }
+        a + "|" + b
+      },
+      value_set: fn(v : String) -> Unit {
+        let idx = match v.find("|") {
+          Some(i) => i
+          None => v.length()
+        }
+        let a = v[0:idx].to_owned()
+        let b = if idx < v.length() { v[idx + 1:].to_owned() } else { "" }
+        let start = if a.length() > 0 { date_of_iso(a) } else { None }
+        let end = if b.length() > 0 { date_of_iso(b) } else { None }
+        value.set({ start, end })
+        match (start, end) {
+          (Some(_), Some(_)) => on_change(value.get())
+          _ => ()
+        }
+      },
+    })
     let open_id : Ref[Int32] = Ref(0)
     w.focus_id = auto_focus_id(0)
     let close_pop = fn() -> Unit {
@@ -707,6 +817,33 @@ fn time_field(
   let secs = show_seconds
   @widget.node_of_new(fn(field : @widget.Widget) -> @widget.Widget {
     field.kind = "ui-time-field"
+    // 表单槽（web 端）：时间字段落原生 input[type=time]，值读写走
+    // get/set 闭包（与 native 弹层写回同一条 Store 通道）
+    field.form = Some({
+      kind: "time",
+      placeholder: "",
+      read_only: false,
+      options: [],
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String {
+        match get() {
+          Some(t) => t.format(show_seconds=secs)
+          None => ""
+        }
+      },
+      value_set: fn(v : String) -> Unit {
+        if v.length() > 0 {
+          match time_of_iso(v) {
+            Some(t) => set(t)
+            None => ()
+          }
+        }
+      },
+    })
     let open_id : Ref[Int32] = Ref(0)
     field.focus_id = auto_focus_id(0)
     let close_pop = fn() -> Unit {
@@ -831,6 +968,54 @@ pub fn datetime_range_picker(
     fn date_field(is_start : Bool) -> @widget.Node {
       @widget.node_of_new(fn(field : @widget.Widget) -> @widget.Widget {
         field.kind = "ui-time-field"
+        // 表单槽（web 端）：日期字段落原生 input[type=date]，起止各写回
+        // DateTimeRange 对应一侧（未选时间时给默认 9 点 / 18 点，与 native 同款）
+        field.form = Some({
+          kind: "date",
+          placeholder: "",
+          read_only: false,
+          options: [],
+          min: "",
+          max: "",
+          step: "",
+          width: date_width.to_int().to_string() + "px",
+          height: "",
+          value_get: fn() -> String {
+            let pair = if is_start {
+              value.get().start
+            } else {
+              value.get().end
+            }
+            match pair {
+              Some(p) => p.0.format()
+              None => ""
+            }
+          },
+          value_set: fn(v : String) -> Unit {
+            if v.length() > 0 {
+              match date_of_iso(v) {
+                Some(d) => {
+                  let r = value.get()
+                  if is_start {
+                    let tm = match r.start {
+                      Some(p) => p.1
+                      None => TimeHMS::{ h: 9, m: 0, s: 0 }
+                    }
+                    value.set({ start: Some((d, tm)), end: r.end })
+                  } else {
+                    let tm = match r.end {
+                      Some(p) => p.1
+                      None => TimeHMS::{ h: 18, m: 0, s: 0 }
+                    }
+                    value.set({ start: r.start, end: Some((d, tm)) })
+                  }
+                  on_change(value.get())
+                }
+                None => ()
+              }
+            }
+          },
+        })
         let open_id : Ref[Int32] = Ref(0)
         field.focus_id = auto_focus_id(0)
         let close_pop = fn() -> Unit {

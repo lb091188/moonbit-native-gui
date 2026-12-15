@@ -77,6 +77,7 @@ pub fn checkbox(
       kind: "checkbox",
       placeholder: "",
       read_only: off.off,
+      options: [],
       min: "",
       max: "",
       step: "",
@@ -265,6 +266,35 @@ pub fn radio_group(
           w.node.set_min_height(@yoga.fixed(20.0))
           w.focus_id = auto_focus_id(0)
           let off = Enabled::new(disabled)
+          w.kind = "ui-radio"
+          w.role = "radio"
+          w.a11y_text = Some(fn(_self : @widget.Widget) -> String? {
+            Some(options[idx])
+          })
+          w.a11y_state = Some(fn(_self : @widget.Widget) -> (String, String)? {
+            Some((if state.get() == idx { "checked" } else { "unchecked" }, ""))
+          })
+          // 表单槽（web 端）：每行落原生 radio（label 包装承担可点文案），
+          // checked 由受控同步按 state == idx 统一校正
+          w.form = Some({
+            kind: "radio",
+            placeholder: "",
+            read_only: disabled,
+            options: [],
+            min: "",
+            max: "",
+            step: "",
+            width: "",
+            height: "",
+            value_get: fn() -> String {
+              if state.get() == idx { "true" } else { "false" }
+            },
+            value_set: fn(v : String) -> Unit {
+              if v == "true" && state.get() != idx && !disabled {
+                state.set(idx)
+              }
+            },
+          })
           attach_toggle(w, fn() { state.set(idx) }, off)
           // 整行是点击区：可用时手型、禁用回默认（与 checkbox/switch 行同口径）
           w.cursor_fn = Some(enabled_cursor(off, @widget.CURSOR_HAND))
@@ -358,6 +388,7 @@ pub fn switch(
       kind: "checkbox",
       placeholder: "",
       read_only: off.off,
+      options: [],
       min: "",
       max: "",
       step: "",
@@ -501,6 +532,7 @@ pub fn slider(
       kind: "range",
       placeholder: "",
       read_only: false,
+      options: [],
       min: lo.to_string(),
       max: hi.to_string(),
       step: if st > 0.0 { st.to_string() } else { "" },
@@ -1035,6 +1067,7 @@ pub fn stepper(
         kind: "number",
         placeholder: "",
         read_only: false,
+        options: [],
         min: lo.to_string(),
         max: hi.to_string(),
         step: inc.to_string(),
@@ -1659,9 +1692,28 @@ pub fn rate(
     watch_theme()
     w.kind = "ui-rate"
     w.focus_id = auto_focus_id(focus_id)
-    w.node.set_width(
-      @yoga.fixed(size * n.to_double() + gap * (n - 1).to_double()),
-    )
+    let rate_w = size * n.to_double() + gap * (n - 1).to_double()
+    // 表单槽（web 端）：评分落原生 range（1..max 步长 1，值读写走 Store +
+    // on_change 回调，键盘方向键与 A11y 语义两端同口径）
+    w.form = Some({
+      kind: "range",
+      placeholder: "",
+      read_only: false,
+      options: [],
+      min: "1",
+      max: n.to_string(),
+      step: "1",
+      width: rate_w.to_int().to_string() + "px",
+      height: size.to_int().to_string() + "px",
+      value_get: fn() -> String { value.get().to_string() },
+      value_set: fn(v : String) -> Unit {
+        let nv = @string.parse_int(v) catch { _ => 1 }
+        let fixed = if nv < 1 { 1 } else if nv > n { n } else { nv }
+        value.set(fixed)
+        on_change(fixed)
+      },
+    })
+    w.node.set_width(@yoga.fixed(rate_w))
     w.node.set_height(@yoga.fixed(size))
     w.node.set_flex_shrink(0.0)
     w.cursor = @widget.CURSOR_HAND
@@ -1938,6 +1990,24 @@ pub fn select(
     w.a11y_state = Some(fn(_self : @widget.Widget) -> (String, String)? {
       Some(("", value.get()))
     })
+    // 表单槽（web 端）：下拉落原生 select（浏览器键盘 / 触屏 / 读屏白给），
+    // 候选项经 options 带过去，值读写走同一个 Store + on_change 回调
+    w.form = Some({
+      kind: "select",
+      placeholder: ph,
+      read_only: false,
+      options: opts,
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String { value.get() },
+      value_set: fn(v : String) -> Unit {
+        value.set(v)
+        on_change(v)
+      },
+    })
     let open_id : Ref[Int32] = Ref(0)
     let hi : Ref[Int32] = Ref(0)
     let shown : Ref[Array[String]] = Ref([])
@@ -2085,6 +2155,24 @@ pub fn color_picker(
     follow_store_at(w, value)
     watch_theme()
     w.kind = "ui-color-picker"
+    // 表单槽（web 端）：取色器落原生 input[type=color]，值读写走 Store +
+    // on_change 回调（浏览器取色面板 / 吸管白给）
+    w.form = Some({
+      kind: "color",
+      placeholder: "",
+      read_only: false,
+      options: [],
+      min: "",
+      max: "",
+      step: "",
+      width: width.to_int().to_string() + "px",
+      height: "",
+      value_get: fn() -> String { value.get() },
+      value_set: fn(v : String) -> Unit {
+        value.set(v)
+        on_change(v)
+      },
+    })
     let open_id : Ref[Int32] = Ref(0)
     let hi : Ref[Int32] = Ref(0)
     w.focus_id = auto_focus_id(focus_id)

@@ -34,8 +34,9 @@
 - [ ] **批 2·表单批**：表单与输入全族 DOM 组件 + validate
   1. `input` / `textarea` / `checkbox` / `radio_group` / `switch` / `slider` / `stepper` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件
   2. 双向绑定接原生控件事件（`input` / `change` 事件 → Store 写回）
-  - 已落地（2026-12-15）：`input` / `textarea` / `checkbox` / `switch` / `slider` / `stepper` 六件原生化——`FormSpec` 表单槽（值读写面 + 原生形态 + min/max/step + 盒尺寸，native 不消费），DOM 侧直产原生控件（`input` / `textarea` / `input[type=checkbox|range|number]`，checkbox / switch 以 `label` 包装承担可点文案），`input` / `change` 事件回写 Store + 帧尾受控同步（外部写 Store 落控件，键入路径不回写防光标跳），基础样式单补六件观感（checkbox 用 `accent-color`，switch 原生 checkbox 重画 40×20 轨道）；浏览器端到端验证键入回显、重置清空、勾选 / 开关 / 滑杆 / 多行文本 / 步进器联动与尺寸对齐
-  - 剩余：`radio_group` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件 + components 表单页对拍
+  - 已落地第一批（2026-12-15）：`input` / `textarea` / `checkbox` / `switch` / `slider` / `stepper` 六件原生化——`FormSpec` 表单槽（值读写面 + 原生形态 + min/max/step + 盒尺寸，native 不消费），DOM 侧直产原生控件（`input` / `textarea` / `input[type=checkbox|range|number]`，checkbox / switch 以 `label` 包装承担可点文案），`input` / `change` 事件回写 Store + 帧尾受控同步（外部写 Store 落控件，键入路径不回写防光标跳），基础样式单补六件观感（checkbox 用 `accent-color`，switch 原生 checkbox 重画 40×20 轨道）；浏览器端到端验证键入回显、重置清空、勾选 / 开关 / 滑杆 / 多行文本 / 步进器联动与尺寸对齐
+  - 已落地第二批（2026-12-15）：`radio_group`（原生 radio + label 文案）/ `select`（原生 select + options 落 `<option>`）/ `rate`（原生 range 1..max）/ `color_picker`（原生 color，值大小写归一与空值口径对齐）/ `date_picker`（原生 date）/ `date_range_picker`（两枚原生 date 组合）/ `time_range_picker` 与 `datetime_range_picker`（子时间/日期字段各自落原生 date / time）/ `form` / `form_item` / `validate`（容器与错误文案槽，随 DOM 树与 Store 联动）——浏览器端到端验证单选联动、下拉选择、评分回写、取色回写、日期/区间选择、时间区间、校验错误清空
+  - 剩余：components 表单页对拍（依赖批 4 八列语义快照门禁）
   - 判据：components 表单页对拍通过（八列零差异）
 - [ ] **批 3·导航浮层表格批**：导航 + 浮层 + 表格 + 降级面占位
   1. 导航与浮层：`tabs` / `segmented` / `steps` / `breadcrumb` / `pagination` / `menu` / `tree` / `popover` / `dropdown` / `tooltip` / `dialog` / `message_box` / `toast_layer`

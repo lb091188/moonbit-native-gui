@@ -20,6 +20,8 @@ pub(all) struct FormSpec {
   placeholder : String
   /// 原生控件是否只读（readonly 属性；可选中不可改）。
   read_only : Bool
+  /// 候选项（select / radio_group 等带选项的控件用；空数组 = 无选项）。
+  options : Array[String]
   /// 数值属性（range / number 形态的下限 / 上限 / 步长，属性串原样落；
   /// 空串 = 不设该属性）。
   min : String

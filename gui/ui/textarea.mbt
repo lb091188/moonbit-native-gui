@@ -170,6 +170,7 @@ pub fn textarea(
       kind: "textarea",
       placeholder: ph,
       read_only: ro,
+      options: [],
       min: "",
       max: "",
       step: "",
