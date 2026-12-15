@@ -231,7 +231,7 @@ fn menu_row(
 ///|
 /// 下拉菜单（EP Dropdown）：触发文字 + 下拉箭头，点开菜单项列表，悬停高亮，
 /// 选中回调序号并收起。键盘口径：空格/回车/↓ 开菜单，↑/↓ 移高亮（分隔线跳过）、
-/// 回车/空格取高亮、Esc 收起；触发件自动进 Tab 链，聚焦时描边转主题色。
+/// 回车/空格取高亮、Esc 收起；触发件自动进 Tab 链，聚焦时叠主题浅底（与按下同义）。
 pub fn dropdown(
   trigger : String,
   items : Array[String],
@@ -304,7 +304,10 @@ pub fn dropdown(
           border_color="border",
           border_width=1.0,
           border_radius=@theme.radius_ctrl(),
-        ).hover(background_color="fill_hover"),
+        )
+          .hover(background_color="fill_hover")
+          .active(background_color="primary_light")
+          .focus(background_color="primary_light"),
         @style.merge_all(class),
       ]),
     )
@@ -329,15 +332,6 @@ pub fn dropdown(
         p.stroke()
       } else {
         p.stroke_rect(0.0, 0.0, r.w, r.h)
-      }
-      if self.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        if rad > 0.0 {
-          p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, rad)
-        } else {
-          p.stroke_rect(0.0, 0.0, r.w, r.h)
-        }
-        p.stroke()
       }
       let _ = @text.draw_box_at(
         p,
@@ -690,7 +684,10 @@ pub fn dialog(
             @style.style(
               color="text_secondary",
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="fill_hover"),
+            )
+              .hover(background_color="fill_hover")
+              .active(background_color="primary_light")
+              .focus(background_color="primary_light"),
             paint_subset(class),
           ]),
         )
@@ -761,8 +758,7 @@ pub fn dialog(
           // 底钮进焦点链：弹框开着时链只收这一层（`WindowHost::sync_focus`），Tab 在钮间走
           b.focus_id = auto_focus_id(0)
           btn_ids.push(b.focus_id)
-          // 两档皮肤都折进槽：主档 常态 primary / 悬停 primary_hover，
-          // 次档 常态 bg_panel / 悬停 fill_hover（悬停分支由 hover 桶承担）
+          // 两档皮肤都折进槽：按下与焦点同义，走 pressed/主题浅底填充
           let skin = if primary {
             @style.style(
               color="#ffffff",
@@ -770,7 +766,10 @@ pub fn dialog(
               border_color="border",
               border_width=1.0,
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="primary_hover")
+            )
+              .hover(background_color="primary_hover")
+              .active(background_color="primary_pressed")
+              .focus(background_color="primary_pressed")
           } else {
             @style.style(
               color="text_regular",
@@ -778,7 +777,10 @@ pub fn dialog(
               border_color="border",
               border_width=1.0,
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="fill_hover")
+            )
+              .hover(background_color="fill_hover")
+              .active(background_color="primary_light")
+              .focus(background_color="primary_light")
           }
           @style.apply(b, @style.merge_all([skin, paint_subset(class)]))
           b.on_draw = Some(fn(
@@ -835,18 +837,6 @@ pub fn dialog(
               align=@text.Center,
               valign=@text.Center,
             )
-            if self.focus_visible {
-              // 焦点环（与消息框底钮同口径）：主色实底上用白环，主题色环压在上面不可见
-              p.set_stroke_color(
-                if primary {
-                  "#ffffff"
-                } else {
-                  @theme.theme_primary()
-                },
-              )
-              p.set_line_width(1.0)
-              p.stroke_rect(1.0, 1.0, r.w - 2.0, r.h - 2.0)
-            }
           })
           b.on_pointer = Some(fn(
             _s : @widget.Widget,

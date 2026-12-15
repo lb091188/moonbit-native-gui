@@ -806,7 +806,7 @@ fn WindowHost::mark_state_chain(self : WindowHost, id : Int32) -> Unit {
 /// 焦点 id 版（焦点栈存的是 Int?）：None 表示本就无焦点，无事可做。
 /// 焦点栈记的是**焦点 id**（使用者给控件的序号），不是控件实例 id——拿它去
 /// `by_id` 查树会把脏区标到「实例 id 恰好等于那个序号」的另一个控件上，
-/// 新焦点的焦点环与光标因此可能整片不重画。
+/// 新焦点的高亮与光标因此可能整片不重画。
 fn WindowHost::mark_focus_rect(self : WindowHost, id : Int32?) -> Unit {
   match id {
     Some(i) => self.mark_focus_id_rect(i)
@@ -969,7 +969,7 @@ pub fn WindowHost::move_focus(self : WindowHost, backward : Bool) -> Unit {
     self.flush_ime_for_switch(prev)
   }
   self.session.window.request_focus()
-  // 焦点环只在旧/新两控件上走，局部置脏；flush 里若整窗置脏则并集即整窗
+  // 焦点高亮只在旧/新两控件上走，局部置脏；flush 里若整窗置脏则并集即整窗
   self.mark_focus_rect(prev)
   self.mark_focus_rect(next)
 }
@@ -1279,10 +1279,6 @@ fn WindowHost::route(self : WindowHost, ev : @win.InputEvent) -> Unit {
       route_diag(
         "key keysym=\{kev.keysym} mods=\{kev.mods} press=\{kev.press} focus=\{Repr(self.focus.current())}",
       )
-      // 任意键盘按下即转键盘模态——焦点环（focus_visible）随下一帧同步可见
-      if kev.press {
-        input_modality_keyboard()
-      }
       // 抬起事件走**声明制**通道：只投给挂了 on_key_release 的控件（焦点链
       // 最深优先）。on_key 与兜底通道都不收抬起——编辑内核的 handle_key 只吃
       // keysym、不区分按下/抬起，放行抬起等于「松手再插一个字符」（实测：Tab

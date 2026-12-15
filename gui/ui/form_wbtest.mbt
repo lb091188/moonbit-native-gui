@@ -313,7 +313,7 @@ test "按钮配色 token 表：变体 + 点亮态走预设（样式槽现役通�
 }
 
 ///|
-test "主题化按钮：宽度随文本、抬起落在框内才算点击、焦点环只在聚焦时画" {
+test "主题化按钮：宽度随文本、抬起落在框内才算点击、焦点与按下同色填充" {
   let mut hits = 0
   let store_hit = fn() -> Unit { hits = hits + 1 }
   let root = mount_root(
@@ -323,7 +323,7 @@ test "主题化按钮：宽度随文本、抬起落在框内才算点击、焦�
   )
   let w = kid(root, 0)
   // 「宽度随文本」需要文字层给测量值；本平台还没接上时（Windows 的
-  // DirectWrite 在 TODO 的 W5）跳过这一条，点击与焦点环的断言照跑
+  // DirectWrite 在 TODO 的 W5）跳过这一条，点击与焦点填充的断言照跑
   match @text.measure("提交", 13.0) {
     Some(m) => assert_eq(w.rect.w, m.width + 24.0)
     None => println("form: skip (宽度随文本——无测量后端)")
@@ -348,15 +348,20 @@ test "主题化按钮：宽度随文本、抬起落在框内才算点击、焦�
   })
   assert_eq(hits, 1)
 
-  // 焦点环：未聚焦时是浅底，聚焦后 1px 环落在**第 0 列**——`stroke_rect` 是
-  // 内侧描边（门面口径），整圈贴着盒子边缘，左右上下同宽
+  // 焦点与按下同义：聚焦后整块底色换成 pressed 档，与按下时同色（不另画环）
   let mid_y = (w.rect.h / 2.0).round().to_int()
   let (bm0, ox, oy) = shot(w)
-  let edge0 = color_of(bm0, ox, oy + mid_y)
+  let normal_c = color_of(bm0, ox, oy + mid_y)
   let _ = root.set_focused_by_focus(7)
   let (bm1, _, _) = shot(w)
-  let edge1 = color_of(bm1, ox, oy + mid_y)
-  assert_true(edge0 != edge1)
+  let focus_c = color_of(bm1, ox, oy + mid_y)
+  assert_eq(focus_c, colour_of_token("primary_pressed"))
+  assert_true(normal_c != focus_c)
+  w.focused = false
+  w.pressed = true
+  let (bm2, _, _) = shot(w)
+  assert_eq(color_of(bm2, ox, oy + mid_y), focus_c)
+  w.pressed = false
   // 禁用：不消费事件、不回调
   let mut off_hits = 0
   let root2 = mount_root(

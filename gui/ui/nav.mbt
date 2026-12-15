@@ -35,7 +35,7 @@ fn fold_arrow(
 /// 一行「文字 + 底色 + 点击」的导航项：底色与文字色由回调现取（入参是本控件，
 /// 用来读宿主维护的 `hovered`），`width` 传 0 表示按文本测量定宽。
 /// `focusable` 时自动领号进 Tab 链：空格/回车触发 `on_click`，←/↑/→/↓ 调
-/// `on_step(∓1)`（由调用方决定方向键换选谁），聚焦时画一圈主题色描边。
+/// `on_step(∓1)`（由调用方决定方向键换选谁），按下与聚焦共用主题色填充反馈。
 fn nav_item(
   text : String,
   height : Double,
@@ -108,11 +108,16 @@ fn nav_item(
           p.fill_rect(0.0, 0.0, r.w, r.h)
         }
       }
-      // 按下反馈：底色之上叠主题色浅底（primary_light）——比悬停更接近主题色；
-      // 菜单/分段/面包屑这类底色由「选中 × 悬停」数据态决定，统一叠主题色浅底
-      // 即「按下往主题色靠」，与按钮族 pressed 档同一语义
-      if self.pressed {
-        p.set_fill_color(@theme.theme_primary_light())
+      // 按下与焦点同义：底色之上叠主题色填充——浅底件叠 primary_light，
+      // 主体色实底件（分页/步骤当前项）叠 primary_pressed
+      if self.pressed || self.focused {
+        p.set_fill_color(
+          if c == @theme.theme_primary() {
+            @theme.theme_primary_pressed()
+          } else {
+            @theme.theme_primary_light()
+          },
+        )
         if rad > 0.0 {
           p.fill_round_rect(0.0, 0.0, r.w, r.h, rad)
         } else {
@@ -131,15 +136,6 @@ fn nav_item(
         align=@text.Center,
         valign=@text.Center,
       )
-      if self.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        if rad > 0.0 {
-          p.stroke_round_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0, rad)
-        } else {
-          p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
-        }
-      }
     })
     w.cursor = @widget.CURSOR_HAND
     w.on_pointer = Some(fn(
@@ -729,12 +725,13 @@ fn menu_item(
       })
     }
     // 常态文字色与悬停底走样式（选中态是数据态：底色/文字/强调条留内置配色）；
-    // 按下叠主题色浅底（active 桶，与按钮族 pressed 档同一语义）
+    // 按下与焦点同义：active/focus 桶都叠主题色浅底（与按钮族 pressed 档同一语义）
     @style.apply(
       w,
       @style.style(color="text_primary", border_radius=@theme.radius_ctrl())
         .hover(background_color="fill_hover")
-        .active(background_color="primary_light"),
+        .active(background_color="primary_light")
+        .focus(background_color="primary_light"),
     )
     @style.apply(w, skin)
     w.on_draw = Some(fn(
@@ -747,8 +744,13 @@ fn menu_item(
       let lbl = label_of()
       let shown = if lbl.length() > 0 { lbl } else { text }
       let act = selected.get() == text
+      let lit = self.pressed || self.focused
       let fg = if act {
-        @theme.theme_primary()
+        if lit {
+          "#ffffff"
+        } else {
+          @theme.theme_primary()
+        }
       } else {
         @style.color_of(st.color, @theme.theme_text_primary())
       }
@@ -760,8 +762,8 @@ fn menu_item(
         p.set_fill_color(bg)
         fill_round_rect(p, 0.0, 0.0, r.w, r.h, rad)
       }
-      // 按下反馈：叠主题色浅底；选中项本就是浅底，按下加深一档（primary_hover）
-      if self.pressed {
+      // 按下与焦点同义：叠主题色浅底；选中项本就是浅底，按下/聚焦加深一档
+      if lit {
         p.set_fill_color(
           if act {
             @theme.theme_primary_hover()
@@ -795,18 +797,6 @@ fn menu_item(
         align=@text.Start,
         valign=@text.Center,
       )
-      // 聚焦时描一圈主题色（键盘可及性：能聚焦就得看得见焦点在哪）
-      if self.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        p.stroke_round_rect(
-          0.5,
-          0.5,
-          r.w - 1.0,
-          r.h - 1.0,
-          @theme.radius_ctrl(),
-        )
-      }
     })
     w.cursor = @widget.CURSOR_HAND
     w.on_pointer = Some(fn(
@@ -1220,8 +1210,8 @@ pub fn tabs(
         } else {
           @style.color_of(st.color, @theme.theme_text_secondary())
         }
-        // 按下反馈：tab 常态无底色，按下叠主题色浅底
-        if self.pressed {
+        // 按下与焦点同义：tab 常态无底色，按下/聚焦叠主题色浅底
+        if self.pressed || self.focused {
           p.set_fill_color(@theme.theme_primary_light())
           p.fill_rect(0.0, 0.0, r.w, r.h)
         }

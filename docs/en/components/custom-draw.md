@@ -126,9 +126,9 @@ let board = @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     fn(self : @widget.Widget, p : @render.Painter, r : @base.Rect) -> Unit {
       p.set_fill_color("#20242C")
       p.fill_rect(0.0, 0.0, r.w, r.h)
-      p.set_stroke_color(if self.focused { "#E8B34B" } else { "#4A5060" })
+      p.set_stroke_color(if self.focused { "#2D68C4" } else { "#4A5060" })
       p.set_line_width(1.0)
-      p.stroke_rect(0.0, 0.0, r.w, r.h)   // focus ring
+      p.stroke_rect(0.0, 0.0, r.w, r.h)   // canvas editing-state border
       p.set_stroke_color("#4B8BE8")
       p.set_line_width(2.0)
       p.set_line_cap(@render.LineCap::Round)

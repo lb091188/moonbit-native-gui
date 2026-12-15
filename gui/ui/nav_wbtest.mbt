@@ -30,6 +30,36 @@ test "分段控制器：点某段即写 Store，选中段底色与其余段不�
 }
 
 ///|
+test "分段项：焦点与按下同色填充（不再画外框环）" {
+  if !ui_text_guard() {
+    return
+  }
+  let sel = @base.Store::new("甲")
+  let (root, seg) = mounted(segmented(["甲", "乙"], sel), 300.0, 60.0)
+  let item = seg.children()[1]
+  let sample : () -> (Int32, Int32, Int32, Int32) = fn() {
+    let bm = @render.Bitmap::new(300, 60)
+    let p = @render.Painter::new(bm)
+    root.paint(p)
+    p.end()
+    px(
+      bm,
+      (item.rect.x + 4.0).round().to_int(),
+      (item.rect.y + 4.0).round().to_int(),
+    )
+  }
+  let base = sample()
+  item.pressed = true
+  let pressed = sample()
+  assert_true(base != pressed)
+  item.pressed = false
+  item.focused = true
+  assert_eq(sample(), pressed)
+  item.focused = false
+  assert_eq(sample(), base)
+}
+
+///|
 test "面包屑：点非当前项直达、当前项与分隔符不改值" {
   let sel = @base.Store::new("首页")
   let (root, crumb) = mounted(
@@ -436,7 +466,7 @@ test "键盘可及性：分段空格/回车选中本段，左右键在段间移�
 
 ///|
 /// 侧栏菜单键盘可及：声明 focus_id 进 Tab 链、空格/回车选中本项、方向键组内
-/// 环绕换选（修复前 focus_ids 为空——Tab 进不了侧栏、也没有焦点环可画）。
+/// 环绕换选（修复前 focus_ids 为空——Tab 进不了侧栏、也没有焦点高亮可画）。
 test "menu_sections：键盘链可达且空格/方向键有效" {
   let selected = @base.Store::new("首页")
   let root = mount_root(

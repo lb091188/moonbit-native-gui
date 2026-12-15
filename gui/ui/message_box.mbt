@@ -256,7 +256,10 @@ pub fn message_box(
             @style.style(
               color="text_secondary",
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="fill_hover"),
+            )
+              .hover(background_color="fill_hover")
+              .active(background_color="primary_light")
+              .focus(background_color="primary_light"),
             paint_subset(class),
           ]),
         )
@@ -294,18 +297,6 @@ pub fn message_box(
           p.move_to(r.w - 8.0, 8.0)
           p.line_to(8.0, r.h - 8.0)
           p.stroke()
-          // 焦点环：能聚焦就得看得见焦点在哪个钮上（与动作钮同口径）
-          if self.focus_visible {
-            let frad = @theme.radius_ctrl()
-            p.set_stroke_color(@theme.theme_primary())
-            p.set_line_width(1.0)
-            if frad > 0.0 {
-              p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, frad)
-              p.stroke()
-            } else {
-              p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
-            }
-          }
         })
         close_btn.on_pointer = Some(fn(
           _s : @widget.Widget,
@@ -416,7 +407,7 @@ pub fn message_box(
           // 弹框开着时链只收这一层，见 `WindowHost::sync_focus`
           b.focus_id = auto_focus_id(0)
           btn_ids.push(b.focus_id)
-          // 主/次两档皮肤折进槽：基块=常态、hover 桶=点亮态（与对话框底钮同形）
+          // 主/次两档皮肤折进槽：按下与焦点同义，走 pressed/主题浅底填充
           let skin = if primary {
             @style.style(
               color="#ffffff",
@@ -424,7 +415,10 @@ pub fn message_box(
               border_color="border",
               border_width=1.0,
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="primary_hover")
+            )
+              .hover(background_color="primary_hover")
+              .active(background_color="primary_pressed")
+              .focus(background_color="primary_pressed")
           } else {
             @style.style(
               color="text_regular",
@@ -432,7 +426,10 @@ pub fn message_box(
               border_color="border",
               border_width=1.0,
               border_radius=@theme.radius_ctrl(),
-            ).hover(background_color="fill_hover")
+            )
+              .hover(background_color="fill_hover")
+              .active(background_color="primary_light")
+              .focus(background_color="primary_light")
           }
           @style.apply(b, @style.merge_all([skin, paint_subset(class)]))
           b.on_draw = Some(fn(
@@ -483,30 +480,6 @@ pub fn message_box(
               align=@text.Center,
               valign=@text.Center,
             )
-            if self.focus_visible {
-              // 焦点环：能聚焦就得看得见焦点在哪个钮上（与 ui.button 同口径，
-              // 主色实底上用白环，主题色环压在上面不可见）
-              p.set_stroke_color(
-                if primary {
-                  "#ffffff"
-                } else {
-                  @theme.theme_primary()
-                },
-              )
-              p.set_line_width(1.0)
-              if rad > 0.0 {
-                p.round_rect_path(
-                  1.5,
-                  1.5,
-                  r.w - 3.0,
-                  r.h - 3.0,
-                  (rad - 1.0).max(0.0),
-                )
-                p.stroke()
-              } else {
-                p.stroke_rect(1.0, 1.0, r.w - 2.0, r.h - 2.0)
-              }
-            }
           })
           b.on_pointer = Some(fn(
             _s : @widget.Widget,
@@ -601,7 +574,7 @@ pub fn message_box(
         panel.append_child(footer)
         open_id.val = @widget.overlay_show_full(scrim)
         // 接管焦点：记住开框前的焦点（收层时还回去），并把焦点交给**第一个钮**
-        // ——默认钮带焦点环，Tab 在框里走、空格/回车即激活。钮的号在树里，按键
+        // ——默认钮带焦点高亮，Tab 在框里走、空格/回车即激活。钮的号在树里，按键
         // 沿祖先链冒到面板，Esc/Enter 的兜底照旧生效。一个钮都没有时给面板挂
         // 一个手动号，否则 Esc 没有落点（按键按 focus_id 在树里定位控件）。
         match @widget.host_active() {

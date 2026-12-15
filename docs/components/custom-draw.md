@@ -31,10 +31,17 @@ w.on_pointer = Some(
 ```moonbit
 w.on_draw = Some(
   fn(self : @widget.Widget, p : @render.Painter, r : @base.Rect) -> Unit {
-    p.set_fill_color(if self.hovered { "#2A303C" } else { "#20242C" })
+    // 悬停提亮；按下与焦点同义，都叠一层更接近主题色的填充
+    p.set_fill_color(
+      if self.pressed || self.focused {
+        "#1B4E93"
+      } else if self.hovered {
+        "#2459A8"
+      } else {
+        "#2D68C4"
+      },
+    )
     p.fill_rect(0.0, 0.0, r.w, r.h)
-    p.set_stroke_color(if self.focused { "#E8B34B" } else { "#4A5060" })
-    p.stroke_rect(0.0, 0.0, r.w, r.h)   // 焦点环自己画
   },
 )
 ```
@@ -126,9 +133,9 @@ let board = @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     fn(self : @widget.Widget, p : @render.Painter, r : @base.Rect) -> Unit {
       p.set_fill_color("#20242C")
       p.fill_rect(0.0, 0.0, r.w, r.h)
-      p.set_stroke_color(if self.focused { "#E8B34B" } else { "#4A5060" })
+      p.set_stroke_color(if self.focused { "#2D68C4" } else { "#4A5060" })
       p.set_line_width(1.0)
-      p.stroke_rect(0.0, 0.0, r.w, r.h)   // 聚焦环
+      p.stroke_rect(0.0, 0.0, r.w, r.h)   // 画板编辑态描边
       p.set_stroke_color("#4B8BE8")
       p.set_line_width(2.0)
       p.set_line_cap(@render.LineCap::Round)

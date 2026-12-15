@@ -87,7 +87,7 @@ pub let divider_base : Style = style(border_color="border", border_width=1.0)
 
 ///|
 /// 主按钮 solid 档（现状 `button`(Primary) 与 `button_t`(Solid)：主色底 + 白字 +
-/// 左右 12 + 亮档 `primary_hover`；焦点环现状实底按钮走白描边）。
+/// 左右 12 + 亮档 `primary_hover`；按下/焦点同走 `primary_pressed` 实底）。
 pub let button_solid : Style = style(
     background_color="primary",
     color="#fff",
@@ -98,7 +98,7 @@ pub let button_solid : Style = style(
   )
   .hover(background_color="primary_hover", color="#fff")
   .active(background_color="primary_pressed", color="#fff")
-  .focus(border_width=1.0, border_color="#fff")
+  .focus(background_color="primary_pressed", color="#fff")
 
 ///|
 /// 按钮默认档 soft（**现状组件库默认档是 Soft 不是 Solid**：
@@ -113,7 +113,7 @@ pub let button_base : Style = style(
   )
   .hover(background_color="primary", color="#fff")
   .active(background_color="primary_pressed", color="#fff")
-  .focus(border_width=1.0, border_color="primary")
+  .focus(background_color="primary_pressed", color="#fff")
 
 ///|
 /// 描边按钮 border 档（现状 `button` Border / `stepper` 两侧钮）。
@@ -129,6 +129,7 @@ pub let button_border : Style = style(
   )
   .hover(background_color="fill_hover")
   .active(background_color="primary_light")
+  .focus(background_color="primary_light")
 
 ///|
 /// 文本按钮 text 档（现状 `button` Text：无底，亮档浅灰底）。
@@ -141,6 +142,7 @@ pub let button_text : Style = style(
   )
   .hover(background_color="fill_hover")
   .active(background_color="primary_light")
+  .focus(background_color="primary_light")
 
 ///|
 /// 危险按钮 danger 档（现状 `button_t` Danger）。
@@ -154,6 +156,7 @@ pub let button_danger : Style = style(
   )
   .hover(background_color="danger_hover", color="#fff")
   .active(background_color="danger_pressed", color="#fff")
+  .focus(background_color="danger_pressed", color="#fff")
 
 ///|
 /// 禁用按钮通用配方（现状所有变体统一：`fill_hover` 底 + `text_secondary` 字）。
@@ -172,6 +175,7 @@ pub let icon_button_base : Style = style(
   )
   .hover(background_color="fill_hover")
   .active(background_color="primary_light")
+  .focus(background_color="primary_light")
 
 ///|
 /// 链接 `link`（现状主色文本、悬停加下划线；悬停口径与 `breadcrumb` 末段一致）。

@@ -34,7 +34,10 @@ fn setup_picker_field(
         border_color="border",
         border_width=1.0,
         color="text_primary",
-      ).hover(background_color="fill_hover"),
+      )
+        .hover(background_color="fill_hover")
+        .active(background_color="primary_light")
+        .focus(background_color="primary_light"),
       @style.style(width~),
       skin,
     ]),
@@ -99,16 +102,6 @@ fn setup_picker_field(
       p.move_to(r.w - 26.0, r.h / 2.0 - 3.5)
       p.line_to(r.w - 33.0, r.h / 2.0 + 3.5)
       p.stroke()
-    }
-    // 聚焦指示与输入框同口径：描边转主题色（覆盖在常态描边之上）
-    if self.focused {
-      p.set_stroke_color(@theme.theme_primary())
-      if rad > 0.0 {
-        p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, rad)
-        p.stroke()
-      } else {
-        p.stroke_rect(0.0, 0.0, r.w, r.h)
-      }
     }
   })
   w.on_pointer = Some(fn(

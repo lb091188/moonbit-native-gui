@@ -635,6 +635,7 @@ pub fn icon_button(
   let skin = @style.style(border_radius=@theme.radius_ctrl())
     .hover(background_color="fill_hover")
     .active(background_color="primary_light")
+    .focus(background_color="primary_light")
   let blocks : Array[@style.Style] = [
     skin,
     match fg_block(color) {
@@ -649,7 +650,7 @@ pub fn icon_button(
     let off = enabled_cell(enabled, disabled)
     // 键盘口径与 form.button 同一条：自动领号进 Tab 链，空格/回车激活——
     // 没有这一口时点它不切焦点（focusable_at 沿链找不到可聚焦者），空格/
-    // 回车还在驱动远处那个挂着焦点环的按钮。
+    // 回车还在驱动远处那个挂着焦点高亮的按钮。
     w.focus_id = auto_focus_id(0)
     w.node.set_width(@yoga.fixed(box_size))
     w.node.set_height(@yoga.fixed(box_size))
@@ -692,18 +693,6 @@ pub fn icon_button(
       }
       let c = @style.color_of(s.color, fallback)
       @icons.draw_icon(p, kind, r.w / 2.0, r.h / 2.0, icon_size / 2.0, c)
-      // 焦点环：键盘可及性——能聚焦就得看得见焦点在哪（与 button 同口径）
-      if self.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        p.stroke_round_rect(
-          0.5,
-          0.5,
-          r.w - 1.0,
-          r.h - 1.0,
-          @theme.radius_ctrl(),
-        )
-      }
     })
     w.on_pointer = Some(fn(
       self : @widget.Widget,

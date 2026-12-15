@@ -306,8 +306,18 @@ pub fn theme_primary_hover() -> String {
 }
 
 ///|
+pub fn theme_primary_pressed() -> String {
+  theme_box.t.primary_pressed
+}
+
+///|
 pub fn theme_danger_hover() -> String {
   theme_box.t.danger_hover
+}
+
+///|
+pub fn theme_danger_pressed() -> String {
+  theme_box.t.danger_pressed
 }
 
 ///|

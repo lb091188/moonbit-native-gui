@@ -48,7 +48,7 @@ fn attach_toggle(
 
 ///|
 /// 复选框 + 文本标签（点标签同样生效，整行是点击区）。
-/// 键盘口径：空格/回车切换；未给 `focus_id` 时自动领号进 Tab 链，聚焦时框线转主题色。
+/// 键盘口径：空格/回车切换；未给 `focus_id` 时自动领号进 Tab 链，聚焦时与按下同义铺主题浅底。
 pub fn checkbox(
   /// 在勾选框右侧显示这段文本。
   content : String,
@@ -120,11 +120,20 @@ pub fn checkbox(
       let accent = @style.color_of(s.color, "")
       let edge = @style.color_of(s.border_color, "")
       let checked = state.get()
+      // 焦点与按下同义：标记框内铺主题浅底
+      if row.focused && !off.off {
+        p.set_fill_color(@theme.theme_primary_light())
+        let frad = @theme.radius_ctrl()
+        if frad > 0.0 {
+          p.fill_round_rect(0.0, 0.0, 14.0, 14.0, frad)
+        } else {
+          p.fill_rect(0.0, 0.0, 14.0, 14.0)
+        }
+      }
       p.set_stroke_color(
         if checked && !off.off {
           accent
         } else if row.focused && !off.off {
-          // 聚焦指示与输入框同口径：描边转主题色
           @theme.theme_primary()
         } else {
           edge
@@ -187,7 +196,7 @@ pub fn checkbox(
 ///|
 /// 单选组：`options` 依次对应值 0..n-1，写回 `state`；点已选中项不改值。
 /// 键盘口径：空格/回车选中本项，←/↑ 上一项、→/↓ 下一项（到头环绕）；
-/// 每项各自进 Tab 链（自动领号），聚焦时环转主题色。
+/// 每项各自进 Tab 链（自动领号），聚焦时与按下同义铺主题浅底。
 pub fn radio_group(
   options : Array[String],
   state : @base.Store[Int32],
@@ -298,7 +307,7 @@ pub fn radio_group(
           attach_toggle(w, fn() { state.set(idx) }, off)
           // 整行是点击区：可用时手型、禁用回默认（与 checkbox/switch 行同口径）
           w.cursor_fn = Some(enabled_cursor(off, @widget.CURSOR_HAND))
-          // 聚焦环画在 dot 上（行本身不铺底）：包一层原绘制，末尾补一圈主题色
+          // 焦点与按下同义：标记圆点下铺一层主题浅底（行本身不铺底）
           if w.kids.length() > 0 {
             let dot_w = w.kids[0]
             let prev = dot_w.on_draw
@@ -307,14 +316,13 @@ pub fn radio_group(
               p : @render.Painter,
               r : @base.Rect,
             ) -> Unit {
+              if w.focused && !disabled {
+                p.set_fill_color(@theme.theme_primary_light())
+                p.fill_round_rect(0.0, 0.0, r.w, r.h, r.h / 2.0)
+              }
               match prev {
                 Some(f) => f(self, p, r)
                 None => ()
-              }
-              if w.focus_visible && !disabled {
-                p.set_stroke_color(@theme.theme_primary())
-                p.set_line_width(1.0)
-                p.stroke_round_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0, r.h / 2.0)
               }
             })
           }
@@ -351,7 +359,7 @@ pub fn radio_group(
 
 ///|
 /// 开关：40×20 胶囊（圆角半径=半高）+ 16 圆滑珠，可带开/关文案。
-/// 键盘口径：空格/回车切换，自动进 Tab 链，聚焦时胶囊描边转主题色。
+/// 键盘口径：空格/回车切换，自动进 Tab 链，聚焦时与按下同义（开态压深、关态铺主题浅底）。
 pub fn switch(
   /// 双向绑定开关状态。
   state : @base.Store[Bool],
@@ -425,11 +433,18 @@ pub fn switch(
     ) -> Unit {
       let s = @style.style_for(self)
       let on = state.get()
-      // 禁用态底色是组件语义（不随 class），仍走主题浅灰
+      // 禁用态底色是组件语义（不随 class），仍走主题浅灰；
+      // 焦点与按下同义：开态压深到 pressed 档、关态铺主题浅底
       let body = if off.off {
         @theme.theme_fill_hover()
       } else if on {
-        @style.color_of(s.background_color, "")
+        if row.focused {
+          @theme.theme_primary_pressed()
+        } else {
+          @style.color_of(s.background_color, "")
+        }
+      } else if row.focused {
+        @theme.theme_primary_light()
       } else {
         @style.color_of(s.border_color, "")
       }
@@ -448,15 +463,6 @@ pub fn switch(
         p.fill_round_rect(cx - 8.0, r.h / 2.0 - 8.0, 16.0, 16.0, 8.0)
       } else {
         p.fill_rect(cx - 8.0, r.h / 2.0 - 8.0, 16.0, 16.0)
-      }
-      if row.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        if rad > 0.0 {
-          p.stroke_round_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0, r.h / 2.0 - 0.5)
-        } else {
-          p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
-        }
       }
     })
     row.node.set_flex_direction(@yoga.Row)
@@ -488,7 +494,7 @@ pub fn switch(
 ///|
 /// 滑块：按下即取值，拖动跟手（含拖出轨道），`step>0` 按刻度吸附。
 /// 键盘口径：←/↓ 减、→/↑ 加（无 step 时按百分之一量程）、Home/End 到两端；
-/// 自动进 Tab 链，聚焦时拇指外围一圈主题色。
+/// 自动进 Tab 链，聚焦与拖动同义（拇指铺主题浅底）。
 pub fn slider(
   /// 双向绑定这个数值。
   state : @base.Store[Double],
@@ -603,7 +609,14 @@ pub fn slider(
       } else {
         @style.color_of(s.color, @theme.theme_primary())
       }
-      p.set_fill_color(@theme.theme_bg_panel())
+      // 焦点与按下同义：拇指内铺主题浅底（拖动中同款）
+      p.set_fill_color(
+        if !off.off && (self.focused || dragging.val) {
+          @theme.theme_primary_light()
+        } else {
+          @theme.theme_bg_panel()
+        },
+      )
       if rad > 0.0 {
         p.fill_round_rect(tx, cy - 6.0, 12.0, 12.0, 6.0)
       } else {
@@ -615,18 +628,6 @@ pub fn slider(
         p.stroke_round_rect(tx, cy - 6.0, 12.0, 12.0, 6.0)
       } else {
         p.stroke_rect(tx, cy - 6.0, 12.0, 12.0)
-      }
-      if self.focus_visible {
-        // 拇指聚焦环：整圈画进控件矩形内（绘制按控件矩形裁剪），贴边时夹住
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        let x0 = (tx - 2.0).max(0.0)
-        let x1 = (tx + 14.0).min(r.w)
-        if rad > 0.0 {
-          p.stroke_round_rect(x0, cy - 8.0, (x1 - x0).max(1.0), 16.0, 8.0)
-        } else {
-          p.stroke_rect(x0, cy - 8.0, (x1 - x0).max(1.0), 16.0)
-        }
       }
     })
     w.on_pointer = Some(fn(
@@ -1186,8 +1187,8 @@ fn button_skin_pressed(variant : ButtonVariant) -> (String, String) {
 
 ///|
 /// 按钮（§2 唯一入口，原 `button` + `button` 合并）：`variant = solid / soft /
-/// border / text / danger`，变体配色（悬停/按下都收敛在主题内）+ 焦点环。
-/// `focus_id` 传正数才可 Tab 到；焦点环在实底变体上用白色（主题色环在其上不可见）。
+/// border / text / danger`，变体配色（悬停/按下/焦点都收敛在主题内）。
+/// `focus_id` 传正数才可 Tab 到；焦点态与按下态同形（pressed 填充档，不另画环）。
 /// 边框档（Border）另描 1px `border` 色边，其余档无描边。
 /// `icon` 给了就在文字左侧画图标：图标槽计入测量宽、文字盒右移，
 /// `icon_size` 是字形盒边长，图标色随文字色（含禁用态）。
@@ -1234,7 +1235,7 @@ pub fn button(
   // 变体皮肤折进样式槽：基块=常态，`hover`/`active` 桶=点亮态（旧口径
   // `lit = hovered || pressed`，两桶同值）；散参数显式覆盖会让两态取到同一色，
   // 「覆盖后悬停不再变色」这条现状由 [button_skin_token] 的取值顺序天然保持。
-  // 键盘口径：空格/回车激活；未给 `focus_id` 时自动领号进 Tab 链（焦点环已画）。
+  // 键盘口径：空格/回车激活；未给 `focus_id` 时自动领号进 Tab 链（焦点与按下同态）。
   let (fg0, bg0) = button_skin_token(variant, false)
   let (fg1, bg1) = button_skin_token(variant, true)
   let base_fg = if color.length() > 0 { color } else { fg0 }
@@ -1278,7 +1279,7 @@ pub fn button(
   }
   let lit = @style.merge_all(lit_blocks)
   // 按下档：比 hover 更接近主题色的填充（token `primary_pressed` 派生）；
-  // 焦点环已改键盘模态，鼠标按下不再有外框，深浅填充即按下反馈
+  // 焦点态与按下态视觉同义——同一块 pressed 折进 focus 桶，不另画外框环
   let (pfg, pbg) = button_skin_pressed(variant)
   let pressed = @style.merge_all(
     [
@@ -1294,6 +1295,7 @@ pub fn button(
   )
   skin.hover = Some(lit)
   skin.active = Some(pressed)
+  skin.focus = Some(pressed)
   // 显式字号进属性层；未给则吃默认块（button_base 的 13）
   match font_size {
     Some(v) => skin.font_size = Some(v)
@@ -1385,36 +1387,6 @@ pub fn button(
           p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
         }
       }
-      if self.focus_visible {
-        match variant {
-          // 主题色环只在非实底上可见
-          Solid | Danger => {
-            p.set_stroke_color("#ffffff")
-            p.set_line_width(1.0)
-            if rad > 0.0 {
-              p.round_rect_path(
-                1.5,
-                1.5,
-                r.w - 3.0,
-                r.h - 3.0,
-                (rad - 1.0).max(0.0),
-              )
-            } else {
-              p.stroke_rect(1.0, 1.0, r.w - 2.0, r.h - 2.0)
-            }
-          }
-          _ => {
-            p.set_stroke_color(@theme.theme_primary())
-            p.set_line_width(1.0)
-            if rad > 0.0 {
-              p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, rad)
-            } else {
-              p.stroke_rect(0.0, 0.0, r.w, r.h)
-            }
-          }
-        }
-        p.stroke()
-      }
     })
     w.on_pointer = Some(fn(
       self : @widget.Widget,
@@ -1454,7 +1426,7 @@ pub fn button(
 
 ///|
 /// 链接文字：主题色，悬停出下划线，点击回调（按下在抬起时才触发，与按钮同口径）。
-/// 键盘口径与按钮同一条：自动领号进 Tab 链（`focus_id=` 可指定），聚焦画焦点环，
+/// 键盘口径与按钮同一条：自动领号进 Tab 链（`focus_id=` 可指定），悬停/聚焦加下划线，
 /// 空格/回车触发 `on_click`。
 pub fn link(
   text : String,
@@ -1484,27 +1456,10 @@ pub fn link(
       let s = @style.style_for(self)
       let hue = @style.color_of(s.color, @theme.theme_primary())
       let _ = @text.draw_at(p, 0.0, 0.0, text, font, hue)
-      if self.hovered {
+      // 悬停/按下/焦点同一种反馈：下划线（链接无底色档，不另画焦点环）
+      if self.hovered || self.pressed || self.focused {
         p.set_fill_color(hue)
         p.fill_rect(0.0, r.h - 1.0, r.w, 1.0)
-      }
-      // 焦点环：能聚焦就得看得见焦点在哪（与 button/icon_button 同口径）
-      if self.focus_visible {
-        let rad = @theme.radius_ctrl()
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        if rad > 0.0 {
-          p.round_rect_path(
-            0.5,
-            0.5,
-            (r.w - 1.0).max(1.0),
-            (r.h - 1.0).max(1.0),
-            rad,
-          )
-          p.stroke()
-        } else {
-          p.stroke_rect(0.5, 0.5, (r.w - 1.0).max(1.0), (r.h - 1.0).max(1.0))
-        }
       }
     })
     w.on_pointer = Some(fn(
@@ -1668,7 +1623,7 @@ fn star_path(
 /// 评分：`max` 颗五角星，选中实心主题色、未选中描边灰；悬停预亮到第 N 颗，
 /// 点击写入 `value`（1..max）并回调 `on_change`（外部写值不回调，与本栈其它
 /// 组件同口径）。键盘口径：→/↑ 加一星、←/↓ 减一星、Home/End 到两端，
-/// 写值同点击（回调 on_change）；自动进 Tab 链，聚焦时整圈主题色描边。
+/// 写值同点击（回调 on_change）；自动进 Tab 链，聚焦时星组铺主题浅底。
 pub fn rate(
   value : @base.Store[Int32],
   max~ : Int32 = 5,
@@ -1780,6 +1735,16 @@ pub fn rate(
       let lit_c = @style.color_of(st.color, @theme.theme_primary())
       let dim_c = @style.color_of(st.border_color, @theme.theme_border())
       let cur = value.get()
+      // 焦点与按下同义：星组下铺主题浅底（与按钮按下档同语义）
+      if self.focused {
+        p.set_fill_color(@theme.theme_primary_light())
+        let fr = @theme.radius_ctrl()
+        if fr > 0.0 {
+          p.fill_round_rect(0.0, 0.0, r.w, r.h, fr)
+        } else {
+          p.fill_rect(0.0, 0.0, r.w, r.h)
+        }
+      }
       for i = 1; i <= n; i = i + 1 {
         let cx = (i - 1).to_double() * (size + gap) + size / 2.0
         let cy = size / 2.0
@@ -1794,17 +1759,6 @@ pub fn rate(
           p.set_line_width(1.0)
           star_path(p, cx, cy, size / 2.0 - 1.0)
           p.stroke()
-        }
-      }
-      if self.focus_visible {
-        p.set_stroke_color(@theme.theme_primary())
-        p.set_line_width(1.0)
-        let fr = @theme.radius_ctrl()
-        if fr > 0.0 {
-          p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, fr)
-          p.stroke()
-        } else {
-          p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
         }
       }
     })
@@ -1945,7 +1899,7 @@ fn list_popup(
 ///
 /// 两条口径：① 弹层是浮层图层上的自绘面板，「点外面收起」由图层负责，组件不
 /// 自己跟踪；② 收起走「点外面 / 再点字段 / Esc」三条路。键盘口径：空格/回车/↓ 开层，
-/// ↑/↓ 移高亮、回车/空格取高亮、Esc 收层（字段自动进 Tab 链，聚焦时描边转
+/// ↑/↓ 移高亮、回车/空格取高亮、Esc 收层（字段自动进 Tab 链，聚焦时铺主题浅底
 /// 主题色，见 `setup_picker_field`）。
 pub fn select(
   /// 给出候选项列表。
