@@ -67,13 +67,14 @@ fn named_color_hit(s : String) -> Bool {
 }
 
 ///|
-/// theme 的 20 个颜色字段 + `control_height` 之外的颜色 token 名单就是这张表
+/// theme 的 22 个颜色字段 + `control_height` 之外的颜色 token 名单就是这张表
 /// （design.md §1.4：token 名单不另设一套）。顺序与 `Theme` 字段一致。
 pub let color_tokens : Array[String] = [
-  "primary", "primary_light", "primary_hover", "danger", "danger_light", "danger_hover",
-  "success", "success_light", "warning", "warning_light", "info", "info_light", "text_primary",
-  "text_regular", "text_secondary", "border", "fill_hover", "fill_zebra", "bg_page",
-  "bg_panel",
+  "primary", "primary_light", "primary_hover", "primary_pressed", "danger",
+  "danger_light", "danger_hover", "danger_pressed",
+  "success", "success_light", "warning", "warning_light", "info", "info_light",
+  "text_primary", "text_regular", "text_secondary", "border", "fill_hover",
+  "fill_zebra", "bg_page", "bg_panel",
 ]
 
 ///|
@@ -132,9 +133,11 @@ pub fn theme_token_value(name : String) -> String {
     "primary" => t.primary
     "primary_light" => t.primary_light
     "primary_hover" => t.primary_hover
+    "primary_pressed" => t.primary_pressed
     "danger" => t.danger
     "danger_light" => t.danger_light
     "danger_hover" => t.danger_hover
+    "danger_pressed" => t.danger_pressed
     "success" => t.success
     "success_light" => t.success_light
     "warning" => t.warning

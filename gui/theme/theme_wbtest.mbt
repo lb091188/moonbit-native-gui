@@ -233,7 +233,9 @@ test "圆角令牌：默认开圆角给 4/6/8，关圆角全为 0，开关可复
 ///|
 test "from_json：全字段合法加载" {
   let j = [
-    "{", "  \"primary\": \"#123456\",", "  \"bg_panel\": \"#abcdef\",", "  \"chart_palette\": [\"#111111\", \"#222222\", \"#333333\", \"#444444\", \"#555555\"]",
+    "{", "  \"primary\": \"#123456\",", "  \"bg_panel\": \"#abcdef\",",
+    "  \"primary_pressed\": \"#0D2A50\",", "  \"danger_pressed\": \"#5C1220\",",
+    "  \"chart_palette\": [\"#111111\", \"#222222\", \"#333333\", \"#444444\", \"#555555\"]",
     "}",
   ].join("\n")
   let t = match from_json(j) {
@@ -242,6 +244,8 @@ test "from_json：全字段合法加载" {
   }
   assert_eq(t.primary, "#123456")
   assert_eq(t.bg_panel, "#abcdef")
+  assert_eq(t.primary_pressed, "#0D2A50")
+  assert_eq(t.danger_pressed, "#5C1220")
   assert_eq(t.chart_palette.length(), 5)
   // 未出现的字段回落浅色基底
   assert_eq(t.border, default_theme().border)

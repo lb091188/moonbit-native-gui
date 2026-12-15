@@ -397,6 +397,11 @@ MoonBit 的**跨平台桌面 GUI 框架**——一套代码直出 Windows / Linu
 
 CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.md；本节只列落地项与平台状态。
 
+- ✅ **交互反馈语义：按下填充档与焦点环键盘模态**（2026-12-15）
+  - `primary_pressed` / `danger_pressed` token：比 hover 更接近主题色深端的按下填充档——浅色主题往黑混 0.14、深色主题往白混 0.16 派生，主题 JSON 可覆盖
+  - 按钮族（Solid / Soft / Border / Text / Danger）与 style 预设的 `.active` 全部换 pressed 档
+  - 焦点环改 `:focus-visible` 模态——键盘输入才画环，鼠标点击选中不再残留焦点框；装饰环（按钮/菜单/分段/tab/勾选/滑杆/评分/消息框钮）走 `focus_visible`，编辑态（输入框光标、终端、日历输入描边）仍按 focused
+  - 评分控件焦点环的直角框顺带改贴圆角
 - 🚧 **设计令牌四阶**：间距阶 / 半径阶 / 字阶 / 时长阶进 `Theme`
   - 基准常量与静态间距令牌 + 运行时 getter，越界按首末夹取
   - 刻度字面量已换令牌单源
@@ -828,6 +833,7 @@ CSS 属性补全的就绪度档案在对内方案 proposals/style-css-expansion.
   - Orca：Linux 的屏幕阅读器。
   - 已知缺口：mdview 富文本段与 code_view 代码行的语义挂载，另批
 - ⏳ **键盘可达性**：全量控件的 Tab 顺序与可见焦点环；当前只有输入类与部分容器可达
+  - 焦点环可见性语义已收口（2026-12-15）：`:focus-visible` 模态——键盘输入才画环，鼠标点击选中不再残留焦点框；装饰环（按钮/菜单/分段/勾选/滑杆/评分/消息框钮）走 `focus_visible`，编辑态（输入框光标/终端/日历输入描边）仍按 focused
 
 ## Linux 兼容说明
 

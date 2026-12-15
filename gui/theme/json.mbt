@@ -5,7 +5,8 @@
 
 ///|
 let theme_color_keys : Array[String] = [
-  "primary", "primary_light", "primary_hover", "danger_hover", "success", "success_light",
+  "primary", "primary_light", "primary_hover", "primary_pressed", "danger_hover",
+  "danger_pressed", "success", "success_light",
   "warning", "warning_light", "danger", "danger_light", "info", "info_light", "text_primary",
   "text_regular", "text_secondary", "border", "fill_hover", "fill_zebra", "bg_page",
   "bg_panel",
@@ -129,7 +130,9 @@ pub fn from_json(
     primary: vals.get_or_default("primary", base.primary),
     primary_light: vals.get_or_default("primary_light", base.primary_light),
     primary_hover: vals.get_or_default("primary_hover", base.primary_hover),
+    primary_pressed: vals.get_or_default("primary_pressed", base.primary_pressed),
     danger_hover: vals.get_or_default("danger_hover", base.danger_hover),
+    danger_pressed: vals.get_or_default("danger_pressed", base.danger_pressed),
     success: vals.get_or_default("success", base.success),
     success_light: vals.get_or_default("success_light", base.success_light),
     warning: vals.get_or_default("warning", base.warning),

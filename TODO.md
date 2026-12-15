@@ -247,6 +247,8 @@
 
 ## 开发待办
 
+- [ ] **按下态外发光（评估后置）**：active 反馈已定案为「比 hover 更接近主题色的填充档（primary_pressed）」；外发光（控件轮廓 blur 光晕）技术上可行——render 已有 `Bitmap::box_blur_region`，但 CPU 光栅每帧 glow 重算与脏区/token 体系的打通成本大于收益，桌面通行语义亦为填充加深——真机看过 pressed 填充观感后再定是否立项
+
 - [ ] **系统原生渲染后端（mac CoreGraphics / win Direct2D）· 在途**：`cr_*` 一族三后端同构——会话槽 16、目标位图归 MoonBit、用户空间为内存行坐标；后端细档 0 纯光栅 / 1 cairo / 2 CoreGraphics / 3 Direct2D，无系统库环境退纯光栅兜底
   - 已验证 2026-12-09：mac 本机 gui 全名单 1553 全绿；Linux 容器 ui 包 355 全绿；六桩语法门禁过；`inspect_scenario` 12 断言全绿——无头 shot 已走 CoreGraphics 出图
   - 跟改·绘制记账：系统后端不做视口剔除（`raster()` 为 None），`paint_epoch` 会从「真画到」退化成「访问过」，中央动画登记表的摘表守卫失去判据——修前 mac / linux 同一条动画用例红。改法 `Painter::rect_in_clip` 按 painter 裁剪框判交记账，不动剔除策略、零视觉与性能影响

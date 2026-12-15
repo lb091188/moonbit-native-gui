@@ -154,6 +154,11 @@ pub(all) struct Widget {
   /// 键盘焦点标志：同样由宿主维护（焦点栈里只有 focus_id，控件画高亮时
   /// 要知道「那个 id 是不是我」），组件不必自己去问焦点栈
   mut focused : Bool
+  /// 焦点环可见标志（`:focus-visible` 语义）：focused 且最近一次输入来自
+  /// 键盘——鼠标点击选中的控件不再画焦点环，键盘 Tab 导航仍看得见焦点。
+  /// 装饰性焦点环（按钮/菜单/分段/勾选等）画这个标志；编辑态光标与输入框
+  /// 描边是功能显示，仍画 focused
+  mut focus_visible : Bool
   /// 悬停状态变化回调（入参是本控件与新的悬停值）：给「要按悬停起停定时器」的
   /// 组件用（悬浮提示）。宿主只在悬停归属变化时调用，且父链上的控件同样算悬停
   /// （与 CSS `:hover` 同义），所以包住别人的组件也能收到——不必依赖子控件把
@@ -1031,10 +1036,28 @@ pub fn Widget::request_host_focus(self : Widget) -> Bool {
 }
 
 ///|
+/// 键盘交互模态（`:focus-visible` 语义）：最近一次输入来自键盘时为 true。
+/// 宿主在键盘事件入口置 true、指针按下入口置 false——焦点环只在键盘模态
+/// 下可见，鼠标点击选中的控件不再残留焦点框。
+let g_keyboard_modality : Ref[Bool] = Ref(false)
+
+///|
+/// 记「最近一次输入来自键盘」（宿主键盘事件入口调用）——焦点环转为可见。
+pub fn input_modality_keyboard() -> Unit {
+  g_keyboard_modality.val = true
+}
+
+///|
+/// 记「最近一次输入来自指针」（宿主指针按下入口调用）——焦点环隐藏，
+/// `focus_visible` 标志随下一帧 `set_focused_by_focus` 同步收掉。
+pub fn input_modality_pointer() -> Unit {
+  g_keyboard_modality.val = false
+}
+
+///|
 /// 按**焦点栈 id** 重排 `focused` 标志（一次遍历，宿主每帧画之前同步一次）。
 /// 焦点栈只记 id，控件绘制要的是「我是不是那个被聚焦的」，这层换算归宿主。
-/// 标志真正翻转时按控件触发 `on_focus_change`。`focus_visible` 随最近输入
-/// 模态同步——键盘模态才可见，鼠标点击选中不画焦点环。
+/// 标志真正翻转时按控件触发 `on_focus_change`。
 pub fn Widget::set_focused_by_focus(self : Widget, focus_id : Int32) -> Unit {
   let on = focus_id > 0 && self.focus_id == focus_id
   if self.focused != on {
@@ -1043,10 +1066,6 @@ pub fn Widget::set_focused_by_focus(self : Widget, focus_id : Int32) -> Unit {
       Some(f) => f(self, on)
       None => ()
     }
-  }
-  let visible = on && g_keyboard_modality.val
-  if self.focus_visible != visible {
-    self.focus_visible = visible
   }
   for k in self.kids {
     k.set_focused_by_focus(focus_id)
@@ -1165,6 +1184,7 @@ pub fn route_pointer(
   let mut changed = false
   match ev.kind {
     Down => {
+      input_modality_pointer()
       root.set_press(hit)
       cap = hit
       changed = true

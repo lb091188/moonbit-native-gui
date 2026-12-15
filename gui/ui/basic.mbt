@@ -693,7 +693,7 @@ pub fn icon_button(
       let c = @style.color_of(s.color, fallback)
       @icons.draw_icon(p, kind, r.w / 2.0, r.h / 2.0, icon_size / 2.0, c)
       // 焦点环：键盘可及性——能聚焦就得看得见焦点在哪（与 button 同口径）
-      if self.focused {
+      if self.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
         p.stroke_round_rect(

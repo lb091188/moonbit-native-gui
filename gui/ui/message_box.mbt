@@ -295,7 +295,7 @@ pub fn message_box(
           p.line_to(8.0, r.h - 8.0)
           p.stroke()
           // 焦点环：能聚焦就得看得见焦点在哪个钮上（与动作钮同口径）
-          if self.focused {
+          if self.focus_visible {
             let frad = @theme.radius_ctrl()
             p.set_stroke_color(@theme.theme_primary())
             p.set_line_width(1.0)
@@ -483,7 +483,7 @@ pub fn message_box(
               align=@text.Center,
               valign=@text.Center,
             )
-            if self.focused {
+            if self.focus_visible {
               // 焦点环：能聚焦就得看得见焦点在哪个钮上（与 ui.button 同口径，
               // 主色实底上用白环，主题色环压在上面不可见）
               p.set_stroke_color(

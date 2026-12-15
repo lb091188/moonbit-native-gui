@@ -261,7 +261,7 @@ pub fn radio_group(
                 Some(f) => f(self, p, r)
                 None => ()
               }
-              if w.focused && !disabled {
+              if w.focus_visible && !disabled {
                 p.set_stroke_color(@theme.theme_primary())
                 p.set_line_width(1.0)
                 p.stroke_round_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0, r.h / 2.0)
@@ -379,7 +379,7 @@ pub fn switch(
       } else {
         p.fill_rect(cx - 8.0, r.h / 2.0 - 8.0, 16.0, 16.0)
       }
-      if row.focused {
+      if row.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
         if rad > 0.0 {
@@ -528,7 +528,7 @@ pub fn slider(
       } else {
         p.stroke_rect(tx, cy - 6.0, 12.0, 12.0)
       }
-      if self.focused {
+      if self.focus_visible {
         // 拇指聚焦环：整圈画进控件矩形内（绘制按控件矩形裁剪），贴边时夹住
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
@@ -1055,6 +1055,25 @@ fn button_skin_token(variant : ButtonVariant, lit : Bool) -> (String, String) {
 }
 
 ///|
+/// 按下档配色：比 hover 更深、更接近主题色——实底档走 pressed token（浅色
+/// 主题比 hover 深、深色主题比 hover 亮），Soft/Border/Text 用 primary_light
+/// 浅底主题字。
+fn button_skin_pressed(variant : ButtonVariant) -> (String, String) {
+  let fg = match variant {
+    Solid | Danger | Soft => "#ffffff"
+    Border | Text => "primary"
+  }
+  let bg = match variant {
+    Solid => "primary_pressed"
+    Soft => "primary_pressed"
+    Border => "primary_light"
+    Text => "primary_light"
+    Danger => "danger_pressed"
+  }
+  (fg, bg)
+}
+
+///|
 /// 按钮（§2 唯一入口，原 `button` + `button` 合并）：`variant = solid / soft /
 /// border / text / danger`，变体配色（悬停/按下都收敛在主题内）+ 焦点环。
 /// `focus_id` 传正数才可 Tab 到；焦点环在实底变体上用白色（主题色环在其上不可见）。
@@ -1147,8 +1166,23 @@ pub fn button(
     @style.merge_all(blocks)
   }
   let lit = @style.merge_all(lit_blocks)
+  // 按下档：比 hover 更接近主题色的填充（token `primary_pressed` 派生）；
+  // 焦点环已改键盘模态，鼠标按下不再有外框，深浅填充即按下反馈
+  let (pfg, pbg) = button_skin_pressed(variant)
+  let pressed = @style.merge_all(
+    [
+      match fg_block(pfg) {
+        Some(b) => b
+        None => @style.empty_style()
+      },
+      match bg_block(pbg) {
+        Some(b) => b
+        None => @style.empty_style()
+      },
+    ],
+  )
   skin.hover = Some(lit)
-  skin.active = Some(lit)
+  skin.active = Some(pressed)
   // 显式字号进属性层；未给则吃默认块（button_base 的 13）
   match font_size {
     Some(v) => skin.font_size = Some(v)
@@ -1240,7 +1274,7 @@ pub fn button(
           p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
         }
       }
-      if self.focused {
+      if self.focus_visible {
         match variant {
           // 主题色环只在非实底上可见
           Solid | Danger => {
@@ -1344,7 +1378,7 @@ pub fn link(
         p.fill_rect(0.0, r.h - 1.0, r.w, 1.0)
       }
       // 焦点环：能聚焦就得看得见焦点在哪（与 button/icon_button 同口径）
-      if self.focused {
+      if self.focus_visible {
         let rad = @theme.radius_ctrl()
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
@@ -1632,10 +1666,16 @@ pub fn rate(
           p.stroke()
         }
       }
-      if self.focused {
+      if self.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
-        p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
+        let fr = @theme.radius_ctrl()
+        if fr > 0.0 {
+          p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, fr)
+          p.stroke()
+        } else {
+          p.stroke_rect(0.5, 0.5, r.w - 1.0, r.h - 1.0)
+        }
       }
     })
     w.on_key = Some(fn(ev : @widget.KeyEvent) -> Bool {

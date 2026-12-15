@@ -1279,6 +1279,10 @@ fn WindowHost::route(self : WindowHost, ev : @win.InputEvent) -> Unit {
       route_diag(
         "key keysym=\{kev.keysym} mods=\{kev.mods} press=\{kev.press} focus=\{Repr(self.focus.current())}",
       )
+      // 任意键盘按下即转键盘模态——焦点环（focus_visible）随下一帧同步可见
+      if kev.press {
+        input_modality_keyboard()
+      }
       // 抬起事件走**声明制**通道：只投给挂了 on_key_release 的控件（焦点链
       // 最深优先）。on_key 与兜底通道都不收抬起——编辑内核的 handle_key 只吃
       // keysym、不区分按下/抬起，放行抬起等于「松手再插一个字符」（实测：Tab

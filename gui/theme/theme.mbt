@@ -30,6 +30,11 @@ pub(all) struct Theme {
   bg_page : String
   /// 面板底色（卡片/侧栏/输入框/弹层等内容面板）
   bg_panel : String
+  /// 主色按下档：比 hover 更深、更接近主题色深端的实底档（按钮/可点项的
+  /// active 填充）；JSON 可覆盖，缺省由 accent 派生公式给出
+  primary_pressed : String
+  /// 危险色按下档：danger 按钮的 active 填充，派生口径同 primary_pressed
+  danger_pressed : String
   /// 图表系列色板（≥5 色，按序取用；随主色色相旋转，保证相邻系列可分辨）
   chart_palette : Array[String]
   /// 间距阶（档位数组；基准 space_scale_base，见 scale.mbt）
@@ -49,12 +54,14 @@ pub fn default_theme() -> Theme {
     primary: "#2D68C4",
     primary_light: "#E8F0FB",
     primary_hover: "#2459A8",
+    primary_pressed: "#1B4E93",
     danger_hover: "#BC3440",
     success: "#2E9E5B",
     success_light: "#E9F5EE",
     warning: "#D9822B",
     warning_light: "#FBF3E8",
     danger: "#D64550",
+    danger_pressed: "#9E2833",
     danger_light: "#FBEDED",
     info: "#6B7480",
     info_light: "#F0F2F4",
@@ -81,12 +88,14 @@ pub fn dark_theme() -> Theme {
     primary: "#5B8DEF",
     primary_light: "#1E3A5F",
     primary_hover: "#7BA4F4",
+    primary_pressed: "#8FB6F8",
     danger_hover: "#E9707A",
     success: "#4CB878",
     success_light: "#1D3B2A",
     warning: "#E5A04C",
     warning_light: "#43351F",
     danger: "#E5646E",
+    danger_pressed: "#F08A92",
     danger_light: "#45242A",
     info: "#9AA0A6",
     info_light: "#2A2D31",
@@ -158,6 +167,17 @@ pub fn theme_from_accent(accent : String, dark~ : Bool = false) -> Theme {
   let warning = semantic(36.0)
   let danger = semantic(4.0)
   let info = semantic(210.0)
+  // 按下档：比 hover 更深、更接近主题色深端——浅色往黑混、深色往白混
+  let primary_pressed = if dark {
+    lighten_hex(primary, 0.16)
+  } else {
+    darken_hex(primary, 0.14)
+  }
+  let danger_pressed = if dark {
+    lighten_hex(danger, 0.16)
+  } else {
+    darken_hex(danger, 0.14)
+  }
   let light_of = fn(c : String) -> String {
     if dark {
       mix_hex(c, base.bg_panel, 0.28)
@@ -180,6 +200,7 @@ pub fn theme_from_accent(accent : String, dark~ : Bool = false) -> Theme {
     primary,
     primary_light,
     primary_hover,
+    primary_pressed,
     danger_hover: if dark {
       lighten_hex(danger, 0.08)
     } else {
@@ -190,6 +211,7 @@ pub fn theme_from_accent(accent : String, dark~ : Bool = false) -> Theme {
     warning,
     warning_light: light_of(warning),
     danger,
+    danger_pressed,
     danger_light: light_of(danger),
     info,
     info_light: light_of(info),

@@ -97,7 +97,7 @@ pub let button_solid : Style = style(
     height=@theme.control_height,
   )
   .hover(background_color="primary_hover", color="#fff")
-  .active(background_color="primary_hover", color="#fff")
+  .active(background_color="primary_pressed", color="#fff")
   .focus(border_width=1.0, border_color="#fff")
 
 ///|
@@ -112,7 +112,7 @@ pub let button_base : Style = style(
     height=@theme.control_height,
   )
   .hover(background_color="primary", color="#fff")
-  .active(background_color="primary", color="#fff")
+  .active(background_color="primary_pressed", color="#fff")
   .focus(border_width=1.0, border_color="primary")
 
 ///|
@@ -128,7 +128,7 @@ pub let button_border : Style = style(
     height=@theme.control_height,
   )
   .hover(background_color="fill_hover")
-  .active(background_color="fill_hover")
+  .active(background_color="primary_light")
 
 ///|
 /// 文本按钮 text 档（现状 `button` Text：无底，亮档浅灰底）。
@@ -140,7 +140,7 @@ pub let button_text : Style = style(
     height=@theme.control_height,
   )
   .hover(background_color="fill_hover")
-  .active(background_color="fill_hover")
+  .active(background_color="primary_light")
 
 ///|
 /// 危险按钮 danger 档（现状 `button_t` Danger）。
@@ -153,7 +153,7 @@ pub let button_danger : Style = style(
     height=@theme.control_height,
   )
   .hover(background_color="danger_hover", color="#fff")
-  .active(background_color="danger_hover", color="#fff")
+  .active(background_color="danger_pressed", color="#fff")
 
 ///|
 /// 禁用按钮通用配方（现状所有变体统一：`fill_hover` 底 + `text_secondary` 字）。

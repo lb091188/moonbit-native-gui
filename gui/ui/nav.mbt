@@ -120,7 +120,7 @@ fn nav_item(
         align=@text.Center,
         valign=@text.Center,
       )
-      if self.focused {
+      if self.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
         if rad > 0.0 {
@@ -773,7 +773,7 @@ fn menu_item(
         valign=@text.Center,
       )
       // 聚焦时描一圈主题色（键盘可及性：能聚焦就得看得见焦点在哪）
-      if self.focused {
+      if self.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         p.set_line_width(1.0)
         p.stroke_round_rect(

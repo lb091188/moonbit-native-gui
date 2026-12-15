@@ -330,7 +330,7 @@ pub fn dropdown(
       } else {
         p.stroke_rect(0.0, 0.0, r.w, r.h)
       }
-      if self.focused {
+      if self.focus_visible {
         p.set_stroke_color(@theme.theme_primary())
         if rad > 0.0 {
           p.round_rect_path(0.5, 0.5, r.w - 1.0, r.h - 1.0, rad)
@@ -835,7 +835,7 @@ pub fn dialog(
               align=@text.Center,
               valign=@text.Center,
             )
-            if self.focused {
+            if self.focus_visible {
               // 焦点环（与消息框底钮同口径）：主色实底上用白环，主题色环压在上面不可见
               p.set_stroke_color(
                 if primary {

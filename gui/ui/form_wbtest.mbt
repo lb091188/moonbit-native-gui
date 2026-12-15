@@ -746,7 +746,8 @@ test "按钮皮肤走样式槽：hover 桶点亮、class 覆盖、语义色随�
   assert_eq(corner(), colour_of_token("primary_hover"))
   w.hovered = false
   w.pressed = true
-  assert_eq(corner(), colour_of_token("primary_hover"))
+  // 按下档：比 hover 更接近主题色深端的填充（token primary_pressed）
+  assert_eq(corner(), colour_of_token("primary_pressed"))
   w.pressed = false
   // 同一棵树不重建，换主题后现取新主色
   @theme.theme_apply(@theme.dark_theme())
