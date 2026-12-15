@@ -100,6 +100,46 @@ fn Mapper::build(
   w : @widget.Widget,
   parent_el : Element,
 ) -> Element {
+  // 表单件：原生控件直用（input 的键盘 / IME / 自动填充白给），值读写走
+  // FormSpec 语义槽（用户输入经同一条 Store 通道回写——两端组件逻辑一套）
+  if w.form is Some(spec) {
+    let el = el_create("input")
+    el_set_attr(el, "data-wid", w.id.to_string())
+    el_set_attr(el, "data-kind", w.kind)
+    if w.comp.length() > 0 {
+      el_set_attr(el, "data-comp", w.comp)
+    }
+    let s = snap_of(w)
+    if s.cls.length() > 0 {
+      el_set_class(el, s.cls)
+    }
+    el_set_attr(el, "type", spec.kind)
+    if spec.placeholder.length() > 0 {
+      el_set_attr(el, "placeholder", spec.placeholder)
+    }
+    if spec.read_only {
+      el_set_attr(el, "readonly", "")
+    }
+    el_set_value(el, (spec.value_get)())
+    el_set_style_text(el, s.css)
+    if s.role.length() > 0 {
+      el_set_attr(el, "role", s.role)
+    }
+    if !w.enabled {
+      el_set_attr(el, "aria-disabled", "true")
+    }
+    if s.state.length() > 0 {
+      el_set_attr(el, "aria-checked", s.state)
+    }
+    // 用户输入 → FormSpec 写回（Store 单源）→ invalidate → 帧内受控同步
+    el_on(el, "input", fn(_ev : DomEvent) -> Unit {
+      (spec.value_set)(el_get_value(el))
+    })
+    let _ = self.els.set(w.id, el)
+    let _ = self.prev.set(w.id, s)
+    el_append(parent_el, el)
+    return el
+  }
   // 图标控件：svg + use 引精灵（svg 必须走 createElementNS——HTML 命名空间
   // 的 "svg" 是 UnknownElement，无渲染语义）
   if w.kind == "ui-icon" && w.icon_kind >= 0 {
@@ -225,11 +265,16 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   // walk：收集本帧全部快照（先 walk 后 apply——半帧抖动防线）
   let touched : Map[Int32, Snap] = Map([])
   let alive : Map[Int32, Bool] = Map([])
+  let form_widgets : Array[@widget.Widget] = []
   fn walk(w : @widget.Widget, depth : Int32) -> Unit {
     ignore(depth)
     let s = snap_of(w)
     let _ = touched.set(w.id, s)
     let _ = alive.set(w.id, true)
+    // 表单件收集：受控同步在 diff 后统一做（外部 Store 变化 → DOM value）
+    if w.form is Some(_) {
+      form_widgets.push(w)
+    }
     for k in w.kids {
       walk(k, 0)
     }
@@ -297,6 +342,21 @@ pub fn Mapper::frame(self : Mapper, root : @widget.Widget) -> Int32 {
   for id in dead {
     let _ = self.els.remove(id)
     let _ = self.prev.remove(id)
+  }
+  // 表单受控同步：想要值（Store/Editor）≠ DOM value 时才写——用户键入路径
+  // 两侧一致不回写（防光标跳）；外部写 Store（重置按钮等）经此落到控件
+  for w in form_widgets {
+    match (self.els.get(w.id), w.form) {
+      (Some(el), Some(spec)) => {
+        let dom_v = el_get_value(el)
+        let want = (spec.value_get)()
+        if dom_v != want {
+          el_set_value(el, want)
+          changes += 1
+        }
+      }
+      _ => ()
+    }
   }
   changes
 }

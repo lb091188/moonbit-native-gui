@@ -40,8 +40,12 @@ pub fn base_component_css() -> String {
   out.write_string(
     ".ui-icon{display:inline-flex;align-items:center;justify-content:center;}",
   )
-  // —— 输入件占位（批 2 表单批展开）：文本光标与占位色
-  out.write_string(".ui-input{cursor:text;}")
+  // —— 输入件（批 2 原生化后）：观感对齐 native（control_height 高、描边
+  // 圆角、占位次要色、聚焦描边转主色——与 native 焦点指示同口径）
+  out.write_string("input.ui-input{height:var(--control_height);padding:0 8px;border:1px solid var(--border);border-radius:var(--radius-2);background:var(--bg_panel);color:var(--text_primary);outline:none;font:inherit;}")
+  out.write_string("input.ui-input:focus{border-color:var(--primary);}")
+  out.write_string("input.ui-input::placeholder{color:var(--text_secondary);}")
+  out.write_string("input.ui-input[readonly]{background:var(--fill_zebra);}")
   out.write_string(".ui-scroll{overflow:auto;}")
   out.write_string(".ui-split{overflow:hidden;}")
   out.to_string()

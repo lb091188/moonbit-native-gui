@@ -301,6 +301,10 @@ pub(all) struct Widget {
   /// DOM 映射据此产 `<use>` 引用；native 端不消费。-1 = 非图标控件。
   mut icon_kind : Int32
   mut icon_size : Double
+  /// 表单槽（web 端语义交互槽）：表单件构造时写值读写面与原生形态，
+  /// DOM 映射据此产原生控件并把用户输入经同一条 Store 通道写回；
+  /// native 端不消费。None = 非表单控件。
+  mut form : FormSpec?
   /// 视口自绘的固定墨迹宽度（逻辑像素）：滚动视口四周那圈描边不随内容滚动，
   /// 条带快路径按它把边框行纳入重画范围，否则平移会把边框行搬进视口内部留成
   /// 横纹。滚动组件建壳时按描边宽度写入，0 = 无视口自绘墨迹。
@@ -384,6 +388,7 @@ pub fn Widget::new() -> Widget {
     class_names: "",
     icon_kind: -1,
     icon_size: 0.0,
+    form: None,
     strip_ink: 0.0,
   }
 }

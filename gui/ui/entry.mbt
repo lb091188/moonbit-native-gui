@@ -207,6 +207,18 @@ pub fn input(
   }
   @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     w.kind = "ui-input"
+    // 表单槽（web 端原生控件绑定）：值读写面走 Editor（与 native 键入
+    // 同一条 Editor/Store 通道），原生形态按密码 / 只读语义选
+    w.form = Some({
+      kind: if mask { "password" } else { "text" },
+      placeholder: ph,
+      read_only: ro,
+      value_get: fn() -> String { ed.get_text() },
+      value_set: fn(v : String) -> Unit {
+        ed.set_text(v)
+        push()
+      },
+    })
     // 语义面：读屏读当前文本；密码框只报保护态，绝不外泄明文
     w.role = "text_input"
     w.a11y_text = Some(fn(_self : @widget.Widget) -> String? {

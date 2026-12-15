@@ -102,6 +102,15 @@ pub extern "js" fn el_set_style_prop(
   #| (el, k, v) => { el.style.setProperty(k, v) }
 
 ///|
+/// 表单控件的 value 读写（input / textarea 的受控同步口）。
+pub extern "js" fn el_get_value(el : Element) -> String =
+  #| (el) => el.value ?? ''
+
+///|
+pub extern "js" fn el_set_value(el : Element, v : String) -> Unit =
+  #| (el, v) => { el.value = v }
+
+///|
 /// 内联 style 整串写（`el.style.cssText`，属性档样式变更一次写齐）。
 pub extern "js" fn el_set_style_text(el : Element, css : String) -> Unit =
   #| (el, css) => { el.style.cssText = css }
@@ -207,3 +216,4 @@ pub extern "js" fn js_inject_style(id : String, css : String) -> Unit =
   #|   tag.textContent = css;
   #|   document.head.appendChild(tag);
   #| }
+
