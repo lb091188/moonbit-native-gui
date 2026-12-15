@@ -1074,3 +1074,28 @@ test "border_style：虚/点边沿像素比实线少，画完复位不漏给同�
   assert_true(t < d)
   assert_true(s2 > 170)
 }
+
+///|
+/// 回归：view 的圆角裁切旗必须在自绘前立（on_pre_paint）——此前写在 on_draw
+/// 里，切全局圆角开关时当帧仍按上一帧半径裁，脏区驱动下没有下一帧就停在旧观感。
+test "view 圆角开关往返：当帧立即生效，不靠下一帧刷新" {
+  @style.set_square_corners(false)
+  let card = view([], width=100.0, height=100.0, background_color="primary", class=[
+    @style.style(border_radius=8.0),
+  ])
+  let root = mount_root([card], 120.0, 120.0)
+  let corner : () -> (Int32, Int32, Int32, Int32) = fn() {
+    let bm = @render.Bitmap::new(120, 120)
+    let p = @render.Painter::new(bm)
+    root.paint(p)
+    p.end()
+    color_of(bm, 1, 1)
+  }
+  let round_c = corner()
+  @style.set_square_corners(true)
+  let square_c = corner()
+  @style.set_square_corners(false)
+  let round_again = corner()
+  assert_eq(round_again, round_c)
+  assert_true(square_c != round_c)
+}

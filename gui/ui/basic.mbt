@@ -5,6 +5,22 @@
 // 待补进 `Theme`。
 
 ///|
+/// `view` 的有效圆角：样式槽给了正半径优先；否则按 `corner_radius` 参数
+/// （0 显式直角 / 正数档位）兜底，再没有（默认 -1）随控件令牌方圆。
+fn view_radius(s : @style.Style, corner_radius : Double) -> Double {
+  let rad0 = @style.number_of(s.border_radius, 0.0)
+  if rad0 > 0.0 {
+    rad0
+  } else if corner_radius == 0.0 {
+    0.0
+  } else if corner_radius > 0.0 {
+    corner_radius
+  } else {
+    @theme.radius_ctrl()
+  }
+}
+
+///|
 /// 通用容器：方向、两个轴的间距、内边距、尺寸、底色与描边。
 /// 尺寸给 0 表示按内容；要撑满剩余空间用 `grow=1.0`。
 pub fn view(
@@ -88,6 +104,24 @@ pub fn view(
     w.kind = "ui-view"
     // 样式先落（class 覆盖散参数由数组顺序保证），再读 resolved 供绘制
     fold_style(w, @style.empty_style(), anon, class)
+    // 圆角裁切旗必须在自绘前立（`paint_at` 先读旗再裁）：放进 on_draw 会晚一帧，
+    // 切换圆角开关时当帧仍按旧半径裁，脏区驱动下没有下一帧就卡在旧观感
+    w.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+      let s = @style.style_for(self)
+      let bg = @style.color_of(s.background_color, "")
+      let bd = @style.color_of(s.border_color, "")
+      let rad = view_radius(s, corner_radius)
+      let has_grad = match s.background_gradient {
+        Some(_) => true
+        None => false
+      }
+      let has_side = @style.has_per_side_border(s)
+      let (rtl, rtr, rbr, rbl) = @style.corner_radii_of(s, rad)
+      let uniform = rtl == rtr && rtr == rbr && rbr == rbl
+      self.clip_rounded = (rad > 0.0 || !uniform) &&
+        (bg.length() > 0 || has_grad || bd.length() > 0 || has_side)
+      self.style_clip_radius = rad
+    })
     w.on_draw = Some(fn(
       self : @widget.Widget,
       p : @render.Painter,
@@ -98,32 +132,14 @@ pub fn view(
       let s = @style.style_for(self)
       let bg = @style.color_of(s.background_color, "")
       let bd = @style.color_of(s.border_color, "")
-      let rad0 = @style.number_of(s.border_radius, 0.0)
       // 圆角兜底：样式槽没给时按 `corner_radius`；再没给（默认 -1）随控件令牌——
       // 铺底/描边的矩形（含分隔线、卡片内衬这类「所有矩形」）默认跟开关方圆。
-      let rad = if rad0 > 0.0 {
-        rad0
-      } else if corner_radius == 0.0 {
-        0.0
-      } else if corner_radius > 0.0 {
-        corner_radius
-      } else {
-        @theme.radius_ctrl()
-      }
-      // 圆角裁切随槽现取（关圆角令牌给 0，这一帧起就不擦）；只在**本块自己铺底
-      // 或描边**时擦角——纯排版容器（无底无框）不该把贴边的兄弟内容啃掉一角
-      let has_grad = match s.background_gradient {
-        Some(_) => true
-        None => false
-      }
+      let rad = view_radius(s, corner_radius)
       let has_side = @style.has_per_side_border(s)
       // 四角有效半径：per-corner ?? 统一值（S3）；不等半径走 4R 路径
       let (rtl, rtr, rbr, rbl) = @style.corner_radii_of(s, rad)
       let uniform = rtl == rtr && rtr == rbr && rbr == rbl
       let no_corner = rtl <= 0.0 && rtr <= 0.0 && rbr <= 0.0 && rbl <= 0.0
-      self.clip_rounded = (rad > 0.0 || !uniform) &&
-        (bg.length() > 0 || has_grad || bd.length() > 0 || has_side)
-      self.style_clip_radius = rad
       // 渐变优先：可解析（≥2 有效 stop）就铺渐变，否则回落纯色
       let filled = match s.background_gradient {
         Some(g) => @style.apply_gradient_bg(p, g, r.w, r.h)

@@ -368,6 +368,13 @@ pub fn table_v(
         @style.merge_all(class),
       ]),
     )
+    // 圆角裁切旗在自绘前立（on_draw 里立会晚一帧，切圆角开关时当帧不生效）
+    w.on_pre_paint = Some(fn(self : @widget.Widget) -> Unit {
+      let st = @style.style_for(self)
+      let rad = @style.number_of(st.border_radius, @theme.radius_card())
+      self.clip_rounded = rad > 0.0
+      self.style_clip_radius = rad
+    })
     w.on_draw = Some(fn(
       self : @widget.Widget,
       p : @render.Painter,
@@ -375,8 +382,6 @@ pub fn table_v(
     ) -> Unit {
       let st = @style.style_for(self)
       let rad = @style.number_of(st.border_radius, @theme.radius_card())
-      self.clip_rounded = rad > 0.0
-      self.style_clip_radius = rad
       p.set_fill_color(
         @style.color_of(st.background_color, @theme.theme_bg_panel()),
       )

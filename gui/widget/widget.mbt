@@ -1702,10 +1702,10 @@ pub fn Widget::paint_at(
   if self.clip_content {
     p.clip_rect(0.0, 0.0, self.rect.w, self.rect.h)
   }
-  // 圆角裁切（clip_rounded）两段式：旗**进绘制前已在场**（挂载期声明，如圆角
-  // 图片容器）就在自绘前裁——自绘与子件全吃裁切；旗是 on_draw 里才立的
-  // （组件读样式半径的现行惯例）则在自绘后补裁——护住子件。两路同归
-  // restore 回退。
+  // 圆角裁切（clip_rounded）两段式：旗在 on_pre_paint / 挂载期已在场的就在
+  // 自绘前裁——自绘与子件全吃裁切；仍把旗写在 on_draw 里的旧组件则在自绘后
+  // 补裁——只护住子件，旗随状态变时当帧自绘仍按旧裁切（应改挂 on_pre_paint）。
+  // 两路同归 restore 回退。
   match self.on_pre_paint {
     Some(f) => f(self)
     None => ()
@@ -1753,10 +1753,10 @@ pub fn Widget::paint_at(
         None => ()
       }
   }
-  // 圆角裁切（clip_rounded）后段：旗是 on_draw 期间才立的（组件读样式半径
-  // 的现行惯例）就在自绘后补裁——护住子件的方底通铺。光栅臂带旋转 CTM 时
-  // 退化矩形裁剪（cairo 臂真路径裁剪）；弧外露的是下层已画内容，贴窗根且
-  // 根没铺底时是表面初值，应用铺全窗底色即无此面。
+  // 圆角裁切（clip_rounded）后段：旗是 on_draw 期间才立的旧组件就在自绘后
+  // 补裁——护住子件的方底通铺（新组件应挂 on_pre_paint，见上）。光栅臂带旋转
+  // CTM 时退化矩形裁剪（cairo 臂真路径裁剪）；弧外露的是下层已画内容，贴窗根
+  // 且根没铺底时是表面初值，应用铺全窗底色即无此面。
   if !clip_pre && self.clip_rounded && self.style_clip_radius > 0.0 {
     let r = self.style_clip_radius.min(self.rect.w / 2.0).min(self.rect.h / 2.0)
     p.clip_round_rect(0.0, 0.0, self.rect.w, self.rect.h, r)
