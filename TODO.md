@@ -29,12 +29,8 @@
 
 > 设计与判据：[proposals/web交付端DOM映射器设计.md](proposals/web交付端DOM映射器设计.md)（2026-12-14 机制核实与批表修订）。core 语义包源码不动、只开 js 目标；每批一次提交；真机视觉与交互验收归用户。
 
-- [ ] **批 1·dev DX 收尾（mng dev web 与样式热更已落地并双通道验证，2026-12-14）**：
-  - 已落地：`mng dev web`（webgen 入口包生成 + `moon build --target js` + 宿主组装 + async 内嵌 http 服务 + watch + `--no-open` / `--port`）、样式热更双通道（纯 `<style>` 段 → mngkit 直拼 CSS → hot.json → style 覆盖层原位 patch，不刷页不丢输入；结构 / 源码变 → 重编 → build rev → 整页刷新）、页面 dev 钩子轮询（刷新后覆盖立即重建）
-  1. dev 调试 DX：编译错误浮层（source map 回映射，不白屏）、调试浮条（主题切换 / 视口预设 / 构建耗时）、图标 SVG 精灵导出——只进 dev 宿主页，不进库产物
-     - SVG 精灵：一页一个 `<svg><symbol>` 块装全部图标，控件用 `<use>` 引用，构建期从 gui/icons 资产导出。
-  2. Widget 语义交互槽补全（激活回调、值写回、占位文本）——事件一条路回 Store，两端组件逻辑不写两套；stepper / input 等复合件的事件接线随批 2
-  - 判据：dev web 全链耗时读数已回写设计文档第六节（style 热替换秒级内、结构重编十秒级）；真机验收归用户
+- 批 1（最小闭环 + mng dev web + 样式热更 + dev DX）已全部落地并浏览器真机验证（2026-12-15），流转记录见 roadmap；语义交互槽的 stepper / input 复合件事件接线随批 2 表单批
+
 - [ ] **批 2·表单批**：表单与输入全族 DOM 组件 + validate
   1. `input` / `textarea` / `checkbox` / `radio_group` / `switch` / `slider` / `stepper` / `select` / `rate` / `color_picker` / `form` / `form_item` / `validate` / 日期时间五件
   2. 双向绑定接原生控件事件（`input` / `change` 事件 → Store 写回）

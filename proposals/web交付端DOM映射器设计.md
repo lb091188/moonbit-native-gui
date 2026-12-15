@@ -79,7 +79,7 @@ patch 的输入是帧尾语义 walk 的 diff,输出是三档 DOM 操作批:
 | 图标 `icon / iconfont` | 内联 SVG 或图标字体 | `img` + `name` | 图标资产出 SVG 精灵,见下 | 单色滤镜差异 |
 | 布局 `split / scroll_view` | `div` 分栏 / `overflow` 容器 | 无 | 滚动交浏览器原生 | 滚动条形态、惯性档 |
 
-图标资产:自绘端图标是字体 / 矢量双轨;web 端第一刀用 SVG 精灵(一页一个 `<svg><symbol>` 块,控件引用 `<use>`),构建期从 `gui/icons` 现有资产导出,不引入运行时图标库依赖。
+图标资产:自绘端图标是字体 / 矢量双轨;web 端第一刀用 SVG 精灵(一页一个 `<svg><symbol>` 块,控件引用 `<use>`),不引入运行时图标库依赖。落地修订(2026-12-15):精灵改为**页面运行时注入**(icons 数据本就在页面 MoonBit 运行时,Mapper 挂载时 innerHTML 注入 803 symbol,千分坐标 viewBox 原样消费,省一条构建链);icon 控件经 Widget 语义槽(图标序号 + 盒子边长)产 `<use>`;svg 元素必须 `createElementNS`(HTML 命名空间的 "svg" 是 UnknownElement,实测踩档)。
 
 ### 表单与输入(批 2)
 
