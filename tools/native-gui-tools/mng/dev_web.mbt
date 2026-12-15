@@ -609,22 +609,19 @@ async fn serve_web(
     None
   }
   match hit {
-    Some((mime, file)) =>
-      match slurp(file) {
-        Some(t) => {
-          conn.send_response(200, "OK", extra_headers={
-            "Content-Type": mime,
-            "Cache-Control": "no-store",
-          })
-          conn.write_string(t)
-          conn.end_response()
-        }
-        None => {
-          conn.send_response(404, "NotFound", extra_headers={ "Content-Type": "text/plain" })
-          conn.write_string("missing: " + file)
-          conn.end_response()
-        }
-      }
+    Some((mime, file)) => {
+      // 大文件（main.js ~2MB）走 write_reader 流式——slurp+write_string
+      // 对大 body 返回空（实测踩档，http_file_server 示例同款）
+      let f = @afs.open(file, mode=@afs.ReadOnly)
+      defer f.close()
+      conn.send_response(200, "OK", extra_headers={
+        "Content-Type": mime,
+        "Cache-Control": "no-store",
+        "Content-Length": f.size().to_string(),
+      })
+      conn.write_reader(f)
+      conn.end_response()
+    }
     None => {
       conn.send_response(404, "NotFound", extra_headers={ "Content-Type": "text/plain" })
       conn.write_string("not found")
