@@ -235,6 +235,7 @@ fn build_web_pipeline(
   let imports : Array[String] = []
   let calls : Array[String] = []
   let used_alias : Map[String, Bool] = Map([])
+  g_pkg_alias_table.clear()
   for f in files {
     match codes.get(f) {
       Some(code) => {
@@ -245,15 +246,46 @@ fn build_web_pipeline(
     }
     let pkg_dir = rel_under(conf.dir, parent_dir_of(f))
     let stem = stem_of_file(f)
-    // 包路径 = 模板所在目录（相对模块根）；根目录的包 = 模块根包
-    let pkg_alias = alias_of("p_" + stem_of_file(pkg_dir + "_" + stem), used_alias)
+    // 包路径 = 模板所在目录（相对模块根）；根目录的包 = 模块根包。
+    // 同包多页面复用同一条导入（moon 拒绝重复导入同名包）。
     let import_path = if pkg_dir == "." {
       mod_name
     } else {
       mod_name + "/" + pkg_dir
     }
-    imports.push("\"" + import_path + "\" @" + pkg_alias)
+    let pkg_alias = match pkg_alias_of(import_path) {
+      Some(a) => a
+      None => {
+        let a = alias_of("p_" + stem_of_file(pkg_dir + "_" + stem), used_alias)
+        imports.push("\"" + import_path + "\" @" + a)
+        g_pkg_alias_table.set(import_path, a)
+        a
+      }
+    }
     calls.push("@\{pkg_alias}.\{stem}()")
+  }
+  // mng.toml [web] pages：手写 MoonBit 页面函数（包路径 `pages/name` →
+  // 包 `module/pages`、函数 `name`）追加挂载——dev 与 `mng build web` 同链。
+  // 同包多页面复用同一条导入（moon 拒绝重复导入同名包），别名登记进
+  // g_pkg_alias 表供模板页与手写页共用。
+  for extra in conf.web_pages {
+    let pkg_dir = parent_dir_of(extra)
+    let fn_name = stem_of_file(extra)
+    let import_path = if pkg_dir == "" || pkg_dir == "." {
+      mod_name
+    } else {
+      mod_name + "/" + pkg_dir
+    }
+    let pkg_alias = match pkg_alias_of(import_path) {
+      Some(a) => a
+      None => {
+        let a = alias_of("p_" + stem_of_file(pkg_dir + "_" + fn_name), used_alias)
+        imports.push("\"" + import_path + "\" @" + a)
+        g_pkg_alias_table.set(import_path, a)
+        a
+      }
+    }
+    calls.push("@\{pkg_alias}.\{fn_name}()")
   }
   // moon.pkg（入口包：webshell + 页面包集合）
   let pkg = StringBuilder()
@@ -331,6 +363,15 @@ fn build_web_pipeline(
       }
     }
   }
+}
+
+///|
+/// 包路径 → 入口包别名（同包多页面复用同一条导入）。
+let g_pkg_alias_table : Map[String, String] = Map([])
+
+///|
+fn pkg_alias_of(import_path : String) -> String? {
+  g_pkg_alias_table.get(import_path)
 }
 
 ///|

@@ -292,6 +292,10 @@ pub(all) struct Widget {
   /// 来源类名（样式 `class_names` 的落点，`@style.apply` 写入）：web 端 DOM
   /// 映射按它打真 class，native 端不消费；空串 = 未挂命名类。
   mut class_names : String
+  /// 图标槽（web 端语义交互槽）：icon 组件构造时写图标序号与盒子边长，
+  /// DOM 映射据此产 `<use>` 引用；native 端不消费。-1 = 非图标控件。
+  mut icon_kind : Int32
+  mut icon_size : Double
   /// 视口自绘的固定墨迹宽度（逻辑像素）：滚动视口四周那圈描边不随内容滚动，
   /// 条带快路径按它把边框行纳入重画范围，否则平移会把边框行搬进视口内部留成
   /// 横纹。滚动组件建壳时按描边宽度写入，0 = 无视口自绘墨迹。
@@ -372,6 +376,8 @@ pub fn Widget::new() -> Widget {
     a11y_state: None,
     a11y_text: None,
     class_names: "",
+    icon_kind: -1,
+    icon_size: 0.0,
     strip_ink: 0.0,
   }
 }

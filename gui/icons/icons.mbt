@@ -1761,7 +1761,22 @@ let icon_path_data : Array[String] = [
 
 ///|
 /// 图标变体 → 路径数据下标(与 all_icons 清单同序,wbtest 断言双射)。
-fn kind_index(kind : IconKind) -> Int32 {
+///|
+/// 图标序号 → 图标路径 d 串（web SVG 精灵导出用：d 串是千分定点坐标、
+/// 中心原点 ±1000，SVG 侧 `<symbol viewBox="-1000 -1000 2000 2000">` 原样消费）。
+pub fn icon_d_at(index : Int32) -> String {
+  icon_path_data[index]
+}
+
+///|
+/// 图标总数（精灵遍历上界）。
+pub fn icon_count() -> Int32 {
+  icon_path_data.length()
+}
+
+///|
+/// 图标种类 → 序号（web 端 icon 控件经 Widget 语义槽记录，DOM 翻译引用 `<use>`）。
+pub fn kind_index(kind : IconKind) -> Int32 {
   match kind {
     TreeStructure => 0
     Hide => 1

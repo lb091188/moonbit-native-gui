@@ -36,6 +36,7 @@ pub struct Mapper {
 pub fn Mapper::new(root_el : Element) -> Mapper {
   // 挂载点清空防双实例叠加（挂载点生命周期定案）
   el_clear_children(root_el)
+  inject_icon_sprite(root_el)
   let frame = el_create("div")
   el_set_attr(frame, "id", "natigui-frame")
   el_set_style_prop(frame, "display", "flex")
@@ -100,6 +101,27 @@ fn Mapper::build(
   w : @widget.Widget,
   parent_el : Element,
 ) -> Element {
+  // 图标控件：svg + use 引精灵（svg 必须走 createElementNS——HTML 命名空间
+  // 的 "svg" 是 UnknownElement，无渲染语义）
+  if w.kind == "ui-icon" && w.icon_kind >= 0 {
+    let el = el_create_svg()
+    el_set_attr(el, "data-wid", w.id.to_string())
+    el_set_attr(el, "data-kind", "ui-icon")
+    if w.class_names.length() > 0 {
+      el_set_class(el, w.class_names)
+    }
+    let s = snap_of(w)
+    el_set_style_text(el, s.css)
+    el_set_attr(el, "viewBox", "-1000 -1000 2000 2000")
+    el_set_attr(el, "width", icon_size_px(w))
+    el_set_attr(el, "height", icon_size_px(w))
+    el_set_inner_html(el, "<use href=\"#ng-i-\{w.icon_kind}\"></use>")
+    let _ = self.els.set(w.id, el)
+    let _ = self.prev.set(w.id, s)
+    self.wire_events(w, el)
+    el_append(parent_el, el)
+    return el
+  }
   let el = el_create(dom_tag_of(w.kind))
   // id 与 kind 落属性：devtools 定位与 keyed 对号共用
   el_set_attr(el, "data-wid", w.id.to_string())
@@ -342,6 +364,43 @@ fn Mapper::reconcile(
     changes += self.reconcile(k, self_el, touched, alive)
   }
   changes
+}
+
+///|
+/// 图标盒子边长 → px 串（Widget 语义槽记录的构造参数；0 回落 16 缺省）。
+fn icon_size_px(w : @widget.Widget) -> String {
+  let size = if w.icon_size > 0.0 { w.icon_size } else { 16.0 }
+  let r = size.round()
+  if size == r {
+    return r.to_int().to_string()
+  }
+  size.to_string()
+}
+
+///|
+/// SVG 精灵注入：gui/icons 的定点路径 d 串原样进 `<symbol>`（千分坐标系，
+/// viewBox ±1000 中心原点），icon 控件经 `<use>` 引用——同图标多实例只存
+/// 一份路径。填充走 `currentColor`（随控件文字色，与 native 落色同机制）。
+/// 设计文档原定「构建期导出」；实际改为运行时注入——icons 数据本就在页面
+/// 运行时（MoonBit），注入一次 innerHTML 成本可忽略，省一条构建链。
+fn inject_icon_sprite(root_el : Element) -> Unit {
+  let out = StringBuilder()
+  out.write_string("<svg style=\"display:none\" aria-hidden=\"true\">")
+  let n = @icons.icon_count()
+  for i in 0..<n {
+    let d = @icons.icon_d_at(i)
+    if d != "" {
+      out.write_string("<symbol id=\"ng-i-\{i}\" viewBox=\"-1000 -1000 2000 2000\"><path fill=\"currentColor\" d=\"")
+      out.write_string(d)
+      out.write_string("\"/></symbol>")
+    }
+  }
+  out.write_string("</svg>")
+  let holder = el_create("div")
+  el_set_inner_html(holder, out.to_string())
+  // innerHTML 解析出的 svg 子节点搬到挂载点（display:none 不占布局）；
+  // Option 返回过界不稳（dom_query 同款教训），取 firstElementChild
+  el_append(root_el, el_first_child(holder))
 }
 
 ///|

@@ -14,3 +14,8 @@ app-id = "libyue.hello"
 
 # dev 的轮询间隔（毫秒）：文件改动到重启的最长延迟
 poll-ms = 300
+
+# web 交付端（mng dev web / mng build web）的额外页面：手写 MoonBit 页面函数
+# 的包路径（函数须 pub，web 入口包按 [web] pages 追加挂载）
+[web]
+pages = ["pages/icon_probe_page"]

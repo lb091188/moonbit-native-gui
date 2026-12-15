@@ -10,6 +10,9 @@ priv struct DevConf {
   run : String
   app_id : String
   poll_ms : Int32
+  /// [web] pages：手写 MoonBit 页面函数的包路径（web 入口包额外挂载，
+  /// 形如 `pages/icon_probe`——包 `module/pages`、函数 `icon_probe`）。
+  web_pages : Array[String]
 }
 
 ///|
@@ -72,6 +75,7 @@ priv struct TomlDev {
   mut run : String
   mut app_id : String
   mut poll_ms : Int32?
+  mut web_pages : Array[String]
 }
 
 ///|
@@ -82,15 +86,31 @@ fn parse_dev_toml(text : String) -> TomlDev {
     run: "",
     app_id: "",
     poll_ms: None,
+    web_pages: [],
   }
   let mut in_dev = false
+  let mut in_web = false
   for raw in text.split("\n") {
     let line = trim_spaces(strip_comment(raw.to_owned()))
     if line.length() == 0 {
       continue
     }
     if line.has_prefix("[") && line.has_suffix("]") {
-      in_dev = line[1:line.length() - 1].to_owned().trim().to_owned() == "dev"
+      let head = line[1:line.length() - 1].to_owned().trim().to_owned()
+      in_dev = head == "dev"
+      in_web = head == "web"
+      continue
+    }
+    if in_web {
+      let eq = match index_of_char(line, '=') {
+        Some(i) => i
+        None => continue
+      }
+      let key = trim_spaces(line[:eq].to_owned())
+      let val = line[eq + 1:].to_owned()
+      if key == "pages" {
+        t.web_pages = parse_str_array(val)
+      }
       continue
     }
     if !in_dev {
@@ -281,6 +301,7 @@ fn load_dev_conf(
   let mut run = ""
   let mut app_id = ""
   let mut poll_ms = 300
+  let mut web_pages : Array[String] = []
   if kind == "mng.toml" {
     let text = match fs_read(root + "/mng.toml") {
       Some(t) => t
@@ -309,6 +330,7 @@ fn load_dev_conf(
       Some(n) => poll_ms = n
       None => ()
     }
+    web_pages = t.web_pages
   }
   if templates.length() == 0 {
     templates.push(root)
@@ -342,7 +364,7 @@ fn load_dev_conf(
     Some(n) => poll_ms = n
     None => ()
   }
-  Ok({ dir: root, templates, build, run, app_id, poll_ms, })
+  Ok({ dir: root, templates, build, run, app_id, poll_ms, web_pages, })
 }
 
 ///|

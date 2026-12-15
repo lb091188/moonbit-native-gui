@@ -391,3 +391,27 @@ pub fn window_sections(host : Ref[@widget.WindowHost?]) -> Array[@widget.Node] {
     ),
   ]
 }
+
+///|
+/// web 图标精灵验证页（mng.toml [web] pages 挂载）：三种内置图标走
+/// svg + use 引精灵（#ng-i-N），native 端同页走矢量自绘——两端同源。
+pub fn icon_probe_page() -> @widget.Node {
+  @ui.col(
+    [
+      @ui.text("图标（SVG 精灵 / native 矢量双轨）", class=[@style.text_title]),
+      @ui.row(
+        [
+          @ui.icon(@icons.TreeStructure, size=20.0),
+          @ui.icon(@icons.Switch, size=20.0),
+          @ui.icon(@icons.TableIcon, size=20.0),
+          @ui.icon(@icons.StaticText, size=20.0),
+          @ui.icon(@icons.Script, size=20.0),
+          @ui.text("图标精灵验证行"),
+        ],
+        column_gap=10.0,
+      ),
+    ],
+    padding=16.0,
+    row_gap=8.0,
+  )
+}

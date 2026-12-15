@@ -553,6 +553,11 @@ pub fn icon(
   @widget.node_of_new(fn(w : @widget.Widget) -> @widget.Widget {
     watch_theme()
     w.kind = "ui-icon"
+    w.role = "image"
+    w.a11y_state = Some(fn(_self : @widget.Widget) -> (String, String)? { None })
+    // web 语义槽：图标序号与盒子边长（DOM 映射产 <use> 引用；native 走 on_draw）
+    w.icon_kind = @icons.kind_index(kind)
+    w.icon_size = size
     w.node.set_width(@yoga.fixed(size))
     w.node.set_height(@yoga.fixed(size))
     fold_style(w, @style.empty_style(), anon, class)

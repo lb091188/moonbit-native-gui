@@ -21,6 +21,12 @@ pub extern "js" fn el_create(tag : String) -> Element =
   #| (tag) => document.createElement(tag)
 
 ///|
+/// SVG 命名空间创建（svg 元素必须走 NS——createElement("svg") 产出的是
+/// HTMLUnknownElement，无渲染语义、viewBox 被小写化，实测踩档）。
+pub extern "js" fn el_create_svg() -> Element =
+  #| () => document.createElementNS("http://www.w3.org/2000/svg", "svg")
+
+///|
 pub extern "js" fn el_append(parent : Element, child : Element) -> Unit =
   #| (parent, child) => parent.appendChild(child)
 
@@ -40,17 +46,9 @@ pub extern "js" fn el_remove(parent : Element, child : Element) -> Unit =
   #| (parent, child) => parent.removeChild(child)
 
 ///|
-/// 结构 patch 的对号查询：按属性名 + 值找首个子元素（keyed 对号用，id 走
-/// data-wid 属性）。找不到返回 None。
-pub extern "js" fn el_query_child(
-  parent : Element,
-  attr : String,
-  value : String,
-) -> Element? =
-  #| (parent, attr, value) => {
-  #|   const found = parent.querySelector(':scope > [' + CSS.escape(attr) + '="' + CSS.escape(value) + '"]');
-  #|   return found;
-  #| }
+/// 首个元素子节点（无子时兜底返回自身——调用方按结构解引用）。
+pub extern "js" fn el_first_child(el : Element) -> Element =
+  #| (el) => el.firstElementChild || el
 
 // ---- 挂载点 ----
 
