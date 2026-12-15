@@ -171,6 +171,9 @@ typedef struct {
   int dib_w;
   int dib_h;
   int cursor_kind;   // 0 默认/1 手/2 文本/3 横向/4 纵向
+  // 相对指针捕获（投屏 UHID 鼠标）：藏光标、移动算相对窗心位移后把指针拉回窗心
+  int pointer_capture;
+  int capture_cursor_kind;
   char commit[256];  // 已提交文本（UTF-8；WM_IME_COMPOSITION 的 GCS_RESULTSTR）
   int commit_len;
   char preedit[256]; // 组合串（UTF-8；GCS_COMPSTR，仅供自绘，不进文本状态）
@@ -446,7 +449,12 @@ static void wm_push(WmWindow *w, const WmEv *ev) {
   if (ev->code == 4u && w->ev_count > 0) {
     int last = (w->ev_head + w->ev_count - 1) % 64;
     if (w->evs[last].code == 4u) {
+      // 相对捕获时位移是流水：合并把多次移动的 dx_f/dy_f 累加
+      double acc_x = w->evs[last].dx_f + ev->dx_f;
+      double acc_y = w->evs[last].dy_f + ev->dy_f;
       w->evs[last] = *ev;
+      w->evs[last].dx_f = acc_x;
+      w->evs[last].dy_f = acc_y;
       return;
     }
   }
@@ -767,6 +775,12 @@ static LRESULT CALLBACK wm_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       WmWindow *w = wm_of(hwnd);
       if (w != NULL) {
         w->focus_lost = 1;
+        // 失焦退出相对指针捕获，还原光标形状
+        if (w->pointer_capture) {
+          w->pointer_capture = 0;
+          w->cursor_kind = w->capture_cursor_kind;
+          SetCursor(wm_load_cursor(w->cursor_kind));
+        }
       }
       return 0;
     }
@@ -939,6 +953,20 @@ static LRESULT CALLBACK wm_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         e.x = wm_logical_of(hwnd, (int16_t)LOWORD(lp));
         e.y = wm_logical_of(hwnd, (int16_t)HIWORD(lp));
+        if (msg == WM_MOUSEMOVE && w->pointer_capture) {
+          // 相对捕获：相对客户区中心的位移，随后把指针拉回中心
+          RECT rc;
+          GetClientRect(hwnd, &rc);
+          int cx = (rc.left + rc.right) / 2;
+          int cy = (rc.top + rc.bottom) / 2;
+          e.dx_f = (double)(e.x - wm_logical_of(hwnd, cx));
+          e.dy_f = (double)(e.y - wm_logical_of(hwnd, cy));
+          POINT pt;
+          pt.x = cx;
+          pt.y = cy;
+          ClientToScreen(hwnd, &pt);
+          SetCursorPos(pt.x, pt.y);
+        }
         // 按钮号与 GDK 一致：1 左 2 中 3 右
         e.dx = (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) ? 1
              : (msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP) ? 2 : 3;
@@ -2012,6 +2040,46 @@ void wm_set_cursor(int64_t id, int kind) {
   if (w->hwnd != NULL) {
     SetCursor(wm_load_cursor(kind));
   }
+}
+
+// 相对指针捕获（投屏 UHID 鼠标）：开时藏光标并把指针拉到客户区中心，
+// 每次 WM_MOUSEMOVE 算相对位移后再拉回中心。
+void wm_set_pointer_capture(int64_t id, int on) {
+  if (id <= 0 || id >= WM_MAX_WINDOWS) {
+    return;
+  }
+  WmWindow *w = &wm_windows[id];
+  on = on ? 1 : 0;
+  if (w->pointer_capture == on) {
+    return;
+  }
+  w->pointer_capture = on;
+  if (on) {
+    w->capture_cursor_kind = w->cursor_kind;
+    w->cursor_kind = 5;
+    if (w->hwnd != NULL) {
+      SetCursor(NULL);
+      RECT rc;
+      GetClientRect(w->hwnd, &rc);
+      POINT pt;
+      pt.x = (rc.left + rc.right) / 2;
+      pt.y = (rc.top + rc.bottom) / 2;
+      ClientToScreen(w->hwnd, &pt);
+      SetCursorPos(pt.x, pt.y);
+    }
+  } else {
+    w->cursor_kind = w->capture_cursor_kind;
+    if (w->hwnd != NULL) {
+      SetCursor(wm_load_cursor(w->cursor_kind));
+    }
+  }
+}
+
+int wm_pointer_capture(int64_t id) {
+  if (id <= 0 || id >= WM_MAX_WINDOWS) {
+    return 0;
+  }
+  return wm_windows[id].pointer_capture;
 }
 
 /* ---- 窗口增强（W20e）-----------------------------------------------------
@@ -5790,6 +5858,9 @@ typedef struct {
   int ct2_mode; // 当前 input region 形态：0=整窗 1=逐像素 2=整窗穿透
   GtkIMContext *im;
   int cursor_kind;   // 当前光标形状（0 默认/1 手/2 文本/3 横向/4 纵向），-1 未设过
+  // 相对指针捕获（投屏 UHID 鼠标）：藏光标、移动算相对窗心位移后把指针拉回窗心
+  int pointer_capture;
+  int capture_cursor_kind;
   char commit[256]; // 已提交文本（UTF-8），MoonBit 逐字节读走后清零
   int commit_len;
   char preedit[256]; // 未提交的组合串，仅用于自绘显示
@@ -5875,7 +5946,12 @@ static void wm_push(WmWindow *w, const WmEv *ev) {
   if (ev->code == 4u && w->ev_count > 0) {
     int last = (w->ev_head + w->ev_count - 1) % 64;
     if (w->evs[last].code == 4u) {
+      // 相对捕获时位移是流水：合并把多次移动的 dx_f/dy_f 累加
+      double acc_x = w->evs[last].dx_f + ev->dx_f;
+      double acc_y = w->evs[last].dy_f + ev->dy_f;
       w->evs[last] = *ev;
+      w->evs[last].dx_f = acc_x;
+      w->evs[last].dy_f = acc_y;
       return;
     }
   }
@@ -5987,6 +6063,17 @@ static gboolean wm_on_area_focus_out(GtkWidget *area, GdkEventFocus *ev,
   // 原生浮层的「点外收起」只能靠这条：点网页区时按钮事件被 webview 子窗吃掉，
   // 只有焦点转移这件事会告诉我们「用户点了别处」
   w->focus_lost = 1;
+  // 失焦退出相对指针捕获，还原光标
+  if (w->pointer_capture) {
+    w->pointer_capture = 0;
+    w->cursor_kind = w->capture_cursor_kind;
+    if (w->area != NULL) {
+      GdkWindow *gw = gtk_widget_get_window(w->area);
+      if (gw != NULL) {
+        gdk_window_set_cursor(gw, NULL);
+      }
+    }
+  }
   return FALSE;
 }
 
@@ -6147,6 +6234,26 @@ static gboolean wm_on_motion(GtkWidget *widget, GdkEventMotion *ev,
   e.code = 4u;
   e.x = (gint32)ev->x;
   e.y = (gint32)ev->y;
+  if (w->pointer_capture && w->area != NULL) {
+    // 相对捕获：相对控件中心的位移，随后把指针拉回中心
+    int aw = gtk_widget_get_allocated_width(w->area);
+    int ah = gtk_widget_get_allocated_height(w->area);
+    e.dx_f = ev->x - aw * 0.5;
+    e.dy_f = ev->y - ah * 0.5;
+    GdkWindow *gw = gtk_widget_get_window(w->area);
+    if (gw != NULL) {
+      int ox = 0;
+      int oy = 0;
+      gdk_window_get_origin(gw, &ox, &oy);
+      GdkDisplay *dpy = gtk_widget_get_display(w->area);
+      GdkSeat *seat = gdk_display_get_default_seat(dpy);
+      GdkDevice *ptr = seat != NULL ? gdk_seat_get_pointer(seat) : NULL;
+      GdkScreen *scr = gdk_window_get_screen(gw);
+      if (ptr != NULL && scr != NULL) {
+        gdk_device_warp(ptr, scr, ox + aw / 2, oy + ah / 2);
+      }
+    }
+  }
   e.mods = wm_mods(ev->state);
   wm_push(w, &e);
   return TRUE;
@@ -7461,6 +7568,50 @@ void wm_set_cursor(int64_t id, int kind) {
   g_object_unref(cur);
   w->cursor_kind = kind;
   gdk_display_flush(dpy);
+}
+
+// 相对指针捕获（投屏 UHID 鼠标）：开时存原光标形状、换透明光标并把指针
+// 拉到控件中心；每次 motion 算相对中心位移后再拉回中心。
+void wm_set_pointer_capture(int64_t id, int on) {
+  if (id <= 0 || id >= WM_MAX_WINDOWS) {
+    return;
+  }
+  WmWindow *w = &wm_windows[id];
+  on = on ? 1 : 0;
+  if (w->pointer_capture == on) {
+    return;
+  }
+  w->pointer_capture = on;
+  if (on) {
+    w->capture_cursor_kind = w->cursor_kind;
+    wm_set_cursor(id, 5);
+    if (w->area != NULL) {
+      GdkWindow *gw = gtk_widget_get_window(w->area);
+      if (gw != NULL) {
+        int aw = gtk_widget_get_allocated_width(w->area);
+        int ah = gtk_widget_get_allocated_height(w->area);
+        int ox = 0;
+        int oy = 0;
+        gdk_window_get_origin(gw, &ox, &oy);
+        GdkDisplay *dpy = gtk_widget_get_display(w->area);
+        GdkSeat *seat = gdk_display_get_default_seat(dpy);
+        GdkDevice *ptr = seat != NULL ? gdk_seat_get_pointer(seat) : NULL;
+        GdkScreen *scr = gdk_window_get_screen(gw);
+        if (ptr != NULL && scr != NULL) {
+          gdk_device_warp(ptr, scr, ox + aw / 2, oy + ah / 2);
+        }
+      }
+    }
+  } else {
+    wm_set_cursor(id, w->capture_cursor_kind);
+  }
+}
+
+int wm_pointer_capture(int64_t id) {
+  if (id <= 0 || id >= WM_MAX_WINDOWS) {
+    return 0;
+  }
+  return wm_windows[id].pointer_capture;
 }
 
 void wm_im_set_cursor(int64_t id, int x, int y, int w_, int h_) {
@@ -9504,6 +9655,10 @@ typedef struct {
   int im_cw;
   int im_ch;
   int cursor_kind; // 0 默认 1 手 2 文本 3 横向 4 纵向
+  // 相对指针捕获（投屏 UHID 鼠标用）：隐藏光标、每次移动算相对窗心位移
+  // （WmEv.dx_f/dy_f）后把系统指针拉回窗心，指针不会跑出窗。
+  int pointer_capture;
+  int capture_cursor_kind;
   int min_w;
   int min_h;
   int drag_x;
@@ -9716,7 +9871,13 @@ static uint32_t wm_keysym_of(NSEvent *ev) {
   if (e->code == 4u && ev_count > 0) {
     int prev = (ev_head + ev_count - 1) % 64;
     if (evs[prev].code == 4u) {
+      // 相对捕获时位移是「流水」不是状态：合并要把多次移动的 dx_f/dy_f
+      // 累加起来，否则一帧内攒下的多段位移只剩最后一段。
+      double acc_x = evs[prev].dx_f + e->dx_f;
+      double acc_y = evs[prev].dy_f + e->dy_f;
       evs[prev] = *e;
+      evs[prev].dx_f = acc_x;
+      evs[prev].dy_f = acc_y;
       return;
     }
   }
@@ -9810,6 +9971,13 @@ static uint32_t wm_keysym_of(NSEvent *ev) {
   // 拼音原样挂着、唤回还在（真机实测）。orderOut 隐藏也会走到这里，与
   // Hidden 事件各管各的（失焦交接 + 显隐事件），多清一次幂等无害。
   self->focus_lost = 1;
+  // 窗口失焦时退出相对指针捕获：还光标形状，免得指针在别的窗口里看不见、
+  // 交互错位（回到窗口后按一次画面即重新捕获）。
+  if (self->pointer_capture) {
+    self->pointer_capture = 0;
+    self->cursor_kind = self->capture_cursor_kind;
+    [self.win invalidateCursorRectsForView:self.view];
+  }
 }
 
 - (void)dealloc {
@@ -10101,6 +10269,20 @@ static NSString *wm_a11y_ax_role(const char *role) {
   [self addCursorRect:self.bounds cursor:cur];
 }
 
+// 把系统指针拉回视图中心（相对捕获：每次移动算完位移就归中，指针不出窗）。
+static void wm_cocoa_warp_view_center(WMView *view) {
+  if (view == nil || [view window] == nil) {
+    return;
+  }
+  NSSize b = [view bounds].size;
+  NSPoint c = NSMakePoint(b.width * 0.5, b.height * 0.5);
+  NSPoint wc = [view convertPoint:c toView:nil];
+  NSPoint sc = [[view window] convertPointToScreen:wc];
+  NSScreen *primary = [[NSScreen screens] firstObject];
+  CGFloat h = primary != nil ? [primary frame].size.height : 0.0;
+  CGWarpMouseCursorPosition(CGPointMake(sc.x, h - sc.y));
+}
+
 // 事件 → 队列。坐标：视图内点坐标（左下原点）→ 本栈的左上原点逻辑点
 // （点即 MoonBit 侧的窗口单位，不再乘设备因子）。
 - (void)pushPointer:(NSEvent *)ev code:(uint32_t)code button:(int32_t)button {
@@ -10115,6 +10297,14 @@ static NSString *wm_a11y_ax_role(const char *role) {
   e.x = (int32_t)(p.x + 0.5);
   e.y = (int32_t)(self.bounds.size.height - p.y + 0.5);
   e.dx = button;
+  if (s->pointer_capture && code == 4u) {
+    // 相对位移相对视图中心（左上原点、y 向下）；算完立刻把指针拉回中心。
+    double cx = self.bounds.size.width * 0.5;
+    double cy = self.bounds.size.height * 0.5;
+    e.dx_f = p.x - cx;
+    e.dy_f = (self.bounds.size.height - p.y) - cy;
+    wm_cocoa_warp_view_center(self);
+  }
   e.mods = wm_cocoa_mods([ev modifierFlags]);
   [s pushEv:&e];
 }
@@ -11350,6 +11540,37 @@ void wm_set_cursor(int64_t id, int kind) {
   }
 }
 
+// 相对指针捕获（投屏 UHID 鼠标）：开时存原光标形状、改隐藏光标并把指针
+// 拉到窗心；关时还原。每次鼠标移动由 pushPointer 算相对位移并归中。
+void wm_set_pointer_capture(int64_t id, int on) {
+  @autoreleasepool {
+    WMState *s = wm_state(id);
+    if (s == nil) {
+      return;
+    }
+    on = on ? 1 : 0;
+    if (s->pointer_capture == on) {
+      return;
+    }
+    s->pointer_capture = on;
+    if (on) {
+      s->capture_cursor_kind = s->cursor_kind;
+      s->cursor_kind = 5; // 隐藏指针
+      [s.win invalidateCursorRectsForView:s.view];
+      [s.win setAcceptsMouseMovedEvents:YES];
+      wm_cocoa_warp_view_center(s.view);
+    } else {
+      s->cursor_kind = s->capture_cursor_kind;
+      [s.win invalidateCursorRectsForView:s.view];
+    }
+  }
+}
+
+int wm_pointer_capture(int64_t id) {
+  WMState *s = wm_state(id);
+  return s == nil ? 0 : s->pointer_capture;
+}
+
 // ---- 窗口属性 ----
 
 void wm_set_title(int64_t id, const char *title) {
@@ -11454,6 +11675,13 @@ void wm_set_borderless(int64_t id, int on) {
         : (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
            NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable);
     [s.win setStyleMask:mask];
+    // 无边框窗默认不能成为 key window（canBecomeKeyWindow 对 borderless
+    // 返回 NO）：投屏窗这种自绘无边框窗必须有键盘焦点，否则 keyDown 永远
+    // 进不了它，锁屏密码/物理键盘都无从输入。弹层由 wm_window_set_popup
+    // 单独按 want_focus 设标志，这里只覆盖普通边框切换场景。
+    if ([s.win isKindOfClass:[WMWindow class]] && !s->popup) {
+      ((WMWindow *)s.win)->wm_allow_key = on ? 1 : 0;
+    }
     // 拖窗只认应用声明的拖拽区（tryDragRect → performWindowDragWithEvent），
     // 两档形态都恒关背景拖：`movableByWindowBackground=YES` 让 AppKit 在
     // mouseDown 阶段就把这一击变成窗口拖动，控件根本收不到按下——真机表现是

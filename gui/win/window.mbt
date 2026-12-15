@@ -417,6 +417,21 @@ pub fn Window::set_cursor(self : Window, kind : Int32) -> Unit {
 }
 
 ///|
+/// 相对指针捕获（投屏 UHID 鼠标）：开启后隐藏指针并把每次移动换算成相对
+/// 窗口中心的位移（经 `@widget.pointer_delta()` 读取），系统指针被拉回中心
+/// 不出窗、不抢焦点；关闭时还原光标形状。幂等。
+pub fn Window::set_pointer_capture(self : Window, on : Bool) -> Unit {
+  wm_set_pointer_capture(self.id, if on { 1 } else { 0 })
+}
+
+///|
+/// 当前平台侧是否仍处于指针捕获态（窗口失焦时平台会自动退出捕获，宿主据此
+/// 同步自己的「已捕获」状态）。
+pub fn Window::is_pointer_captured(self : Window) -> Bool {
+  wm_pointer_capture(self.id) != 0
+}
+
+///|
 /// 销毁窗口。必须在 Loop 已 `quit` 之后调用（先停派发、再拆对象）。
 pub fn Window::close(self : Window) -> Unit {
   wm_close(self.id)

@@ -18,7 +18,9 @@ pub fn base_component_css() -> String {
   // —— 容器缺省 display:flex：yoga 语义里节点缺省就是 flex 容器，CSS 缺省是
   // block——「布局缺省对齐 web」的缝隙在基础样式单收口（ui-col / ui-row 的
   // flex-direction 走各自内联样式，这里只补 display 档）
-  out.write_string(".ui-view,.ui-col,.ui-row,.ui-panel,.ui-card,.Window{display:flex;}")
+  out.write_string(
+    ".ui-view,.ui-col,.ui-row,.ui-panel,.ui-card,.Window{display:flex;}",
+  )
   out.write_string(".Window{flex-direction:column;align-items:stretch;}")
   out.write_string("span{display:block;}")
   // —— 文本件：块级段落缺省（wrap=true 的排版口径定案），行高随字号档

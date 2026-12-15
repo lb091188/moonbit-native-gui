@@ -159,6 +159,12 @@ extern "c" fn wm_sys_accent(out : Bytes, cap : Int32) -> Int32 = "wm_sys_accent"
 extern "c" fn wm_set_cursor(id : Int64, kind : Int32) -> Unit = "wm_set_cursor"
 
 ///|
+extern "c" fn wm_set_pointer_capture(id : Int64, on : Int32) -> Unit = "wm_set_pointer_capture"
+
+///|
+extern "c" fn wm_pointer_capture(id : Int64) -> Int32 = "wm_pointer_capture"
+
+///|
 extern "c" fn wm_im_set_cursor(
   id : Int64,
   x : Int32,

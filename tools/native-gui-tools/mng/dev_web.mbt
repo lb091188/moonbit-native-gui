@@ -41,6 +41,10 @@ priv struct WebSession {
   mut hot_json : String
   /// js 产物绝对路径（build_web_pipeline 抓到后写入，组装拷贝用）
   mut js_path : String
+  /// 编译 / 构建错误文本（非空 = dev 宿主页浮层显示；修复成功清空）。
+  mut err_text : String
+  /// 错误通道代次：err_text 变化就 +1（页面据此拉 /error.json 弹 / 摘浮层）。
+  mut err_rev : Int32
 }
 
 ///|
@@ -107,23 +111,22 @@ async fn cmd_dev_web(args : Array[String]) -> Int32 {
     eprintln(tmsg("没扫到 .mng（templates = " + conf.templates.join(", ") + "）", "No .mng found"))
     return 2
   }
-  // 首轮：编模板 → 生成码（与 mng dev 同款）
-  let mut ok = true
+  // 首轮：编模板 → 生成码（与 mng dev 同款）。编译失败不退出——组装照走，
+  // 错误进浮层（修好保存自动恢复），「页面能看」优先于「编译干净」。
   let codes : Map[String, String] = Map([])
+  let mut first_err = ""
   for f in files {
     match compile_template_to(f) {
-      Ok(code) => {
-        codes.set(f, code)
+      Ok(out) => {
+        write_gen_for(f, out)
+        codes.set(f, out.code)
       }
       Err(e) => {
         eprintln(f + " 编译失败：")
         eprintln(e)
-        ok = false
+        first_err = first_err + f + "：" + e + "\n"
       }
     }
-  }
-  if !ok {
-    return 1
   }
   // 入口包生成 + js 构建 + 组装
   let mod_name = module_name_at(conf.dir)
@@ -135,6 +138,11 @@ async fn cmd_dev_web(args : Array[String]) -> Int32 {
     hot_rev: 0,
     hot_json: "{}",
     js_path: "",
+    err_text: first_err,
+    err_rev: if first_err == "" { 0 } else { 1 },
+  }
+  if first_err != "" {
+    spit_error_assets(session)
   }
   match build_web_pipeline(session, conf, files, codes, mod_name) {
     Err(e) => {
@@ -170,25 +178,44 @@ async fn cmd_dev_web(args : Array[String]) -> Int32 {
 }
 
 ///|
-/// 编一个模板 → 生成码文本（不落盘；落盘走 write_gen）。
-fn compile_template_to(f : String) -> Result[String, String] {
+/// 编一个模板 → 生成码 + source map（不落盘；落盘走 write_gen）。
+fn compile_template_to(
+  f : String,
+) -> Result[@mngkit.GenOut, String] {
   match slurp(f) {
-    Some(src) =>
-      match mng_compile(src, f) {
-        Ok(r) => Ok(r.code)
-        Err(e) => Err(e)
-      }
+    Some(src) => mng_compile(src, f)
     None => Err("读不到：" + f)
   }
 }
 
 ///|
-/// 生成码落盘 + source map（与 cmd_dev 同款口径；dev 端生成码入库）。
-fn write_gen_for(f : String, code : String) -> Unit {
+/// 生成码 + source map 落盘（与 cmd_dev 同款口径；dev 端生成码入库、
+/// map 落 .mng/map/——moon check 错误回映射的取数口）。
+fn write_gen_for(f : String, out : @mngkit.GenOut) -> Unit {
   let gp = gen_path("", f)
-  if !spit(gp, code) {
-    eprintln("写不出生成码：" + gp)
+  let _ = spit(gp, out.code)
+  let mappath = dev_map_path(session_root_of(f), parent_dir_of(f), f)
+  let _ = write_dev_map(mappath, out.map, basename(gp))
+}
+
+///|
+/// map 落点的项目根：模板相对路径向上找 moon.mod / mng.toml（与 cmd_dev 的
+/// conf.dir 同源；dev web 场景里即 conf.dir）。简化：模板路径向上两层内找。
+fn session_root_of(f : String) -> String {
+  let mut dir = parent_dir_of(f)
+  let mut hop = 0
+  while hop < 6 {
+    if fs_read(dir + "/moon.mod") is Some(_) || fs_read(dir + "/mng.toml") is Some(_) {
+      return dir
+    }
+    let up = parent_dir_of(dir)
+    if up == dir {
+      break
+    }
+    dir = up
+    hop += 1
   }
+  dir
 }
 
 ///|
@@ -210,7 +237,10 @@ fn build_web_pipeline(
   let used_alias : Map[String, Bool] = Map([])
   for f in files {
     match codes.get(f) {
-      Some(code) => write_gen_for(f, code)
+      Some(code) => {
+        // 首轮已落盘（code + map），watch 重建走同一写盘口
+        let _ = code
+      }
       None => ()
     }
     let pkg_dir = rel_under(conf.dir, parent_dir_of(f))
@@ -371,6 +401,124 @@ fn artifact_js_of_log(text : String, mod_name : String) -> String? {
 }
 
 ///|
+/// 错误通道产物：error.json（浮层正文）+ version.txt 的 err 行。
+fn spit_error_assets(session : WebSession) -> Unit {
+  let body = StringBuilder()
+  body.write_string("{\"message\":\"")
+  body.write_string(json_escape_text(session.err_text))
+  body.write_string("\"}")
+  let _ = spit(session.web_dir + "/error.json", body.to_string())
+  let _ = spit(
+    session.web_dir + "/version.txt",
+    "build \{session.build_rev}\nhot \{session.hot_rev}\nerr \{session.err_rev}\n",
+  )
+}
+
+///|
+/// moon 构建错误日志 → 模板行列回映射（map-errors 同源逻辑）：
+/// 日志里 `<stem>.gen.mbt:行:列` 按 .mng/map/ 的 source map 换算成
+/// `<stem>.mng:行:列`，无 map 的行原样保留。
+fn map_build_errors(conf_dir : String, log : String) -> String {
+  let out = StringBuilder()
+  for line0 in log.split("\n") {
+    let line = line0.to_owned()
+    let idx = match line.find(".gen.mbt:") {
+      Some(i) => i
+      None => {
+        if out.to_string() != "" {
+          out.write_string("\n")
+        }
+        out.write_string(line)
+        continue
+      }
+    }
+    // stem 往前取到 / 或空格
+    let chars = line.to_array()
+    let mut start2 = idx
+    let mut k = idx
+    while k > 0 {
+      let ch = chars[k - 1]
+      if ch == '/' || ch == ' ' || ch == '\t' {
+        start2 = k
+        break
+      }
+      k -= 1
+    }
+    let stem = line[start2:idx].to_owned()
+    let mappath = conf_dir + "/.mng/map/" + stem + ".gen.mbt.map"
+    let nums = parse_nums(line[idx + ".gen.mbt:".length():].to_owned())
+    let mapped = match load_map(mappath) {
+      Some(m) =>
+        if nums.length() >= 1 {
+          match map_lookup(m, nums[0]) {
+            Some((sl, sc)) => {
+              let col = if nums.length() >= 2 { ":" + nums[1].to_string() } else { "" }
+              stem + ".mng:" + sl.to_string() + ":" + sc.to_string() + col
+            }
+            None => line
+          }
+        } else {
+          line
+        }
+      None => line
+    }
+    // 引用段 = stem + ".gen.mbt:" + 尾随数字(:数字)——重拼 prefix + mapped + suffix
+    let ref_end = ref_segment_end(line, idx)
+    if out.to_string() != "" {
+      out.write_string("\n")
+    }
+    out.write_string(line[:start2].to_owned())
+    out.write_string(mapped)
+    out.write_string(line[ref_end:].to_owned())
+  }
+  out.to_string()
+}
+
+///|
+/// 引用段结束位置：".gen.mbt:" 之后「数字(:数字)?」的末尾。
+fn ref_segment_end(line : String, idx : Int32) -> Int32 {
+  let rest = line[idx + ".gen.mbt:".length():].to_owned()
+  let chars = rest.to_array()
+  let mut i = 0
+  let mut groups = 0
+  while groups < 2 && i < chars.length() && chars[i] >= '0' && chars[i] <= '9' {
+    while i < chars.length() && chars[i] >= '0' && chars[i] <= '9' {
+      i += 1
+    }
+    groups += 1
+    if groups < 2 && i < chars.length() && chars[i] == ':' && i + 1 < chars.length() && chars[i + 1] >= '0' && chars[i + 1] <= '9' {
+      i += 1
+    }
+  }
+  idx + ".gen.mbt:".length() + i
+}
+
+///|
+/// 行首的整数序列（行、列）。
+fn parse_nums(rest : String) -> Array[Int] {
+  let out : Array[Int] = []
+  let chars = rest.to_array()
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] >= '0' && chars[i] <= '9' {
+      let start = i
+      while i < chars.length() && chars[i] >= '0' && chars[i] <= '9' {
+        i += 1
+      }
+      let seg = rest[start:i].to_owned()
+      let mut v = 0
+      for ch in seg {
+        v = v * 10 + (ch.to_int() - '0'.to_int())
+      }
+      out.push(v)
+    } else {
+      i += 1
+    }
+  }
+  out
+}
+
+///|
 /// 组装 .mng/web/：宿主 html（规范形态 + 破缓存参数）+ main.js + version.txt。
 fn write_web_assets(session : WebSession, app_id : String) -> Unit {
   if !mkdir_p(session.web_dir) {
@@ -387,8 +535,15 @@ fn write_web_assets(session : WebSession, app_id : String) -> Unit {
   }
   let html = "<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>\{app_id}</title>\n  </head>\n  <body>\n    <div id=\"natigui-root\"></div>\n    <script defer src=\"main.js?v=\{session.build_rev}\"></script>\n  </body>\n</html>\n"
   let _ = spit(session.web_dir + "/index.html", html)
-  let _ = spit(session.web_dir + "/version.txt", "build \{session.build_rev}\nhot \{session.hot_rev}\n")
+  let _ = spit(
+    session.web_dir + "/version.txt",
+    "build \{session.build_rev}\nhot \{session.hot_rev}\nerr \{session.err_rev}\n",
+  )
   let _ = spit(session.web_dir + "/hot.json", session.hot_json)
+  let _ = spit(
+    session.web_dir + "/error.json",
+    "{\"message\":\"" + json_escape_text(session.err_text) + "\"}",
+  )
 }
 
 ///|
@@ -407,6 +562,8 @@ async fn serve_web(
     Some(("text/plain", session.web_dir + "/version.txt"))
   } else if path == "/hot.json" || path.has_prefix("/hot.json?") {
     Some(("application/json", session.web_dir + "/hot.json"))
+  } else if path == "/error.json" || path.has_prefix("/error.json?") {
+    Some(("application/json", session.web_dir + "/error.json"))
   } else {
     None
   }
@@ -462,22 +619,32 @@ async fn watch_web(
     let rescanned = scan_templates(conf.templates)
     let mut structural = false
     let mut style_changed = false
+    let mut compile_err = ""
     for f in rescanned {
       let old_code = codes.get_or_default(f, "")
       match compile_template_to(f) {
-        Ok(new_code) => {
-          if new_code != old_code {
+        Ok(out) => {
+          if out.code != old_code {
             // 生成码行级 diff：只有 define_class 行变 = 纯 style 段变
-            let only_class = only_define_class_lines_changed(old_code, new_code)
+            let only_class = only_define_class_lines_changed(old_code, out.code)
             if only_class {
               style_changed = true
             } else {
               structural = true
             }
-            codes.set(f, new_code)
+            codes.set(f, out.code)
           }
         }
-        Err(_) => ()
+        Err(e) => compile_err = compile_err + f + "：" + e + "\n"
+      }
+    }
+    // 错误通道：编译失败 → 浮层；修复成功 → 摘浮层
+    if compile_err != session.err_text {
+      session.err_text = compile_err
+      session.err_rev += 1
+      spit_error_assets(session)
+      if compile_err != "" {
+        eprintln("[DEV-WEB] 编译错误（页面浮层提示，修好保存自动恢复）")
       }
     }
     // —— 源文件 diff ——
@@ -497,21 +664,34 @@ async fn watch_web(
       session.build_rev += 1
       for f in rescanned {
         match compile_template_to(f) {
-          Ok(code) => {
-            write_gen_for(f, code)
-            codes.set(f, code)
+          Ok(out) => {
+            write_gen_for(f, out)
+            codes.set(f, out.code)
           }
-          Err(_) => ()
+          Err(e) => eprintln("[DEV-WEB] " + f + "：" + e)
         }
       }
       match build_web_pipeline(session, conf, rescanned, codes, mod_name) {
         Ok(_) => {
           write_web_assets(session, conf.app_id)
           eprintln("[DEV-WEB] \{session.build_rev} 重建完成，浏览器自动刷新")
+          // 构建成功：清掉 build 错误（编译错误通道已在前面按 err_text 收敛）
+          if session.err_text != compile_err {
+            session.err_text = compile_err
+            session.err_rev += 1
+            spit_error_assets(session)
+          }
         }
         Err(e) => {
           eprintln("[DEV-WEB] 构建失败，页面不动：" + e)
           session.build_rev -= 1
+          // moon 错误回映射：生成码行列 → 模板行列（map-errors 同源逻辑）
+          let mapped = map_build_errors(conf.dir, e)
+          if mapped != session.err_text {
+            session.err_text = mapped
+            session.err_rev += 1
+            spit_error_assets(session)
+          }
         }
       }
     } else if style_changed {

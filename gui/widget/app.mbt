@@ -1128,9 +1128,29 @@ pub fn WindowHost::test_pump_key(
 }
 
 ///|
+/// 最近一次指针 Move 的相对位移（仅在 `Window::set_pointer_capture(true)`
+/// 下非零）：由路由在派发该事件前写入，`on_pointer` 回调里可同步读取。
+let g_pointer_dx : Ref[Double] = Ref(0.0)
+
+///|
+let g_pointer_dy : Ref[Double] = Ref(0.0)
+
+///|
+pub fn pointer_delta() -> (Double, Double) {
+  (g_pointer_dx.val, g_pointer_dy.val)
+}
+
+///|
 fn WindowHost::route(self : WindowHost, ev : @win.InputEvent) -> Unit {
   // 谁被操作谁就是当前窗（浮层与工具提示跟着它，见 host.mbt）
   host_mark_active(self.session)
+  if ev.code == 4 {
+    g_pointer_dx.val = ev.dx_f
+    g_pointer_dy.val = ev.dy_f
+  } else {
+    g_pointer_dx.val = 0.0
+    g_pointer_dy.val = 0.0
+  }
   match
     raw_to_event(
       ev.code,

@@ -6,7 +6,7 @@ import {
   "moonbitlang/core/json",
   "NoahLiu/yoga-mbt/src" @yoga,
   "NoahLiu/native-gui/widget",
-  "NoahLiu/native-gui/style" @style,
+  "NoahLiu/native-gui/style",
   "NoahLiu/native-gui/theme",
   "NoahLiu/native-gui/shell",
   "NoahLiu/native-gui/web/dommap",

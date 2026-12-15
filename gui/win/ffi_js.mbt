@@ -234,6 +234,16 @@ fn wm_set_cursor(_id : Int64, _kind : Int32) -> Unit {
 }
 
 ///|
+fn wm_set_pointer_capture(_id : Int64, _on : Int32) -> Unit {
+  ()
+}
+
+///|
+fn wm_pointer_capture(_id : Int64) -> Int32 {
+  0
+}
+
+///|
 fn wm_im_set_cursor(
   _id : Int64,
   _x : Int32,
